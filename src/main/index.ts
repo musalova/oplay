@@ -15,7 +15,7 @@ import { restoreQueue } from './services/downloader';
 import { initAppUpdate, checkAppUpdate, appUpdateState, installAppUpdate } from './services/appUpdate';
 import { findUpdateSource } from './update';
 import { allowedNavigation } from './navGuard';
-import { statSync, existsSync, renameSync } from 'fs';
+import { statSync, existsSync, renameSync, readdirSync, rmdirSync } from 'fs';
 import { IPC } from '../shared/types';
 import { gsDecode } from '../shared/eqRelay';
 import { rewritePathUnder } from './libMigration';
@@ -34,14 +34,27 @@ import { rewritePathUnder } from './libMigration';
 // ============================================================================
 try {
   const target = app.getPath('userData');
-  if (!existsSync(target)) {
-    // Sibling di userData (NON app.getPath('appdata')): in produzione è lo
-    // stesso, ma con --user-data-dir=... (test/audit isolati) la ricerca
-    // resta dentro la sandbox e non tocca MAI i dati veri.
-    const legacy = join(dirname(target), 'MasterHype');
-    if (existsSync(legacy)) {
-      try { renameSync(legacy, target); }
-      catch { app.setPath('userData', legacy); } // rename impossibile: resta tutto dov'è
+  // Sibling di userData (NON app.getPath('appdata')): in produzione è lo
+  // stesso, ma con --user-data-dir=... (test/audit isolati) la ricerca
+  // resta dentro la sandbox e non tocca MAI i dati veri.
+  const legacy = join(dirname(target), 'MasterHype');
+  // Timing misurato: a questo punto Chromium ha già creato la cartella
+  // userData ma è ancora VUOTA (Cache/GPUCache compaiono dopo il ready).
+  // Quindi: target inesistente O vuota + legacy esistente → rinomina intera
+  // (istantanea, stessa unità). Target già popolata = migrazione già fatta o
+  // installazione fresca avviata: non toccare niente.
+  if (existsSync(legacy)) {
+    const targetThere = existsSync(target);
+    const targetEmpty = targetThere && readdirSync(target).length === 0;
+    if (!targetThere || targetEmpty) {
+      try {
+        if (targetEmpty) rmdirSync(target);
+        renameSync(legacy, target);
+      } catch {
+        // rename impossibile (lock rarissimi): si continua a usare il vecchio
+        // percorso per sempre — zero perdita in ogni caso.
+        try { app.setPath('userData', legacy); } catch { /* */ }
+      }
     }
   }
 } catch { /* mai bloccare l'avvio per la migrazione */ }

@@ -8,8 +8,17 @@ import { planLibraryMigration } from './libMigration';
 
 let settings: Settings;
 
+// Cartella Musica di sistema — UNICO punto di accesso: la migrazione identità
+// ragiona su Musica\MasterHype → Musica\OPLAY. L'override OPLAY_TEST_MUSIC_DIR
+// esiste solo per i test e2e della migrazione in sandbox ed è IGNORATO nelle
+// build pacchettizzate: in produzione vale sempre e solo il path di sistema.
+export function musicBaseDir(): string {
+  if (!app.isPackaged && process.env.OPLAY_TEST_MUSIC_DIR) return process.env.OPLAY_TEST_MUSIC_DIR;
+  return app.getPath('music');
+}
+
 const defaults = (): Settings => ({
-  libraryDir: join(app.getPath('music'), 'OPLAY'),
+  libraryDir: join(musicBaseDir(), 'OPLAY'),
   audioQuality: '320',
   normalizeAudio: true,
   // OFF di default: il trim è distruttivo (cuoce silenceremove nel file e può
@@ -78,7 +87,7 @@ export function initSettings(): Settings {
   // pendente qui. Se il rename fallisce (file aperti in Explorer, antivirus)
   // si resta sulla vecchia cartella e la si fissa in settings: niente musica
   // "sparita" in nessun caso.
-  const musicDir = app.getPath('music');
+  const musicDir = musicBaseDir();
   const legacyLib = join(musicDir, 'MasterHype');
   const freshLib = join(musicDir, 'OPLAY');
   if (settings.libraryDir === freshLib) {

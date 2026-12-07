@@ -9,7 +9,7 @@ import TrackRow from '../components/TrackRow';
 import { STATIONS } from '../../../shared/types';
 import type { StationDef, TrackRef } from '../../../shared/types';
 import { cacheAuto, cachedAuto, offlineStation, offlineRadio, cleanTags, stationOfflineFresh } from '../offlineRec';
-import { pcGone } from '../remote';
+import { pcGone, isOnline } from '../remote';
 import { pushBack } from '../backStack';
 import { displayTag } from '../../../shared/taste';
 
@@ -134,7 +134,19 @@ function StationDetail({ sel }: { sel: StationSel }) {
         : await api().rec.radio(sel.radioKind, sel.value, prev);
       finish(t, 'Stazione vuota, riprova tra poco');
     } catch {
-      // PC spento: ultima scaletta generata, poi approssimazione locale
+      // PC considerato VIVO (isOnline): il fallimento è un timeout di lentezza,
+      // non un PC spento. Niente motore approssimato — produceva scalette fuori
+      // tema spacciate per quelle del PC e le cachava come autorevoli. Si
+      // tiene la scaletta eventualmente già mostrata e si riprova una volta.
+      if (isOnline()) {
+        if (alive()) {
+          setLoading(false); setRefreshing(false);
+          if (!tracksRef.current.length) toast('Il PC è lento a costruire la stazione — riprovo…', 'info');
+        }
+        setTimeout(() => { if (alive()) void load(regen); }, 4000);
+        return;
+      }
+      // PC spento davvero: ultima scaletta generata, poi approssimazione locale
       // (query della stazione / like+libreria cachate / ricerca diretta).
       const s = useApp.getState();
       const t = regen

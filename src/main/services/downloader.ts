@@ -553,6 +553,15 @@ export async function streamUrl(videoId: string, deadline?: number): Promise<str
     if (left <= 0) { lastErr = 'risoluzione stream fuori tempo'; break; }
     try {
       const url = await probeStream(videoId, args, 'music.youtube.com', Math.min(30_000, left));
+      // Validazione PRIMA del caching: il probe (ultimo byte) costa solo alla
+      // risoluzione — i cache-hit non lo ripagano più a ogni play. Un URL
+      // gated non entra in cache: si prova il prossimo client della cascata.
+      // Il caso "URL marcisce nel corso della cache" (es. cambio IP WAN del
+      // PC) resta coperto dal path di errore in play: noteStreamDead + heal.
+      if (!(await validateStreamUrl(url))) {
+        lastErr = 'URL stream non servibile (probe ultimo byte fallita)';
+        continue;
+      }
       cacheSet(urlCache, videoId, { url, exp: Date.now() + 5 * 3600_000 });
       return url;
     } catch (e) { lastErr = e instanceof Error ? e.message : String(e); }
@@ -662,17 +671,12 @@ export async function playStream(videoId: string, artist: string, title: string)
     analyzeLoudness(vid, url); // in background: misura per la normalizzazione volume
     return { url, videoId: vid, healed };
   };
-  // streamUrl + validazione "suona davvero": un URL gated viene scartato e
-  // marcato, così heal prova subito un candidato diverso invece di servirlo.
-  const resolve: StreamResolver = async (vid, art, tit) => {
+  // streamUrl risolve E valida prima di cachare: un URL che arriva da qui
+  // è già dimostrato servibile — la doppia validazione a ogni play (1-4s
+  // persi per brano anche a cache calda) è rimossa per progetto.
+  const resolve: StreamResolver = async (vid, _art, _tit) => {
     if (Date.now() >= deadline) throw new Error('risoluzione stream fuori tempo');
-    const u = await streamUrl(vid, deadline);
-    if (!vid.startsWith('audius:') && !(await validateStreamUrl(u))) {
-      urlCache.delete(vid);
-      markBadStream(vid, art ?? artist, tit ?? title);
-      throw new Error('URL stream non servibile (probe ultimo byte fallita)');
-    }
-    return u;
+    return streamUrl(vid, deadline);
   };
   const heal = (cause?: string) => healStream(videoId, artist, title, cause, resolve, deadline);
   if (isBadStream(videoId)) {

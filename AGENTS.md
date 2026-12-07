@@ -213,6 +213,22 @@
   >30gg potati (pairing abbandonati: l'orfano non resta valido per
   `device:claim` né sporca la lista — un device slegato ma ancora vivo non è
   orfano); VACUUM solo se il pruning ha cancellato righe), `settings.ts`, `ipc.ts`, `services/`
+  INVARIANTI stream/stazioni (fix accoppiamento telefono, non regredire):
+  (1) `downloader.streamUrl` valida l'URL (probe ultimo byte) PRIMA di cacharlo
+  — i cache-hit sono istantanei e la validazione non si ripaga a ogni play;
+  un URL gated non entra mai in cache. playStream NON ri-valida: il caso
+  "URL marcisce in cache" (cambio IP WAN) resta coperto da noteStreamDead+heal.
+  (2) La deadline stazioni del PC (handlers.ts) deve restare SOTTO il timeout
+  del client remoto (24s < 30s): a 38s il fallback prev/empty non arrivava mai
+  al telefono, che ripiegava sul motore approssimato offline — scalette fuori
+  tema spacciate per quelle del PC. (3) Stations.tsx: l'approssimazione
+  offline è SOLO per PC davvero spento (!isOnline); a PC vivo un timeout è
+  lentezza → si tiene la cache e si riprova, MAI sostituire il motore.
+  Nota aperta: la risoluzione stream sul PC resta yt-dlp-spawn (2-8s/brano a
+  freddo) — il fast-path Innertube richiede la macchina PoToken/BotGuard del
+  renderer ed è un progetto a sé; il prefetch (1.2s dopo l'avvio del brano)
+  scalda in anticipo l'intera catena validata, quindi la latenza percepita in
+  coda/stazioni è coperta dal prefetch, non dalla risoluzione a freddo.
 - `src/main/services/` — `ytmusic.ts` (youtubei.js), `downloader.ts` (yt-dlp+ffmpeg), `library.ts`,
   `sources.ts` (Deezer/Last.fm/Spotify), `recommend.ts` (scoring+assistente), `trends.ts`, `burner.ts`.
   **Invariante `taste_profile`**: `weight` è il peso "a `updated_at`" — OGNI

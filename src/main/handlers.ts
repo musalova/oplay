@@ -22,16 +22,20 @@ import { writeFileAtomic } from './fsAtomic';
 
 // Deadline end-to-end delle generazioni stazione: le singole fetch hanno già
 // budget, ma tag+gate+MusicBrainz+veto+resolve possono sommarsi oltre il
-// timeout del client. Oltre 38s si degrada alla scaletta precedente (rigenera)
+// timeout del client. Oltre 24s si degrada alla scaletta precedente (rigenera)
 // o a lista vuota invece di lasciare la UI appesa; la promise interna può
 // completare in background ma non blocca più il client.
+// 24s < timeout del client remoto (30s): il fallback DEVE arrivare al telefono
+// prima che il client si arrenda — prima era 38s e da remoto non arrivava mai:
+// il telefono andava in timeout e sostituiva il motore del PC con
+// l'approssimazione offline (scalette fuori tema).
 function stationWithDeadline(u: number, id: string, prev?: TrackRef[]): Promise<TrackRef[]> {
   return Promise.race([
     stationTracks(u, id, prev),
     new Promise<TrackRef[]>((resolve) => setTimeout(() => {
       telemetry.report('station-deadline', { message: `${id}${prev?.length ? ' fallback-prev' : ''}` });
       resolve(prev ?? []);
-    }, 38_000)),
+    }, 24_000)),
   ]);
 }
 

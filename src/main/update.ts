@@ -28,7 +28,7 @@ export function findUpdateSource(dirs: string[]): UpdateSource | null {
       // `file` deve essere un nome file nudo dentro `dir`: un manifest con
       // "../../x" farebbe servire file arbitrari del PC a chiunque abbia il
       // token sulla LAN → si accetta solo il basename, niente path.
-      const apkName = basename(String(man.file ?? 'MasterHype-Android.apk'));
+      const apkName = basename(String(man.file ?? 'OPLAY-Android.apk'));
       if (!apkName || apkName === '.' || !apkName.toLowerCase().endsWith('.apk')) continue;
       const apkPath = join(dir, apkName);
       if (!existsSync(apkPath) || !statSync(apkPath).isFile()) continue;

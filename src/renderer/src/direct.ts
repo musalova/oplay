@@ -370,7 +370,7 @@ interface AudiusTrack { id: string; title: string; artist: string }
 
 async function audiusSearch(query: string): Promise<AudiusTrack[]> {
   try {
-    const r = await mhFetch(`${AUDIUS}/tracks/search?query=${encodeURIComponent(query)}&limit=10&app_name=MasterHype`);
+    const r = await mhFetch(`${AUDIUS}/tracks/search?query=${encodeURIComponent(query)}&limit=10&app_name=OPLAY`);
     if (!r.ok) return [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const j = await r.json() as { data?: any[] };
@@ -381,7 +381,7 @@ async function audiusSearch(query: string): Promise<AudiusTrack[]> {
   } catch { return []; }
 }
 
-const audiusStreamUrl = (id: string) => `${AUDIUS}/tracks/${id}/stream?app_name=MasterHype`;
+const audiusStreamUrl = (id: string) => `${AUDIUS}/tracks/${id}/stream?app_name=OPLAY`;
 
 // Auto-riparazione anche in modalità autonoma (replica la logica del PC):
 // 1) videoId → stream validato; 2) se gated/morto, candidati dalla ricerca;

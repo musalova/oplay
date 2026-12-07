@@ -348,7 +348,7 @@ export async function testConnection(base: string, token: string): Promise<'ok' 
     // 200 OK non basta: su reti mobili un captive portal risponde 200 HTML a
     // QUALUNQUE indirizzo — il pairing si salverebbe su un host fantasma.
     const j = (await res.json().catch(() => null)) as { name?: unknown } | null;
-    return j?.name === 'MasterHype' ? 'ok' : 'down';
+    return isOurServer(j?.name) ? 'ok' : 'down';
   } catch { return 'down'; } finally { clearTimeout(t); }
 }
 
@@ -378,7 +378,7 @@ export function watchPcs(onFound: (pc: FoundPc) => void): () => void {
     const base = `http://${e.host}:${e.port}`;
     if (seen.has(base)) return;
     seen.add(base);
-    onFound({ base, name: e.name?.trim() || 'PC MasterHype' });
+    onFound({ base, name: e.name?.trim() || 'PC OPLAY' });
   });
   void discPlugin.listen().catch(() => {});
   return () => {
@@ -842,7 +842,7 @@ async function fetchInfo(base: string): Promise<{ alts?: unknown; updateFeed?: u
     if (res.status === 401) return 'auth';
     if (!res.ok) return null;
     const j = (await res.json().catch(() => null)) as { name?: unknown; alts?: unknown; updateFeed?: unknown } | null;
-    return j?.name === 'MasterHype' ? j : null;
+    return isOurServer(j?.name) ? j : null;
   } catch { return null; } finally { clearTimeout(t); }
 }
 
@@ -1011,5 +1011,7 @@ export const on = (channel: string) => (cb: (p: any) => void) => {
 // (via api().prefs) e idratano le mh-pref-* da lì all'avvio. Vive in persist.ts.
 
 // ---- Specchio di MasterHypeApi via HTTP: remoteApi.ts ----
+// Il server si identifica OPLAY; le versioni precedenti dicevano MasterHype.
+export const isOurServer = (n: unknown): boolean => n === 'OPLAY' || n === 'MasterHype';
 // Lo specchio vive in ./remoteApi.ts (gli helper cached/ytCall/plOp/queuePl
 // sono andati con esso — servono solo allo specchio).

@@ -29,7 +29,7 @@ let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => { console.log(` ${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? ` — ${extra}` : ''}`); cond ? pass++ : fail++; };
 const svcAlive = () => sh(`${ADB} shell "dumpsys activity services com.masterhype.app | grep -c PlaybackService"`, true) !== '0';
 const notifPosted = () => sh(`${ADB} shell "dumpsys notification | grep -c 'com.masterhype.app'"`, true) !== '0';
-const mediaSession = () => sh(`${ADB} shell "dumpsys media_session | grep -c 'MasterHype'"`, true) !== '0';
+const mediaSession = () => sh(`${ADB} shell "dumpsys media_session | grep -c 'OPLAY'"`, true) !== '0';
 const key = (k) => sh(`${ADB} shell input keyevent ${k}`, true);
 const playing = () => ev(`window.__app.getState().player.playing`);
 const curTime = () => ev(`[...document.querySelectorAll('audio')].find(a=>!a.paused)?.currentTime ?? -1`);

@@ -31,7 +31,7 @@ function blockerStop(): void {
 }
 function osNotify(body: string): void {
   try {
-    if (Notification.isSupported()) new Notification({ title: 'MasterHype', body, silent: false }).show();
+    if (Notification.isSupported()) new Notification({ title: 'OPLAY', body, silent: false }).show();
   } catch { /* notifiche non disponibili */ }
 }
 function burnEnd(ok: boolean, name: string): void {

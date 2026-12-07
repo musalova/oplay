@@ -6,8 +6,8 @@
 //                                       rete, cartella sincronizzata, mount del server)
 //
 // Il feed contiene esattamente ciò che serve all'auto-aggiornamento:
-//   latest.yml + MasterHype-Setup-X.Y.Z.exe (+ .blockmap)  → EXE (electron-updater)
-//   app-update.json + MasterHype-Android.apk               → telefoni (fuori casa / senza PC)
+//   latest.yml + OPLAY-Setup-X.Y.Z.exe (+ .blockmap)  → EXE (electron-updater)
+//   app-update.json + OPLAY-Android.apk               → telefoni (fuori casa / senza PC)
 // Ordine di upload consigliato: prima exe/apk, POI latest.yml/app-update.json
 // (i manifest per ultimi: nessun client vede una versione i cui file mancano).
 import { spawnSync } from 'child_process';
@@ -31,7 +31,7 @@ const publishOnly = process.argv.includes('--publish-only');
 if (!publishOnly) {
   if (!skipApk) run('node', ['scripts/build-android.mjs']); // include `npm run build`
   else run('npm', ['run', 'build']);
-  if (!existsSync(join(root, 'build', 'apk', 'MasterHype-Android.apk'))) {
+  if (!existsSync(join(root, 'build', 'apk', 'OPLAY-Android.apk'))) {
     console.error('APK mancante in build/apk: l\'installer non potrebbe aggiornare i telefoni. Esegui senza --skip-apk.');
     process.exit(1);
   }
@@ -39,12 +39,12 @@ if (!publishOnly) {
 }
 
 const rel = join(root, 'release');
-const setup = `MasterHype-Setup-${pkg.version}.exe`;
+const setup = `OPLAY-Setup-${pkg.version}.exe`;
 const files = [
   [join(rel, setup), setup],
   [join(rel, `${setup}.blockmap`), `${setup}.blockmap`],
   [join(rel, 'latest.yml'), 'latest.yml'],
-  [join(root, 'build', 'apk', 'MasterHype-Android.apk'), 'MasterHype-Android.apk'],
+  [join(root, 'build', 'apk', 'OPLAY-Android.apk'), 'OPLAY-Android.apk'],
   [join(root, 'build', 'apk', 'app-update.json'), 'app-update.json'],
 ];
 for (const [src] of files) if (!existsSync(src)) { console.error('File di release mancante:', src); process.exit(1); }
@@ -74,7 +74,7 @@ console.log(`APK build ${apk.versionCode} (${apk.versionName})`);
 // (una release già creata viene solo ri-aggiornata). La release vX.Y.Z ospita
 // i 5 file del feed come asset: /releases/latest/download/<file> li serve
 // sempre dalla release più recente. Il repo DEVE essere pubblico.
-const GH_REPO = process.env.GH_REPO || 'musalova/masterhype';
+const GH_REPO = process.env.GH_REPO || 'musalova/oplay';
 let TOKEN = '';
 // Candidati nell'ordine: GH_TOKEN (PAT dedicata, se serve Contents:RW) poi il
 // token OAuth di Git Credential Manager (quello di `git push`: scope repo =
@@ -108,7 +108,7 @@ async function publishGithub() {
     release = await (await gh('/releases', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tag_name: tag, name: `MasterHype ${pkg.version}`, body: notes }),
+      body: JSON.stringify({ tag_name: tag, name: `OPLAY ${pkg.version}`, body: notes }),
     })).json();
     if (!release?.id) throw new Error(`creazione release fallita: ${JSON.stringify(release).slice(0, 300)}`);
   } else {

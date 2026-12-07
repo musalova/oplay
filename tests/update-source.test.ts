@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { findUpdateSource, servedManifest, serveUpdateRoutes } from '../src/main/update';
 
 // findUpdateSource(dirs): ogni cartella può avere app-update.json + l'APK
-// indicato dal campo `file` (default 'MasterHype-Android.apk'). Vince il
+// indicato dal campo `file` (default 'OPLAY-Android.apk'). Vince il
 // versionCode più alto tra le cartelle valide; le corrotte si ignorano.
-const APK = 'MasterHype-Android.apk';
+const APK = 'OPLAY-Android.apk';
 function dir() { return mkdtempSync(join(tmpdir(), 'mhupd-')); }
 function put(d: string, name: string, content: string) { writeFileSync(join(d, name), content); }
 const manifest = (v: number, extra: Record<string, unknown> = {}) =>

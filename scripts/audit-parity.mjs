@@ -100,7 +100,7 @@ try {
   check('statistiche locali (playlist + top artisti)', stats.playlistCount >= 1 && stats.topArtists[0]?.artist === 'queen', JSON.stringify(stats).slice(0, 120));
 
   // ---- 3) Backup dispositivo ----
-  // In browser il file va nei download di Chrome (nell'APK: plugin Files → Download/MasterHype)
+  // In browser il file va nei download di Chrome (nell'APK: plugin Files → Download/OPLAY)
   const exp = await ev(`window.__mhApi().backup.export().then(String).catch(e => 'ERR ' + e.message)`);
   check('backup esportato sul dispositivo', /^masterhype-backup-\d{4}-\d{2}-\d{2}\.json$/.test(exp), exp);
   const imp = await ev(`(async () => {

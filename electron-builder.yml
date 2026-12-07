@@ -1,5 +1,9 @@
+# appId = identità tecnica dell'installazione (GUID chiave uninstall, AUMID):
+# MAI cambiarlo — gli aggiornamenti in-place delle installazioni MasterHype
+# dipendono dalla sua stabilità. È invisibile all'utente (il nome mostrato
+# ovunque è productName).
 appId: com.masterhype.app
-productName: MasterHype
+productName: OPLAY
 directories:
   output: release
 files:
@@ -22,35 +26,35 @@ extraResources:
   - from: build/apk
     to: apk
     filter:
-      - MasterHype-Android.apk
+      - OPLAY-Android.apk
       - app-update.json
 # Feed generico per l'auto-aggiornamento: fa generare latest.yml + blockmap.
 # Default di build = GitHub Releases (DEFAULT_UPDATE_FEED in shared/updateFeed.ts);
 # settings.updateUrl resta un override runtime per feed privati/test.
 publish:
   provider: generic
-  url: https://github.com/musalova/masterhype/releases/latest/download
+  url: https://github.com/musalova/oplay/releases/latest/download
 win:
   icon: build/icon.ico
   target:
     - nsis
-  artifactName: MasterHype-Setup-${version}.${ext}
+  artifactName: OPLAY-Setup-${version}.${ext}
   # Firma Authenticode dell'installer/EXE interni. Cert self-signed
-  # "CN=MasterHype" in Cert:\CurrentUser\My (EKU code-signing, scade 2031):
+  # "CN=OPLAY" in Cert:\CurrentUser\My (EKU code-signing, scade 2031):
   # dà nome publisher + timestamp + integrità — NON rimuove SmartScreen
   # (servirebbe un cert CA o Azure Trusted Signing). electron-builder >=26.18
   # salta la firma senza config esplicita: questa sezione è obbligatoria.
   signtoolOptions:
-    certificateSubjectName: MasterHype
+    certificateSubjectName: OPLAY
 nsis:
   oneClick: false
-  # L'app è tray-resident: include lo script che termina MasterHype.exe
+  # L.app è tray-resident: include lo script che termina OPLAY.exe/MasterHype.exe
   # prima di installare/disinstallare — senza, i file restano bloccati.
   include: build/installer.nsh
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: MasterHype
+  shortcutName: OPLAY
   language: "1040"
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico

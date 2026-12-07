@@ -436,7 +436,7 @@ export const remoteApi: MasterHypeApi = {
       const { runSelfTest } = await import('./selftest');
       const st = await runSelfTest().catch(() => null);
       const dev = st ? ['', '=== Dispositivo ===', ...st.rows.map((r) => `${r.ok === true ? 'OK ' : r.ok === false ? 'KO ' : '-- '}${r.name}: ${r.detail}`)].join('\n') : '';
-      return saveTextFile('masterhype-report.txt', `${pc || `PC non raggiungibile (${pcGone()})`}\n${dev}`, 'text/plain');
+      return saveTextFile('oplay-report.txt', `${pc || `PC non raggiungibile (${pcGone()})`}\n${dev}`, 'text/plain');
     },
     reportText: () => call(IPC.issuesReportText),
     // Report fallito per rete giù → va in coda mh-pending-issues e risale al
@@ -456,7 +456,7 @@ export const remoteApi: MasterHypeApi = {
       const profile = isOnline() ? await call<unknown>(IPC.backupData).catch(() => null) : null;
       const { saveTextFile } = await import('./files');
       const day = new Date().toISOString().slice(0, 10);
-      return saveTextFile(`masterhype-backup-${day}.json`, JSON.stringify({ app: 'masterhype-bundle', version: 1, profile, device: exportDeviceBackup() }, null, 2), 'application/json');
+      return saveTextFile(`oplay-backup-${day}.json`, JSON.stringify({ app: 'masterhype-bundle', version: 1, profile, device: exportDeviceBackup() }, null, 2), 'application/json');
     },
     import: async (data) => {
       if (data == null) return null;

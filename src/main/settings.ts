@@ -1,14 +1,15 @@
 import { app } from 'electron';
 import { join } from 'path';
-import { mkdirSync } from 'fs';
+import { mkdirSync, existsSync, readdirSync, rmdirSync, renameSync } from 'fs';
 import { randomBytes } from 'crypto';
 import type { Settings } from '../shared/types';
 import { writeFileAtomic, readJsonWithBackup, snapshotBackup } from './fsAtomic';
+import { planLibraryMigration } from './libMigration';
 
 let settings: Settings;
 
 const defaults = (): Settings => ({
-  libraryDir: join(app.getPath('music'), 'MasterHype'),
+  libraryDir: join(app.getPath('music'), 'OPLAY'),
   audioQuality: '320',
   normalizeAudio: true,
   // OFF di default: il trim è distruttivo (cuoce silenceremove nel file e può
@@ -46,6 +47,16 @@ const pickKnown = (obj: unknown): Partial<Settings> => {
   return out as Partial<Settings>;
 };
 
+// Rinomina della cartella musica decisa in initSettings ma con rewrite dei
+// file_path ancora da eseguire (il DB non è aperto a quel punto: lo consuma
+// runLibraryPathMigration in index.ts subito dopo initDb — one-shot).
+let pendingLibRewrite: { from: string; to: string } | null = null;
+export function consumeLibRewrite(): { from: string; to: string } | null {
+  const p = pendingLibRewrite;
+  pendingLibRewrite = null;
+  return p;
+}
+
 export function initSettings(): Settings {
   const dir = app.getPath('userData');
   mkdirSync(dir, { recursive: true });
@@ -59,6 +70,41 @@ export function initSettings(): Settings {
   settings = { ...defaults(), ...pickKnown(saved) };
   if (loaded?.fromBackup) writeFileAtomic(file, JSON.stringify(settings, null, 2)); // ripara il principale
   else if (loaded) snapshotBackup(file);
+  // Migrazione identità MasterHype→OPLAY: la musica scaricata viveva in
+  // Musica\MasterHype. Vale solo per chi non ha MAI personalizzato la cartella
+  // (chi l'ha scelta a mano la tiene, com'è giusto). La rinomina è istantanea
+  // (stessa unità) e i file_path nel DB vengono riscritti da
+  // runLibraryPathMigration() in index.ts — fino ad allora il rewrite resta
+  // pendente qui. Se il rename fallisce (file aperti in Explorer, antivirus)
+  // si resta sulla vecchia cartella e la si fissa in settings: niente musica
+  // "sparita" in nessun caso.
+  const musicDir = app.getPath('music');
+  const legacyLib = join(musicDir, 'MasterHype');
+  const freshLib = join(musicDir, 'OPLAY');
+  if (settings.libraryDir === freshLib) {
+    try {
+      const freshThere = existsSync(freshLib);
+      const plan = planLibraryMigration(
+        typeof saved.libraryDir === 'string' ? saved.libraryDir : undefined,
+        freshLib, legacyLib,
+        {
+          legacyExists: existsSync(legacyLib),
+          freshExists: freshThere,
+          freshEmpty: freshThere ? readdirSync(freshLib).length === 0 : false,
+        },
+      );
+      if (plan.action === 'migrate' || plan.action === 'migrate-clean-fresh') {
+        try {
+          if (plan.action === 'migrate-clean-fresh') rmdirSync(freshLib);
+          renameSync(legacyLib, freshLib);
+          pendingLibRewrite = { from: legacyLib, to: freshLib };
+        } catch {
+          settings.libraryDir = legacyLib; // rename impossibile: si resta dove la musica c'è
+          writeFileAtomic(file, JSON.stringify(settings, null, 2));
+        }
+      }
+    } catch { /* stat fallita: niente migrazione, il default nuovo vale da sé */ }
+  }
   // Un disco removibile sparito non deve impedire l'avvio dell'app
   try { mkdirSync(settings.libraryDir, { recursive: true }); } catch { /* drive mancante */ }
   // Token di pairing per il server LAN: generato una volta, poi stabile

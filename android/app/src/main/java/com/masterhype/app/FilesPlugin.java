@@ -45,7 +45,7 @@ public class FilesPlugin extends Plugin {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.MediaColumns.DISPLAY_NAME, safe);
                     v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MasterHype");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OPLAY");
                     v.put(MediaStore.MediaColumns.IS_PENDING, 1);
                     Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                     if (uri == null) throw new Exception("MediaStore non disponibile");
@@ -56,7 +56,7 @@ public class FilesPlugin extends Plugin {
                     ContentValues done = new ContentValues();
                     done.put(MediaStore.MediaColumns.IS_PENDING, 0);
                     cr.update(uri, done, null, null);
-                    shown = "Download/MasterHype/" + safe;
+                    shown = "Download/OPLAY/" + safe;
                 } else {
                     File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                     if (dir == null) dir = getContext().getFilesDir();

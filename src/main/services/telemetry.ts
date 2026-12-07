@@ -152,7 +152,7 @@ export function clearAll(): void {
 export function exportReport(): string {
   const s = stats();
   const lines: string[] = [
-    `MasterHype — report diagnostica ${new Date().toLocaleString('it-IT')}`,
+    `OPLAY — report diagnostica ${new Date().toLocaleString('it-IT')}`,
     '',
     `Riparazioni automatiche: ${s.healed} · stream difettosi noti: ${s.bad} · scelte imparate: ${s.picks}`,
     '',

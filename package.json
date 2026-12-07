@@ -1,9 +1,9 @@
 {
-  "name": "masterhype",
+  "name": "oplay",
   "version": "0.5.41",
-  "description": "MasterHype - la tua musica, il tuo CD. Ricerca, suggerimenti e masterizzazione.",
+  "description": "OPLAY - la tua musica, il tuo CD. Ricerca, suggerimenti e masterizzazione.",
   "main": "./out/main/index.js",
-  "author": "MasterHype",
+  "author": "OPLAY",
   "license": "MIT",
   "private": true,
   "engines": {

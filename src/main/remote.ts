@@ -342,7 +342,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth):
     // caps: capacità opzionali del server che il telefono deve conoscere
     // PRIMA di usarle (un PC pre-update ignorerebbe ?vid in /api/upload
     // importando la copia come 'local:' anonimo → doppione in libreria).
-    json(res, 200, { name: 'MasterHype', version: appVersion(), host: 'pc', alts: altAddresses(port), updateFeed: feedUrl() || undefined, caps: ['phoneCopyUpload'] });
+    json(res, 200, { name: 'OPLAY', version: appVersion(), host: 'pc', alts: altAddresses(port), updateFeed: feedUrl() || undefined, caps: ['phoneCopyUpload'] });
     return;
   }
 

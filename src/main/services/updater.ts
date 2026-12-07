@@ -38,7 +38,7 @@ function currentVersion(): Promise<string> {
 async function fetchLatestTag(): Promise<{ tag: string; url: string; sumsUrl?: string } | null> {
   try {
     const r = await fetch('https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest', {
-      headers: { 'User-Agent': 'MasterHype/0.1', Accept: 'application/vnd.github+json' },
+      headers: { 'User-Agent': 'OPLAY/1.0', Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) return null;

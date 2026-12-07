@@ -50,9 +50,9 @@ export function registerIpc(): void {
   ipcMain.handle(IPC.backupExport, async (e) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showSaveDialog(w!, {
-      title: 'Esporta profilo MasterHype',
+      title: 'Esporta profilo OPLAY',
       defaultPath: join(app.getPath('documents'), 'masterhype-backup.json'),
-      filters: [{ name: 'Backup MasterHype', extensions: ['json'] }],
+      filters: [{ name: 'Backup OPLAY', extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return null;
     writeFileSync(r.filePath, JSON.stringify(exportBackup(desktopUser()), null, 2), 'utf-8');
@@ -64,8 +64,8 @@ export function registerIpc(): void {
     if (data != null) return handlers[IPC.backupImport](desktopUser(), data);
     const w = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showOpenDialog(w!, {
-      title: 'Importa profilo MasterHype',
-      filters: [{ name: 'Backup MasterHype', extensions: ['json'] }],
+      title: 'Importa profilo OPLAY',
+      filters: [{ name: 'Backup OPLAY', extensions: ['json'] }],
       properties: ['openFile'],
     });
     if (r.canceled || !r.filePaths[0]) return null;
@@ -112,7 +112,7 @@ function spotifyOAuthFlow(): Promise<boolean> {
         const ok = await sources.spotifyExchangeCode(u.searchParams.get('code') ?? '', u.searchParams.get('state') ?? '', port);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(ok
-          ? '<h2 style="font-family:sans-serif">MasterHype: Spotify collegato. Puoi chiudere questa finestra.</h2>'
+          ? '<h2 style="font-family:sans-serif">OPLAY: Spotify collegato. Puoi chiudere questa finestra.</h2>'
           : '<h2 style="font-family:sans-serif">Errore di collegamento Spotify.</h2>');
         server.close();
         resolve(ok);

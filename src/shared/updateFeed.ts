@@ -5,7 +5,7 @@
 // STESSA release vX.Y.Z (caricati da release.mjs via GH_TOKEN).
 // Il repo deve essere PUBBLICO: su repo privato gli asset richiedono auth.
 // settings.updateUrl resta override manuale (feed privato, test).
-export const DEFAULT_UPDATE_FEED = 'https://github.com/musalova/masterhype/releases/latest/download';
+export const DEFAULT_UPDATE_FEED = 'https://github.com/musalova/oplay/releases/latest/download';
 
 // http: ammesso SOLO su loopback (test/sviluppo). Un feed http:// su rete
 // vera è impersonabile da MITM: latest.yml/sha256 arriverebbero dalla STESSA

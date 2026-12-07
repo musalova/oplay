@@ -385,7 +385,7 @@ export const handlers: Record<string, Handler> = {
   [IPC.issuesStats]: () => telemetry.stats(),
   [IPC.issuesClear]: () => telemetry.clearAll(),
   [IPC.issuesExport]: () => {
-    const out = join(app.getPath('documents'), 'masterhype-report.txt');
+    const out = join(app.getPath('documents'), 'oplay-report.txt');
     writeFileSync(out, telemetry.exportReport(), 'utf-8');
     return out;
   },
@@ -399,7 +399,7 @@ export const handlers: Record<string, Handler> = {
   // Backup headless: salva in Documenti; l'import remoto accetta il JSON nel body.
   // È sempre del profilo richiedente — mai dei dati di altri utenti.
   [IPC.backupExport]: (u: number) => {
-    const out = join(app.getPath('documents'), `masterhype-backup-${u}.json`);
+    const out = join(app.getPath('documents'), `oplay-backup-${u}.json`);
     writeFileSync(out, JSON.stringify(exportBackup(u), null, 2), 'utf-8');
     return out;
   },

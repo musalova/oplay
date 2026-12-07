@@ -116,7 +116,7 @@ const ytClients = JSON.parse(readFileSync(join(root, 'src', 'shared', 'yt-client
 const man = {
   versionCode: vcNow,
   versionName: pkg.version,
-  file: 'MasterHype-Android.apk',
+  file: 'OPLAY-Android.apk',
   size: statSync(apk).size,
   sha256: sha,
   builtAt: new Date().toISOString(),
@@ -126,6 +126,8 @@ const man = {
 const targets = local ? [join(root, 'release', 'design-preview'), join(root, 'build', 'apk-preview')] : [
   join(root, 'release'),
   join(root, 'build', 'apk'), // incluso nell'installer EXE (extraResources → resources/apk)
+  join(process.env.APPDATA ?? '', 'oplay', 'apk'),
+  join(process.env.APPDATA ?? '', 'OPLAY', 'apk'),
   join(process.env.APPDATA ?? '', 'masterhype', 'apk'),
   join(process.env.APPDATA ?? '', 'MasterHype', 'apk'),
 ];

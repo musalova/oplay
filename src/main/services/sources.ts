@@ -256,7 +256,7 @@ export interface AudiusTrack { id: string; title: string; artist: string; durati
 
 export async function audiusSearch(query: string): Promise<AudiusTrack[]> {
   const r = await j<{ data?: { id: string; title: string; duration: number; user?: { name?: string }; artwork?: Record<string, string> }[] }>(
-    `${AUDIUS}/tracks/search?query=${encodeURIComponent(query)}&limit=10&app_name=MasterHype`);
+    `${AUDIUS}/tracks/search?query=${encodeURIComponent(query)}&limit=10&app_name=OPLAY`);
   return (r?.data ?? []).filter((t) => t.id && t.title).map((t) => ({
     id: t.id, title: t.title, artist: t.user?.name ?? '',
     durationS: t.duration, artwork: t.artwork?.['480x480'] ?? t.artwork?.['1000x1000'],
@@ -264,7 +264,7 @@ export async function audiusSearch(query: string): Promise<AudiusTrack[]> {
 }
 
 // Endpoint che 302-redirige al file audio vero: <audio> e yt-dlp seguono il redirect
-export const audiusStreamUrl = (id: string) => `${AUDIUS}/tracks/${id}/stream?app_name=MasterHype`;
+export const audiusStreamUrl = (id: string) => `${AUDIUS}/tracks/${id}/stream?app_name=OPLAY`;
 
 // ---------- LRCLIB: testi gratis, nessuna chiave ----------
 
@@ -288,7 +288,7 @@ export async function fetchLyrics(artist: string, title: string, durationS?: num
   const base = new URLSearchParams({ artist_name: artist, track_name: title });
   type Row = { syncedLyrics?: string | null; plainLyrics?: string | null };
   const has = (r: Row | null | undefined): r is Row => !!(r?.syncedLyrics || r?.plainLyrics);
-  const UA = { 'User-Agent': 'MasterHype/0.1 (https://github.com/masterhype)' }; // richiesto da LRCLIB
+  const UA = { 'User-Agent': 'OPLAY/1.0 (https://github.com/musalova/oplay)' }; // richiesto da LRCLIB
   // 1) match esatto con durata (se nota) — 2) senza durata — 3) ricerca libera
   let r = durationS
     ? await j<Row>(`https://lrclib.net/api/get?${base}&duration=${Math.round(durationS)}`, UA)
@@ -555,7 +555,7 @@ export async function mbArtistTags(name: string): Promise<string[]> {
   try {
     const res = await fetch(
       `https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(`artist:"${name}"`)}&fmt=json&limit=1`,
-      { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'MasterHype/1.0 (github.com/musalova/masterhype)' } });
+      { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'OPLAY/1.0 (github.com/musalova/oplay)' } });
     if (!res.ok) return [];
     const jr = await res.json() as { artists?: { name?: string; tags?: { name?: string }[] }[] };
     const art = (jr.artists ?? []).find((x) => normText(x.name ?? '') === a) ?? jr.artists?.[0];

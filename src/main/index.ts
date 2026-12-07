@@ -1,8 +1,8 @@
 import { app, BrowserWindow, protocol, shell, dialog, globalShortcut, net, Tray, Menu, nativeImage, ipcMain, powerMonitor, session } from 'electron';
-import { join } from 'path';
+import { join, dirname } from 'path';
 import { pathToFileURL } from 'url';
-import { initDb } from './db';
-import { initSettings, getSettings, setSettingsChangedHook } from './settings';
+import { initDb, getDb } from './db';
+import { initSettings, getSettings, setSettings, consumeLibRewrite, setSettingsChangedHook } from './settings';
 import { registerIpc } from './ipc';
 import { setNotifier } from './services/downloader';
 import { setBurnNotifier, isBurning } from './services/burner';
@@ -15,9 +15,36 @@ import { restoreQueue } from './services/downloader';
 import { initAppUpdate, checkAppUpdate, appUpdateState, installAppUpdate } from './services/appUpdate';
 import { findUpdateSource } from './update';
 import { allowedNavigation } from './navGuard';
-import { statSync } from 'fs';
+import { statSync, existsSync, renameSync } from 'fs';
 import { IPC } from '../shared/types';
 import { gsDecode } from '../shared/eqRelay';
+import { rewritePathUnder } from './libMigration';
+
+// ============================================================================
+// Migrazione identità MasterHype → OPLAY (una tantum, primo avvio della nuova
+// versione). TUTTI i dati dell'app — impostazioni, DB libreria/gusti, cover,
+// coda download, binari yt-dlp aggiornati — vivono in %APPDATA%\<nome app>.
+// Cambiando productName il default diventa %APPDATA%\OPLAY: senza migrazione
+// ogni utente ripartirebbe da zero. La vecchia cartella viene RINOMINATA
+// (stessa unità = operazione istantanea, nessuna copia di gigabyte).
+// Se il rename fallisce (file bloccati) si continua a usare il vecchio
+// percorso per sempre: zero perdita in ogni caso. Va eseguita qui, a livello
+// di modulo: tutti i consumer risolvono userData lazy (verificato: nessun
+// modulo la cattura in cima al file).
+// ============================================================================
+try {
+  const target = app.getPath('userData');
+  if (!existsSync(target)) {
+    // Sibling di userData (NON app.getPath('appdata')): in produzione è lo
+    // stesso, ma con --user-data-dir=... (test/audit isolati) la ricerca
+    // resta dentro la sandbox e non tocca MAI i dati veri.
+    const legacy = join(dirname(target), 'MasterHype');
+    if (existsSync(legacy)) {
+      try { renameSync(legacy, target); }
+      catch { app.setPath('userData', legacy); } // rename impossibile: resta tutto dov'è
+    }
+  }
+} catch { /* mai bloccare l'avvio per la migrazione */ }
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, bypassCSP: false } },
@@ -139,7 +166,7 @@ function createWindow(): void {
 
   win.on('closed', () => { win = null; });
 
-  if (process.env.MASTERHYPE_DEVTOOLS === '1') {
+  if (process.env.OPLAY_DEVTOOLS === '1' || process.env.MASTERHYPE_DEVTOOLS === '1') {
     win.webContents.openDevTools({ mode: 'detach' });
   }
 
@@ -147,6 +174,40 @@ function createWindow(): void {
     win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     win.loadFile(join(rendererDir, 'index.html'));
+  }
+}
+
+// Completa la migrazione della cartella musica decisa in initSettings: la
+// cartella è GIÀ stata rinominata (là) — qui si riscrivono i file_path nel DB
+// dentro una transazione. Se il rewrite fallisce si ripristina tutto: cartella
+// rinominata all'indietro + settings riportate al vecchio percorso. Mai
+// lasciare DB e filesystem disallineati.
+function runLibraryPathMigration(): void {
+  const mig = consumeLibRewrite();
+  if (!mig) return;
+  try {
+    const db = getDb();
+    const rows = db.prepare('SELECT id, file_path FROM tracks').all() as { id: number; file_path: string }[];
+    const upd = db.prepare('UPDATE tracks SET file_path = ? WHERE id = ?');
+    db.exec('BEGIN');
+    try {
+      let n = 0;
+      for (const r of rows) {
+        const rw = rewritePathUnder(r.file_path, mig.from, mig.to);
+        if (rw) { upd.run(rw, r.id); n++; }
+      }
+      db.exec('COMMIT');
+      console.log(`[oplay] cartella musica migrata: ${mig.from} → ${mig.to} (${n} path riscritti)`);
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  } catch (e) {
+    // Rewrite impossibile: si annulla la rinomina della cartella e si resta
+    // sul vecchio percorso — la musica non deve mai risultare sparita.
+    try { renameSync(mig.to, mig.from); } catch { /* già mossa parzialmente: meglio non peggiorare */ }
+    try { setSettings({ libraryDir: mig.from }); } catch { /* */ }
+    console.error('[oplay] migrazione cartella musica annullata:', e);
   }
 }
 
@@ -159,9 +220,14 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
-  app.setAppUserModelId('com.masterhype.app'); // notifiche Windows con nome corretto
-  initDb();
+  // appId/AUMID resta l'identità tecnica storica (stabile = update in-place);
+  // il nome mostrato nelle notifiche viene dal productName/installer.
+  app.setAppUserModelId('com.masterhype.app');
+  // Ordine: settings PRIMA (decide la migrazione della cartella musica e
+  // rinomina la directory), poi il DB, poi il rewrite dei file_path.
   initSettings();
+  initDb();
+  runLibraryPathMigration();
   // Il renderer desktop non richiede permessi web (camera/mic/notifiche/geo/
   // USB): il gate di pairing con scanner QR gira solo sul telefono. Negare
   // tutto — superficie in meno se mai caricasse contenuto non previsto.

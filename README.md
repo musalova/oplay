@@ -1,8 +1,8 @@
-# MasterHype
+# OPLAY
 
 *A self-hosted home music system — an Electron PC app that is the server of the house, plus Android and iPhone clients that keep listening away from the desk.*
 
-MasterHype è un sistema musicale domestico auto-ospitato: il PC (Electron) è il server di casa — libreria, download, gusti, masterizzatore CD — e il telefono ci si accoppia via QR. Android funziona anche a PC spento o fuori casa: ricerca diretta su YouTube, streaming, download sul dispositivo, playlist e gusti ricostruiti in locale e risincronizzati al ritorno. iPhone/iPad usano la web app gratuita installabile da Safari.
+OPLAY è un sistema musicale domestico auto-ospitato: il PC (Electron) è il server di casa — libreria, download, gusti, masterizzatore CD — e il telefono ci si accoppia via QR. Android funziona anche a PC spento o fuori casa: ricerca diretta su YouTube, streaming, download sul dispositivo, playlist e gusti ricostruiti in locale e risincronizzati al ritorno. iPhone/iPad usano la web app gratuita installabile da Safari.
 
 ## Funzionalità
 

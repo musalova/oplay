@@ -52,7 +52,7 @@ export function renderWrappedCard(stats: ListenStats): HTMLCanvasElement {
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = accent;
   ctx.font = 'bold 44px system-ui, sans-serif';
-  ctx.fillText('MASTERHYPE', pad, y);
+  ctx.fillText('OPLAY', pad, y);
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '500 38px system-ui, sans-serif';
   const period = PERIOD_LABEL[stats.days] ?? `gli ultimi ${stats.days} giorni`;
@@ -126,13 +126,13 @@ export function renderWrappedCard(stats: ListenStats): HTMLCanvasElement {
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
   ctx.font = '500 30px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('solo ascolti veri, non avvii — masterhype', W / 2, H - 60);
+  ctx.fillText('solo ascolti veri, non avvii — oplay', W / 2, H - 60);
   ctx.textAlign = 'left';
   return cv;
 }
 
 export function wrappedFileName(stats: ListenStats): string {
-  return `masterhype-wrapped-${stats.days || 'sempre'}g.png`;
+  return `oplay-wrapped-${stats.days || 'sempre'}g.png`;
 }
 
 export function canvasToBase64(cv: HTMLCanvasElement): string {

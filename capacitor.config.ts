@@ -1,6 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
-// MasterHype per Android: la stessa UI React, in una WebView.
+// OPLAY per Android: la stessa UI React, in una WebView.
+// appId resta com.masterhype.app (identità tecnica invisibile): cambiarlo =
+// nuova app per Android, chi è installato non riceverebbe aggiornamenti.
 // Al primo avvio ConnectGate offre TRE percorsi senza digitazione:
 // auto-scoperta UDP ("Accoppia telefono" sul PC → tap sul nome) + scanner QR
 // in-app + modalità "senza PC"; il manuale (URL + token) è solo fallback.

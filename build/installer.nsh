@@ -54,8 +54,14 @@
 
 ; preparazione completa: kill app + processi sotto DIR + attesa + path lunghi
 !macro _mhPrepare DIR
-  ; l'app e' tray-resident: WM_CLOSE non basta, kill duro per image name
+  ; l'app e' tray-resident: WM_CLOSE non basta, kill duro per image name.
+  ; ENTRAMBI i nomi: nel primo update a OPLAY il processo in esecuzione e'
+  ; ancora MasterHype.exe (e viceversa per installazioni pulite future).
   nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /F /IM "${APP_EXECUTABLE_FILENAME}"`
+  Pop $R9
+  nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /F /IM "MasterHype.exe"`
+  Pop $R9
+  nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /F /IM "OPLAY.exe"`
   Pop $R9
   !insertmacro _mhKillDir "${DIR}"
   !insertmacro _mhWaitClear "${DIR}"
@@ -77,6 +83,25 @@
     !insertmacro _mhWaitClear "$LocalAppData\Programs\${APP_FILENAME}"
     !insertmacro _mhPreClean "$LocalAppData\Programs\${APP_FILENAME}"
   ${EndIf}
+  ; Transizione MasterHype→OPLAY: l'aggiornamento avviene IN-PLACE nella
+  ; vecchia cartella (stesso appId = stessa chiave uninstall), quindi li'
+  ; e' coperta da $INSTDIR. Ma un utente che disinstalla e reinstalla da
+  ; zero potrebbe avere resti della vecchia installazione: kill + preclean
+  ; anche di quella, perche' i suoi yt-dlp/ffmpeg orfani bloccherebbero
+  ; comunque i file condivisi (resources\bin aggiornati in userData).
+  ${If} "$INSTDIR" != "$LocalAppData\Programs\MasterHype"
+  ${If} "$LocalAppData\Programs\${APP_FILENAME}" != "$LocalAppData\Programs\MasterHype"
+    !insertmacro _mhKillDir "$LocalAppData\Programs\MasterHype"
+    !insertmacro _mhWaitClear "$LocalAppData\Programs\MasterHype"
+    !insertmacro _mhPreClean "$LocalAppData\Programs\MasterHype"
+  ${EndIf}
+  ${EndIf}
+  ; Vecchi collegamenti desktop/start menu "MasterHype": il vecchio
+  ; uninstaller dovrebbe gia' rimuoverli in update, ma in installazione
+  ; pulita resterebbero orfani a puntare a un exe inesistente.
+  Delete "$DESKTOP\MasterHype.lnk"
+  Delete "$SMPROGRAMS\MasterHype.lnk"
+  RMDir /r "$SMPROGRAMS\MasterHype"
 !macroend
 
 ; sostituisce il check "app in esecuzione" di electron-builder (troppo fragile):

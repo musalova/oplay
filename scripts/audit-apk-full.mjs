@@ -1,6 +1,6 @@
 // Verifica COMPLETA dell'APK su dispositivo reale (USB) o emulatore.
 // Uso:  node scripts/audit-apk-full.mjs [--install] [--dead-conf] [--keep-conf]
-//   --install   installa release\MasterHype-Android.apk come aggiornamento
+//   --install   installa release\OPLAY-Android.apk come aggiornamento
 //   --dead-conf forza conf verso PC morto → testa la modalità autonoma
 // Requisiti: adb nel PATH (o ANDROID_HOME), device con USB debug / emulatore up.
 //
@@ -27,7 +27,7 @@ const A = `${ADB} -s ${DEV}`;
 // ---------- install (update: conserva dati e pairing) ----------
 if (args.includes('--install')) {
   console.log('installo APK (update, dati conservati)…');
-  console.log(sh(`${A} install -r release\\MasterHype-Android.apk`));
+  console.log(sh(`${A} install -r release\\OPLAY-Android.apk`));
 }
 const pkgOk = sh(`${A} shell pm list packages com.masterhype.app`, true).includes('com.masterhype.app');
 if (!pkgOk) { console.log('FAIL: app non installata — rilancia con --install'); process.exit(1); }

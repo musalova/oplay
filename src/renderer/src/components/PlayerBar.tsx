@@ -18,6 +18,7 @@ import EqPanel from './EqPanel';
 import SleepTimer from './SleepTimer';
 import { eqAttach, eqApply, eqArm, eqSrc, eqCanRoute, eqNeedsWrap, EQ_KEY, type EqState } from '../equalizer';
 import { srcOf } from '../playerSrc';
+import { registerAudioElement, resilientPlay } from '../audioUnlock';
 import type { LibraryTrack, TrackRef } from '../../../shared/types';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -150,7 +151,7 @@ export default function PlayerBar() {
       a.src = u;
       a.addEventListener('loadedmetadata', () => {
         a.currentTime = t;
-        if (wasPlaying) void a.play().catch(() => {});
+        if (wasPlaying) resilientPlay(a);
       }, { once: true });
     }).catch(() => {});
   };
@@ -234,7 +235,7 @@ export default function PlayerBar() {
       o.dataset.local = r.local ? '1' : '';
       if (r.videoId !== nxt.videoId) { o.dataset.vid = r.videoId; useApp.getState().healVideoId(nxt.videoId, r.videoId); }
       o.volume = 0;
-      void o.play().catch(() => {});
+      resilientPlay(o);
       const steps = 24;
       let k = 0;
       const iv = setInterval(() => {
@@ -310,7 +311,7 @@ export default function PlayerBar() {
           o.dataset.local = r.local ? '1' : '';
           if (r.videoId !== vid) o.dataset.vid = r.videoId; // auto-riparato: dataset coerente col nuovo id
           o.volume = 0;
-          void o.play().catch(() => {});
+          resilientPlay(o);
           const steps = 18;
           let k = 0;
           const iv = setInterval(() => {
@@ -366,7 +367,7 @@ export default function PlayerBar() {
           // Stream riparato: dataset sul nuovo id così l'effect (ri-innescato
           // da healVideoId) esce alla guardia senza ricaricare
           a.dataset.vid = r.videoId;
-          if (useApp.getState().player.playing) void a.play().catch(() => {});
+          if (useApp.getState().player.playing) resilientPlay(a);
           useApp.getState().healVideoId(vid, r.videoId);
           useApp.getState().toast('Stream riparato automaticamente', 'info');
           return;
@@ -375,7 +376,7 @@ export default function PlayerBar() {
         // a.play() NON si restituisce al .then: un suo rifiuto ricadrebbe nel
         // .catch contando lo STESSO errore due volte (il canale d'errore unico
         // è l'evento 'error' dell'elemento → onErr/errOrSkip).
-        if (useApp.getState().player.playing) void a.play().catch(() => {});
+        if (useApp.getState().player.playing) resilientPlay(a);
       })
       .catch(() => {
         const s = useApp.getState();
@@ -414,7 +415,7 @@ export default function PlayerBar() {
         loadFailedVid.current = '';
         if (a.dataset.vid === cur.videoId) a.dataset.vid = ''; // sblocca la guardia "già caricato" del load
         setRetry((k) => k + 1);
-      } else void a.play().catch(() => {});
+      } else resilientPlay(a);
     }
     else { a.pause(); o?.pause(); } // in pausa si ferma anche il brano in crossfade
   }, [player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -637,7 +638,7 @@ export default function PlayerBar() {
     }
     if (s.player.repeat === 'one') {
       a.currentTime = 0;
-      void a.play().catch(() => {});
+      resilientPlay(a);
     } else next(); // store.next: shuffle a sacchetto, repeat 'all', radio a fine coda
   };
 
@@ -670,7 +671,7 @@ export default function PlayerBar() {
       a.src = url;
       a.dataset.vid = r.videoId;
       a.dataset.local = r.local ? '1' : '';
-      if (st2.player.playing) void a.play().catch(() => {});
+      if (st2.player.playing) resilientPlay(a);
       if (r.videoId !== vid) st2.healVideoId(vid, r.videoId);
       st2.toast('Stream riparato automaticamente', 'info');
     }).catch(() => {
@@ -762,7 +763,7 @@ export default function PlayerBar() {
       clearStall();
       a.currentTime = 0;
       setTime(0);
-      void a.play().catch(() => {});
+      resilientPlay(a);
       pushMs(a);
     };
     window.addEventListener('mh-media-restart', f);
@@ -819,7 +820,7 @@ export default function PlayerBar() {
       before:bg-gradient-to-r before:from-transparent before:via-accent/40 before:to-transparent`}>
       {/* Due elementi audio: [0] e [1] si alternano a ogni crossfade */}
       {[0, 1].map((i) => (
-        <audio key={i} ref={(r) => { elsRef.current[i] = r; }}
+        <audio key={i} ref={(r) => { elsRef.current[i] = r; if (r) registerAudioElement(r); }}
           onTimeUpdate={onTime}
           onLoadedMetadata={(e) => {
             if (e.currentTarget === el()) {

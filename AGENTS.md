@@ -1267,6 +1267,8 @@
 - Righe valore+badge (StatsView totali): `flex-wrap` + `min-w-0` così il badge ±%
   va a capo invece di strabordare. Verifica con `scripts/audit-responsive.mjs`.
 
+**Autoplay web app (invariante, NON regredire)**: i browser rifiutano play() fuori dal gesto utente (NotAllowedError) — la risoluzione stream asincrona (5-10s via relay su 4G) supera la finestra del gesto e il play moriva SILENZIOSAMENTE con la UI "in riproduzione" muta (bug reale: in 4G non suonava mai nulla, in WiFi sì perché la risoluzione era rapida). Rimedio in `audioUnlock.ts`: `primeAudioUnlock()` suona ~60ms di silenzio IN LINEA nel gesto (store.play/toggle) sbloccando gli elementi per la sessione; `resilientPlay()` sostituisce OGNI `play().catch(() => {})` del PlayerBar — su NotAllowedError riprova al primo pointerdown reale. MAI ingoiare NotAllowedError senza recovery. Race nota: il reset del clip muto controlla `a.src === sil` per non uccidere il brano vero se la risoluzione è stata rapida.
+
 ## Player/ricerca — trappole risolte in review critica (non reintrodurle)
 
 - **Crossfade vs repeat 'one'**: il fade di coda (onTime, ultimi 6s) chiama

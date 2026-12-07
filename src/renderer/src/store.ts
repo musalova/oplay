@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { TrackRef, LibraryTrack, DownloadJob, BurnProgress, Settings, SuggestedTrack, RemoteLike, MhUser } from '../../shared/types';
 import { api, isRemote, mediaUrl } from './api';
+import { primeAudioUnlock } from './audioUnlock';
 import { isOnline, myUserId, setLocalUserId, resyncWhen, isStandalone, remoteBase, remoteToken, claimProfile, watchClaimWindow, markPcFresh } from './remote';
 import { savePref, saveDevice, migratePrefs, clearLocalPrefs, pushDirty, archiveDirtyValues } from './persist';
 import { audioDuration, fetchTrackBlob } from './trackFetch';
@@ -351,6 +352,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   player: { playing: false, queue: [], queueIndex: -1, volume: savedVolume(), ...savedPrefs(), crossfade: savedXf() },
   play: (t, queue, index, radio) => {
+    primeAudioUnlock(); // gesto utente: sblocca l'autoplay PRIMA della risoluzione asincrona
     // Una lista diversa dalla coda attuale = nuovo contesto: lo shuffle
     // riparte da un giro pulito (playAt/next passano la coda corrente).
     const sameQueue = queue === get().player.queue;
@@ -473,7 +475,10 @@ export const useApp = create<AppState>((set, get) => ({
       }
     }, 5000);
   },
-  toggle: () => set((s) => ({ player: { ...s.player, playing: !s.player.playing } })),
+  toggle: () => {
+    primeAudioUnlock(); // il tasto play/pausa è un gesto: finestra di sblocco autoplay
+    set((s) => ({ player: { ...s.player, playing: !s.player.playing } }));
+  },
   stop: () => set((s) => ({ player: { ...s.player, playing: false, current: undefined } })),
   next: () => {
     const p = get().player;

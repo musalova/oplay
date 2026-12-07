@@ -1,0 +1,174 @@
+
+> oplay@0.6.7 deploy:relay
+> npm run build:relay && npx --yes wrangler@4.170.0 deploy --config cloud/relay/wrangler.jsonc
+
+
+> oplay@0.6.7 build:relay
+> npm run build && node scripts/build-cloud-relay.mjs
+
+
+> oplay@0.6.7 build
+> electron-vite build
+
+[36mvite v7.3.7 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+[32m✓[39m 34 modules transformed.
+[33m[plugin vite:reporter] 
+(!) C:/Users/musalova/Documents/masterhype/src/main/services/sources.ts is dynamically imported by C:/Users/musalova/Documents/masterhype/src/main/services/engine.ts, C:/Users/musalova/Documents/masterhype/src/main/services/library.ts but also statically imported by C:/Users/musalova/Documents/masterhype/src/main/handlers.ts, C:/Users/musalova/Documents/masterhype/src/main/ipc.ts, C:/Users/musalova/Documents/masterhype/src/main/services/downloader.ts, C:/Users/musalova/Documents/masterhype/src/main/services/engine.ts, C:/Users/musalova/Documents/masterhype/src/main/services/recommend.ts, C:/Users/musalova/Documents/masterhype/src/main/services/trends.ts, dynamic import will not move module into another chunk.
+[39m
+[33m[plugin vite:reporter] 
+(!) C:/Users/musalova/Documents/masterhype/src/main/services/engine.ts is dynamically imported by C:/Users/musalova/Documents/masterhype/src/main/services/library.ts but also statically imported by C:/Users/musalova/Documents/masterhype/src/main/handlers.ts, C:/Users/musalova/Documents/masterhype/src/main/remote.ts, C:/Users/musalova/Documents/masterhype/src/main/services/recommend.ts, dynamic import will not move module into another chunk.
+[39m
+rendering chunks...
+[2mout/main/[22m[36mindex.js  [39m[1m[2m317.92 kB[22m[1m[22m
+[32m✓ built in 419ms[39m
+[36mvite v7.3.7 [32mbuilding ssr environment for production...[36m[39m
+transforming...
+[32m✓[39m 2 modules transformed.
+rendering chunks...
+[2mout/preload/[22m[36mindex.js  [39m[1m[2m16.29 kB[22m[1m[22m
+[32m✓ built in 20ms[39m
+[36mvite v7.3.7 [32mbuilding client environment for production...[36m[39m
+transforming...
+[32m✓[39m 2219 modules transformed.
+rendering chunks...
+[33m[plugin vite:reporter] 
+(!) C:/Users/musalova/Documents/masterhype/src/renderer/src/remote.ts is dynamically imported by C:/Users/musalova/Documents/masterhype/src/renderer/src/fieldDiag.ts but also statically imported by C:/Users/musalova/Documents/masterhype/src/renderer/src/App.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/api.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/components/ConnectGate.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/components/IosInstallHint.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/components/Sidebar.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/components/TrackMenu.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/components/TrackRow.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/deezerDirect.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/equalizer.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/localAgg.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/localData.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/localStatsLog.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/main.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/nativeMedia.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/offlineRec.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/pendingSync.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/persist.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/phoneCopySync.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/phoneLocal.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/playerSrc.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/remoteApi.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Assistant.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/CdBuilder.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Downloads.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Home.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Library.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Playlists.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Search.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Settings.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Stations.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Trends.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/selftest.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/spillGenres.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/store.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/storePersist.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/update.ts, dynamic import will not move module into another chunk.
+[39m
+[33m[plugin vite:reporter] 
+(!) C:/Users/musalova/Documents/masterhype/src/renderer/src/direct.ts is dynamically imported by C:/Users/musalova/Documents/masterhype/src/renderer/src/App.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/components/PlayerBar.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/deezerDirect.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/main.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/offlineRec.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/offlineRec.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/offlineRec.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/offlineRec.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/offlineRec.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/offlineRec.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/playerSrc.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/playerSrc.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/screens/Home.tsx, C:/Users/musalova/Documents/masterhype/src/renderer/src/store.ts but also statically imported by C:/Users/musalova/Documents/masterhype/src/renderer/src/potoken.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/remoteApi.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/selftest.ts, C:/Users/musalova/Documents/masterhype/src/renderer/src/update.ts, dynamic import will not move module into another chunk.
+[39m
+[2m../../out/renderer/[22m[32mindex.html                                            [39m[1m[2m  5.50 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/inter-vietnamese-wght-normal-CBcvBZtf.woff2    [39m[1m[2m 10.25 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/inter-greek-ext-wght-normal-DlzME5K_.woff2     [39m[1m[2m 11.23 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/inter-cyrillic-wght-normal-DqGufNeO.woff2      [39m[1m[2m 18.75 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/inter-greek-wght-normal-CkhJZR-_.woff2         [39m[1m[2m 19.00 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2  [39m[1m[2m 25.96 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/inter-latin-wght-normal-Dx4kXJAl.woff2         [39m[1m[2m 48.26 kB[22m[1m[22m
+[2m../../out/renderer/[22m[32massets/inter-latin-ext-wght-normal-DO1Apj_S.woff2     [39m[1m[2m 85.07 kB[22m[1m[22m
+[2m../../out/renderer/[22m[35massets/index-Bc1draYI.css                             [39m[1m[2m157.15 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/chevron-down-DayzS1qc.js                       [39m[1m[2m  0.13 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/plus-D-kfxvPZ.js                               [39m[1m[2m  0.16 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/clock-ZedhFXUl.js                              [39m[1m[2m  0.17 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/arrow-left-_rY_KGCN.js                         [39m[1m[2m  0.17 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/user-BXxfeT92.js                               [39m[1m[2m  0.19 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/globe-19cXEgix.js                              [39m[1m[2m  0.24 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/zap-DQnVjaIT.js                                [39m[1m[2m  0.26 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/flame-DCD5vYAq.js                              [39m[1m[2m  0.28 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/folder-open-B3PAuYOI.js                        [39m[1m[2m  0.29 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/audio-lines-DixoY7PL.js                        [39m[1m[2m  0.31 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/monitor-smartphone-C24vUomo.js                 [39m[1m[2m  0.33 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/save-DD7QV3Lr.js                               [39m[1m[2m  0.33 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/share-2-DlIelVnK.js                            [39m[1m[2m  0.35 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/wand-sparkles-DfLxkC5N.js                      [39m[1m[2m  0.52 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pencil-CMltenHW.js                             [39m[1m[2m  0.53 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/appearance-BDpKAX0c.js                         [39m[1m[2m  0.87 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/backStack-HTnujmCX.js                          [39m[1m[2m  1.51 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/files-Dbwtz2dt.js                              [39m[1m[2m  1.52 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/utils-DwgScuaM.js                              [39m[1m[2m  2.23 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/nativeAuto-DEUfEHOo.js                         [39m[1m[2m  2.56 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/potoken-DKnz-HQ_.js                            [39m[1m[2m  2.66 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/deezerDirect-Dt9h5W1U.js                       [39m[1m[2m  2.85 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/phoneCopySync-D9dZ8Mxp.js                      [39m[1m[2m  3.01 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/localStatsLog-9ig5-fZg.js                      [39m[1m[2m  3.27 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Shelf-vs_6lFKL.js                              [39m[1m[2m  3.96 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/botguard-ClSkZVjq.js                           [39m[1m[2m  4.71 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/phoneLocal-BiQEya5r.js                         [39m[1m[2m  4.96 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/selftest-1ryej3Vo.js                           [39m[1m[2m  5.03 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Trends-hfSjpac0.js                             [39m[1m[2m  5.63 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/TrackRow-C57JQMBX.js                           [39m[1m[2m  6.26 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Downloads-rrXU3s-o.js                          [39m[1m[2m  6.56 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/TrackMenu-D0hoj_1Y.js                          [39m[1m[2m  8.39 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/pendingSync-YVMzTDMd.js                        [39m[1m[2m  9.24 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Stations-Dbd5Wm0E.js                           [39m[1m[2m 10.06 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Library-CBb0Zad8.js                            [39m[1m[2m 12.78 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Playlists-CFAKZSax.js                          [39m[1m[2m 13.78 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Assistant-uGSnbpN7.js                          [39m[1m[2m 14.05 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/CdBuilder-DAxaXpmn.js                          [39m[1m[2m 17.13 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/localData-BMQnCpYu.js                          [39m[1m[2m 18.63 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Search-DKMjfV1Z.js                             [39m[1m[2m 23.45 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/offlineRec-CdVEIn9k.js                         [39m[1m[2m 27.05 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/store-sbyNd68a.js                              [39m[1m[2m 30.34 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Home-B86AFVuO.js                               [39m[1m[2m 37.45 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/Settings-BYwtkvMt.js                           [39m[1m[2m 76.55 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/App-ubLfSig5.js                                [39m[1m[2m130.73 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/common-agirDOYb.js                             [39m[1m[2m137.07 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/ConnectGate-Bz_5nJcb.js                        [39m[1m[2m147.79 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/index-CiOn8Fih.js                              [39m[1m[2m320.39 kB[22m[1m[22m
+[2m../../out/renderer/[22m[36massets/browser-BbK_hUQn.js                            [39m[1m[33m772.87 kB[39m[22m
+[33m
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 3.86s[39m
+[cloud-relay] 73 asset copiati in cloud/relay/public
+
+ ⛅️ wrangler 4.170.0
+────────────────────
+🌀 Building list of assets...
+✨ Read 77 files from the assets directory C:\Users\musalova\Documents\masterhype\cloud\relay\public
+🌀 Starting asset upload...
+🌀 Found 47 new or modified static assets to upload. Proceeding with upload...
++ /assets/chevron-down-DayzS1qc.js
++ /assets/arrow-left-_rY_KGCN.js
++ /assets/zap-DQnVjaIT.js
++ /assets/audio-lines-DixoY7PL.js
++ /assets/share-2-DlIelVnK.js
++ /assets/appearance-BDpKAX0c.js
++ /assets/nativeAuto-DEUfEHOo.js
++ /assets/phoneCopySync-D9dZ8Mxp.js
++ /assets/phoneLocal-BiQEya5r.js
++ /assets/Trends-hfSjpac0.js
++ /assets/TrackMenu-D0hoj_1Y.js
++ /assets/Library-CBb0Zad8.js
++ /assets/CdBuilder-DAxaXpmn.js
++ /assets/offlineRec-CdVEIn9k.js
++ /assets/Settings-BYwtkvMt.js
++ /assets/ConnectGate-Bz_5nJcb.js
++ /assets/plus-D-kfxvPZ.js
++ /assets/user-BXxfeT92.js
++ /assets/flame-DCD5vYAq.js
++ /assets/monitor-smartphone-C24vUomo.js
++ /assets/wand-sparkles-DfLxkC5N.js
++ /assets/backStack-HTnujmCX.js
++ /assets/potoken-DKnz-HQ_.js
++ /assets/localStatsLog-9ig5-fZg.js
++ /assets/selftest-1ryej3Vo.js
++ /assets/TrackRow-C57JQMBX.js
++ /assets/pendingSync-YVMzTDMd.js
++ /assets/Playlists-CFAKZSax.js
++ /assets/localData-BMQnCpYu.js
++ /assets/store-sbyNd68a.js
++ /assets/App-ubLfSig5.js
++ /assets/index-CiOn8Fih.js
++ /assets/clock-ZedhFXUl.js
++ /assets/globe-19cXEgix.js
++ /assets/folder-open-B3PAuYOI.js
++ /assets/save-DD7QV3Lr.js
++ /assets/pencil-CMltenHW.js
++ /assets/files-Dbwtz2dt.js
++ /assets/deezerDirect-Dt9h5W1U.js
++ /assets/Shelf-vs_6lFKL.js
++ /index.html
++ /assets/Downloads-rrXU3s-o.js
++ /assets/Stations-Dbd5Wm0E.js
++ /assets/Assistant-uGSnbpN7.js
++ /assets/Search-DKMjfV1Z.js
++ /assets/Home-B86AFVuO.js
++ /assets/common-agirDOYb.js
+Uploaded 16 of 47 assets
+Uploaded 31 of 47 assets
+Uploaded 47 of 47 assets
+✨ Success! Uploaded 47 files (26 already uploaded) (3.22 sec)
+
+Total Upload: 10.03 KiB / gzip: 3.23 KiB
+Your Worker has access to the following bindings:
+Binding                                Resource        
+env.API_RATE (120 requests/60s)        Rate Limit      
+env.MEDIA_RATE (240 requests/60s)      Rate Limit      
+
+Uploaded oplay-relay (10.15 sec)
+Deployed oplay-relay triggers (1.86 sec)
+  https://oplay-relay.oplay-music.workers.dev
+Current Version ID: 113d2123-99ac-4b17-aa96-0d93c6ac0da9

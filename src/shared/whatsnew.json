@@ -259,5 +259,9 @@
   "0.6.3": [
     "In auto con Android Auto ora parli e basta: tocca il microfono sullo schermo dell'auto, di' un brano o un artista e la musica parte subito",
     "La guida illustrata online ha una nuova sezione «In auto» con le istruzioni per Android e iPhone"
+  ],
+  "0.6.5": [
+    "Musica senza attese: col telefono collegato al PC i brani partono molto più in fretta — il brano successivo viene preparato mentre ascolti",
+    "Stazioni corrette: le scalette non vengono più sostituite per errore quando il PC è solo un po’ lento — sono sempre quelle cucite sui tuoi gusti"
   ]
 }

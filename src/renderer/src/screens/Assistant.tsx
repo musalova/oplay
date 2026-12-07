@@ -212,8 +212,8 @@ export default function Assistant() {
               </div>
             </div>
 
-            {/* Formato + scoperte su una riga */}
-            <div className="grid grid-cols-2 gap-6">
+            {/* Formato + scoperte: affiancati su desktop, in colonna su mobile */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <div className="text-sm font-medium mb-2">Formato</div>
                 <div className="flex gap-2">
@@ -306,7 +306,7 @@ export default function Assistant() {
               </button>
             </div>
 
-            <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+            <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
               {tracks.map((t, i) => (
                 <ResultRow key={t.videoId + i} t={t} i={i} queue={tracks}
                   onSwap={() => swap(i)} onRemove={() => removeAt(i)} />

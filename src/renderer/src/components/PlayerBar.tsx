@@ -858,8 +858,8 @@ export default function PlayerBar() {
             initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.7 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
             title="Apri video e testo"
-            className={`w-12 h-12 rounded-md bg-panel2 overflow-hidden shrink-0 flex items-center justify-center
-              cursor-pointer hover:ring-1 hover:ring-accent/60 transition-shadow ${player.playing ? 'glow' : ''}`}>
+            className={`w-12 h-12 rounded-lg bg-panel2 overflow-hidden shrink-0 flex items-center justify-center ring-1 ring-white/10
+              cursor-pointer hover:ring-accent/60 transition-shadow ${player.playing ? 'glow' : ''}`}>
             <CoverImg src={cur?.thumbnail} trackId={cur?.id} videoId={cur?.videoId}
               className="w-full h-full object-cover"
               icon={<Disc3 size={22} className={`text-dim ${player.playing ? 'spin-slow text-accent' : ''}`} />} />
@@ -940,7 +940,7 @@ export default function PlayerBar() {
         {cur && (
           <button onClick={() => (inLib ? addToCd(inLib) : void downloadToCd(cur))}
             title={inLib ? 'Aggiungi al CD' : 'Scarica e aggiungi al CD'}
-            className="text-xs px-2 py-1 rounded bg-panel2 hover:bg-line text-dim hover:text-accent transition-colors max-md:hidden">
+            className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-panel2/80 border border-line/80 hover:border-accent/50 hover:text-accent text-dim transition-colors max-md:hidden">
             + CD
           </button>
         )}
@@ -957,18 +957,18 @@ export default function PlayerBar() {
             <ChevronUp size={17} />
           </button>
         )}
-        <button onClick={() => setQueueOpen((v) => !v)} title="In coda" aria-label="Apri la coda"
+        <button onClick={() => setQueueOpen((v) => { if (!v) setEqOpen(false); return !v; })} title="In coda" aria-label="Apri la coda"
           className={`relative transition-colors ${queueOpen ? 'text-accent' : 'text-dim hover:text-txt'}`}>
           <ListMusic size={17} />
           {player.queue.length > 1 && (
-            <span className="absolute -top-1.5 -right-1.5 min-w-3.5 h-3.5 px-0.5 rounded-full bg-accent text-white text-[8px] font-bold leading-[14px] text-center md:hidden">
+            <span className="absolute -top-1.5 -right-1.5 min-w-3.5 h-3.5 px-0.5 rounded-full bg-accent text-ink text-[8px] font-bold leading-[14px] text-center md:hidden">
               {player.queue.length > 99 ? '99' : player.queue.length}
             </span>
           )}
         </button>
         {/* EQ visibile anche su mobile: è lì che serve in auto. Su APK vecchi
             (senza relay nativo) il pannello si apre ma segnala il limite. */}
-        <button onClick={() => setEqOpen((v) => !v)} title="Equalizzatore"
+        <button onClick={() => setEqOpen((v) => { if (!v) setQueueOpen(false); return !v; })} title="Equalizzatore"
           className={`transition-colors ${eq.enabled && eqOk ? 'text-accent' : 'text-dim hover:text-txt'}`}>
           <SlidersHorizontal size={16} />
         </button>

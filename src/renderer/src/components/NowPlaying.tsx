@@ -365,12 +365,18 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
           onLoadedMetadata={(e) => { e.currentTarget.muted = true; try { e.currentTarget.currentTime = time; } catch { /* */ } }}
           onCanPlay={() => setVReady(true)}
           onError={() => { setVSrc(null); setVFail(true); }}
-          className={`max-w-full max-h-full bg-black object-contain ${cinema ? 'w-full h-full' : 'rounded-2xl shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)]'} ${vReady ? '' : 'absolute opacity-0 pointer-events-none'}`}
+          className={`max-w-full max-h-full object-contain ${cinema ? 'w-full h-full' : 'rounded-2xl shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)]'} ${vReady ? '' : 'absolute opacity-0 pointer-events-none'}`}
           style={cinema ? undefined : { boxShadow: `0 30px 90px -20px rgba(0,0,0,.9), 0 0 120px -30px rgba(${rgb},.55)` }} />
       )}
       {(!vSrc || !vReady) && (
         <div className="relative">
-          <div className="w-64 h-64 md:w-80 md:h-80 rounded-3xl bg-panel2 overflow-hidden flex items-center justify-center"
+          {/* Vinile che sbuca dietro la copertina: il brano "gira" mentre suona */}
+          <div className={`hidden md:block absolute -right-14 top-1/2 -translate-y-1/2 w-72 h-72 rounded-full border border-white/10 transition-transform duration-700
+            ${playing ? 'translate-x-2' : 'translate-x-0'}
+            bg-[repeating-radial-gradient(circle_at_center,#101318_0px,#101318_3px,#181d26_4px,#181d26_5px)]`}>
+            <div className={`absolute inset-[38%] rounded-full bg-gradient-to-br from-accent/80 to-accent2/80 ${playing ? 'spin-slow' : ''}`} />
+          </div>
+          <div className={`relative w-64 h-64 md:w-80 md:h-80 rounded-3xl bg-panel2 overflow-hidden flex items-center justify-center ring-1 ring-white/15 transition-transform duration-700 ${playing ? '' : 'scale-[.97]'}`}
             style={{ boxShadow: `0 30px 90px -20px rgba(0,0,0,.9), 0 0 140px -30px rgba(${rgb},.6)` }}>
             {cover
               ? <CoverImg src={cover} trackId={cur.id} videoId={cur.videoId} eager
@@ -429,13 +435,20 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
           </AnimatePresence>
         </div>
         {/* Su mobile i toggle secondari escono dalla mini-bar e vivono qui */}
-        <div className="flex items-center gap-3 md:hidden shrink-0">
-          <button onClick={toggleShuffle} title="Riproduzione casuale" className={shuffle ? 'text-accent' : 'text-white/60'}><Shuffle size={16} /></button>
-          <button onClick={cycleRepeat} title={repeat === 'one' ? 'Ripeti brano' : repeat === 'all' ? 'Ripeti tutto' : 'Ripetizione off'}
-            aria-label={repeat === 'one' ? 'Ripeti brano' : repeat === 'all' ? 'Ripeti tutto' : 'Ripetizione off'}
-            className={repeat !== 'off' ? 'text-accent' : 'text-white/60'}>{repeat === 'one' ? <Repeat1 size={16} /> : <Repeat size={16} />}</button>
-          <button onClick={toggleRadio} title="Radio infinita" className={radio ? 'text-accent' : 'text-white/60'}><Radio size={16} /></button>
-          <button onClick={toggleCrossfade} title={crossfade ? 'Dissolvenza attiva' : 'Attiva dissolvenza'} className={crossfade ? 'text-accent' : 'text-white/60'}><Waves size={16} /></button>
+        <div className="flex items-center gap-1 md:hidden shrink-0">
+          {([
+            [toggleShuffle, 'Riproduzione casuale', shuffle, <Shuffle size={16} key="s" />],
+            [cycleRepeat, repeat === 'one' ? 'Ripeti brano' : repeat === 'all' ? 'Ripeti tutto' : 'Ripetizione off', repeat !== 'off', repeat === 'one' ? <Repeat1 size={16} key="r1" /> : <Repeat size={16} key="r" />],
+            [toggleRadio, 'Radio infinita', radio, <Radio size={16} key="ra" />],
+            [toggleCrossfade, crossfade ? 'Dissolvenza attiva' : 'Attiva dissolvenza', crossfade, <Waves size={16} key="w" />],
+          ] as const).map(([fn, label, on, icon], k) => (
+            <button key={k} onClick={fn as () => void} title={label as string}
+              aria-label={label as string}
+              className={`p-2 flex flex-col items-center gap-0.5 transition-colors ${on ? 'text-accent' : 'text-white/60'}`}>
+              {icon}
+              <span className={`w-1 h-1 rounded-full ${on ? 'bg-accent' : 'bg-transparent'}`} />
+            </button>
+          ))}
           <MobileSleep />
         </div>
         {/* Volume su mobile: la barra non ha lo slider (desktop sì) — qui è
@@ -538,8 +551,8 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
                 contarlo due volte: un solo skip diventava 2 eventi e la soglia
                 negativeTracks (>=2) scattava con UN gesto solo. */}
             <button onClick={npToggle} aria-label={playing ? 'Pausa' : 'Riproduci'} title={playing ? 'Pausa' : 'Riproduci'}
-              className="w-14 h-14 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 transition-transform shadow-lg shadow-black/50">
-              {buffering ? <Loader2 size={24} className="animate-spin" /> : playing ? <Pause size={24} /> : <Play size={24} className="ml-1" />}
+              className="w-14 h-14 rounded-full bg-white text-black flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shadow-[0_10px_34px_-8px_rgba(0,0,0,.8),0_0_44px_-8px_rgba(255,255,255,.28)]">
+              {buffering ? <Loader2 size={24} className="animate-spin" /> : playing ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="ml-1" />}
             </button>
             <button onClick={() => npNext()}
               aria-label="Brano successivo" title="Brano successivo"

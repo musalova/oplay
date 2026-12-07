@@ -198,17 +198,17 @@ export default function Library() {
             </button>
             {isRemote() && phoneIds.size > 0 && (
               <button onClick={() => setOnlyPhone(!onlyPhone)}
-                className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${onlyPhone ? 'bg-accent text-white' : 'bg-panel2 hover:bg-line text-dim hover:text-txt'}`}>
+                className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${onlyPhone ? 'bg-accent text-ink font-semibold' : 'bg-panel2 hover:bg-line text-dim hover:text-txt'}`}>
                 <Smartphone size={13} /> Sul telefono ({phoneIds.size})
               </button>
             )}
             <button onClick={() => setOnlyLiked(!onlyLiked)}
-              className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${onlyLiked ? 'bg-accent text-white' : 'bg-panel2 hover:bg-line text-dim hover:text-txt'}`}>
+              className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${onlyLiked ? 'bg-accent text-ink font-semibold' : 'bg-panel2 hover:bg-line text-dim hover:text-txt'}`}>
               <Heart size={13} /> Preferiti
             </button>
             {!isStandalone() && (
               <button onClick={addAllToCd}
-                className="text-xs px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/80 text-white flex items-center gap-1.5 font-medium">
+                className="text-xs px-3 py-1.5 rounded-lg bg-accent hover:brightness-110 text-ink flex items-center gap-1.5 font-semibold transition-all">
                 <Disc3 size={13} /> Tutto al CD
               </button>
             )}
@@ -227,9 +227,9 @@ export default function Library() {
         </select>
         <div className="flex bg-panel2 rounded-lg p-0.5">
           <button onClick={() => setView('list')} title="Vista elenco"
-            className={`p-1.5 rounded-md ${view === 'list' ? 'bg-accent text-white' : 'text-dim hover:text-txt'}`}><List size={14} /></button>
+            className={`p-1.5 rounded-md ${view === 'list' ? 'bg-accent text-ink' : 'text-dim hover:text-txt'}`}><List size={14} /></button>
           <button onClick={() => setView('grid')} title="Vista copertine"
-            className={`p-1.5 rounded-md ${view === 'grid' ? 'bg-accent text-white' : 'text-dim hover:text-txt'}`}><LayoutGrid size={14} /></button>
+            className={`p-1.5 rounded-md ${view === 'grid' ? 'bg-accent text-ink' : 'text-dim hover:text-txt'}`}><LayoutGrid size={14} /></button>
         </div>
         {view === 'list' && !isRemote() && <div className="text-[11px] text-dim ml-2 max-md:hidden">Hover sulla riga → spunta per selezionare · trascina file audio qui per importarli</div>}
       </div>
@@ -238,12 +238,12 @@ export default function Library() {
       <AnimatePresence>
         {sel.size > 0 && (
           <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-            className="sticky top-0 z-30 mb-3 flex items-center gap-2 bg-panel2 border border-accent/40 rounded-xl px-4 py-2.5 shadow-lg">
+            className="sticky top-0 z-30 mb-3 flex items-center gap-2 bg-panel2/95 backdrop-blur-lg border border-accent/40 rounded-2xl px-4 py-2.5 shadow-xl">
             <span className="text-sm font-medium text-accent">{sel.size} selezionati</span>
             {bulkBusy && <span className="text-[11px] text-dim flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> {bulkBusy}</span>}
             <div className="flex-1" />
             {!isStandalone() && (
-              <button onClick={bulkCd} disabled={!!bulkBusy} className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white flex items-center gap-1.5 font-medium disabled:opacity-50">
+              <button onClick={bulkCd} disabled={!!bulkBusy} className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink flex items-center gap-1.5 font-semibold disabled:opacity-50">
                 <Disc3 size={13} /> Al CD
               </button>
             )}
@@ -294,7 +294,7 @@ export default function Library() {
                 : `Download non avviabili — ${pcGone()}`, n ? 'ok' : 'info');
             }}
             disabled={!!bulkBusy}
-            className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white font-medium hover:bg-accent/85 shrink-0 disabled:opacity-50 flex items-center gap-1.5">
+            className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink font-semibold hover:brightness-110 transition-all shrink-0 disabled:opacity-50 flex items-center gap-1.5">
             {bulkBusy ? <Loader2 size={12} className="animate-spin" /> : null} Scarica tutti
           </button>
         </div>
@@ -312,11 +312,11 @@ export default function Library() {
       ) : view === 'grid' ? (
         /* Vista copertine stile Netflix: poster con hover-zoom, click = play */
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-x-4 gap-y-6">
-          {shownRemote.map((r) => <TrackPoster key={`r-${r.videoId}`} t={{ ...r, source: 'ytmusic' }} queue={queue} />)}
-          {shownTracks.map((t) => <TrackPoster key={t.id} t={t} queue={queue} />)}
+          {shownRemote.map((r) => <TrackPoster key={`r-${r.videoId}`} t={{ ...r, source: 'ytmusic' }} queue={queue} fill />)}
+          {shownTracks.map((t) => <TrackPoster key={t.id} t={t} queue={queue} fill />)}
         </div>
       ) : (
-        <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+        <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
           {shownRemote.map((r, i) => (
             <TrackRow key={`r-${r.videoId}`} t={{ ...r, source: 'ytmusic' }} index={i} queue={queue} />
           ))}

@@ -73,11 +73,12 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
           ? <Loader2 size={13} className="text-accent animate-spin mx-auto" />
           : isCurrent && playingNow ? <div className="eq"><i /><i /><i /></div> : (index != null ? index + 1 : '')}
       </div>
-      <button onClick={() => play(t, queue, undefined, radio)} aria-label={`Riproduci ${t.title}`} className="w-10 h-10 rounded-lg bg-panel2 overflow-hidden shrink-0 relative">
+      <button onClick={() => play(t, queue, undefined, radio)} aria-label={`Riproduci ${t.title}`}
+        className={`w-10 h-10 rounded-lg bg-panel2 overflow-hidden shrink-0 relative ring-1 transition-shadow ${isCurrent ? 'ring-accent/60 shadow-[0_0_14px_-3px_color-mix(in_srgb,var(--color-accent)_50%,transparent)]' : 'ring-white/10'}`}>
         <CoverImg src={t.thumbnail} trackId={pid} videoId={t.videoId} className="w-full h-full object-cover" />
-        <div className={`absolute inset-0 bg-black/50 flex items-center justify-center transition-opacity
+        <div className={`absolute inset-0 bg-black/50 max-md:bg-gradient-to-t max-md:from-black/70 max-md:via-transparent max-md:to-transparent flex items-center justify-center transition-opacity
           ${isCurrent && buffering ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-35 max-md:group-active:opacity-100'}`}>
-          {isCurrent && buffering ? <Loader2 size={15} className="text-white animate-spin" /> : <Play size={14} className="text-white" />}
+          {isCurrent && buffering ? <Loader2 size={15} className="text-white animate-spin" /> : <Play size={14} fill="currentColor" className="text-white drop-shadow" />}
         </div>
       </button>
       <div className="flex-1 min-w-0 cursor-pointer" onClick={() => play(t, queue, undefined, radio)} title="Riproduci">

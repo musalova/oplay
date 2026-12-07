@@ -29,14 +29,17 @@ function StationCard({ s, i }: { s: StationDef; i: number }) {
     <motion.button onClick={() => openStation({ kind: 'station', id: s.id })}
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}
       className={`station-art group relative text-left rounded-xl p-4 overflow-hidden border border-white/10 bg-gradient-to-br ${s.grad}
-        poster min-h-[140px] flex flex-col justify-end`}>
-      <Radio size={52} className="absolute -top-2 -right-2 text-white/15 rotate-12" />
+        poster min-h-[140px] flex flex-col justify-between`}>
+      <Radio size={52} className="absolute -top-2 -right-2 text-white/15 rotate-12 transition-transform duration-300 group-hover:rotate-[22deg] group-hover:scale-110" />
+      <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/75 bg-black/30 backdrop-blur-sm border border-white/15 px-2 py-0.5 rounded-full w-fit">
+        Stazione
+      </span>
       {/* pr-12: il bollino "lista" (36px a destra in basso) non copre il testo */}
       <div className="pr-12">
         <div className="font-bold text-sm text-white drop-shadow">{s.name}</div>
-        <div className="text-[11px] text-white/75 mt-0.5 leading-snug">{s.desc}</div>
+        <div className="text-[11px] text-white/75 mt-0.5 leading-snug line-clamp-2">{s.desc}</div>
       </div>
-      <div className="absolute right-3 bottom-3 w-9 h-9 rounded-full bg-black/60 backdrop-blur flex items-center justify-center
+      <div className="absolute right-3 bottom-3 w-9 h-9 rounded-full bg-black/60 backdrop-blur border border-white/15 flex items-center justify-center
         opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 max-md:opacity-100 transition-opacity shadow-lg">
         <ListMusic size={15} className="text-white" />
       </div>
@@ -137,8 +140,14 @@ function StationDetail({ sel }: { sel: StationSel }) {
           <ArrowLeft size={14} /> Stazioni
         </button>
         <div className="flex items-end gap-4">
-          <div className="w-20 h-20 md:w-24 md:h-24 rounded-xl bg-black/25 backdrop-blur flex items-center justify-center shrink-0 shadow-xl">
-            <Radio size={36} className="text-white/85" />
+          {/* Mosaico delle copertine della scaletta: la stazione mostra la
+              musica che contiene, non un'icona generica */}
+          <div className="w-20 h-20 md:w-24 md:h-24 rounded-xl bg-black/25 backdrop-blur overflow-hidden shrink-0 shadow-xl ring-1 ring-white/20 grid grid-cols-2 grid-rows-2">
+            {tracks.filter((t) => t.thumbnail).length >= 4
+              ? tracks.filter((t) => t.thumbnail).slice(0, 4).map((t) => (
+                <img key={t.videoId} src={t.thumbnail} alt="" className="w-full h-full object-cover" loading="lazy" />
+              ))
+              : <div className="col-span-2 row-span-2 flex items-center justify-center"><Radio size={36} className="text-white/85" /></div>}
           </div>
           <div className="min-w-0 pb-1">
             <div className="text-[10px] font-bold tracking-[0.2em] text-white/70 uppercase">Stazione · sempre aggiornata</div>
@@ -149,16 +158,16 @@ function StationDetail({ sel }: { sel: StationSel }) {
         <div className="flex flex-wrap items-center gap-2.5 mt-5">
           <button onClick={() => playStation(tracks)} disabled={!tracks.length}
             className="px-5 py-2.5 rounded-full bg-white text-black font-bold text-sm flex items-center gap-2
-              shadow-xl hover:scale-105 transition-transform disabled:opacity-50">
+              shadow-xl hover:scale-105 active:scale-95 transition-transform disabled:opacity-50">
             <Play size={16} fill="currentColor" /> Riproduci
           </button>
           <button onClick={() => playStation(shuffled(tracks))} disabled={!tracks.length}
-            className="px-4 py-2.5 rounded-full bg-black/35 backdrop-blur text-white text-sm font-medium
+            className="px-4 py-2.5 rounded-full bg-black/35 border border-white/15 backdrop-blur text-white text-sm font-medium
               flex items-center gap-2 hover:bg-black/50 transition-colors disabled:opacity-50">
             <Shuffle size={15} /> Mescola
           </button>
           <button onClick={() => void load(true)} disabled={loading}
-            className="px-4 py-2.5 rounded-full bg-black/35 backdrop-blur text-white text-sm font-medium
+            className="px-4 py-2.5 rounded-full bg-black/35 border border-white/15 backdrop-blur text-white text-sm font-medium
               flex items-center gap-2 hover:bg-black/50 transition-colors disabled:opacity-50"
             title="Genera una scaletta nuova">
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Rigenera
@@ -185,6 +194,7 @@ function StationDetail({ sel }: { sel: StationSel }) {
 
 export default function Stations() {
   const [myTags, setMyTags] = useState<string[]>([]);
+  const [groupFilter, setGroupFilter] = useState<StationDef['group'] | 'all'>('all');
   const sel = useApp((st) => st.stationSel);
 
   useEffect(() => {
@@ -218,8 +228,19 @@ export default function Stations() {
             </p>
           </motion.div>
 
+          {/* Filtro per gruppo: la pagina è lunga — un tap restringe il campo */}
+          <div className="flex gap-1.5 flex-wrap -mt-3">
+            {([['all', 'Tutte'], ['per-te', 'Per te'], ['mood', 'Mood'], ['genere', 'Generi'], ['sottogenere', 'Sottogeneri'], ['decennio', 'Decenni'], ['news', 'Novità']] as const).map(([id, label]) => (
+              <button key={id} onClick={() => setGroupFilter(id as StationDef['group'] | 'all')}
+                className={`text-xs px-3.5 py-1.5 rounded-full font-medium border transition-colors
+                  ${groupFilter === id ? 'bg-accent text-ink border-transparent shadow-md' : 'bg-panel2/70 border-line/60 text-dim hover:text-txt'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+
           {/* Radio generate dai tuoi generi: vive del profilo gusti */}
-          {myTags.length > 0 && (
+          {myTags.length > 0 && groupFilter === 'all' && (
             <section>
               <SectionTitle title="Radio per i tuoi generi" sub="Dedotti da ciò che ascolti e metti tra i preferiti" />
               <div className="flex flex-wrap gap-2">
@@ -228,7 +249,7 @@ export default function Stations() {
             </section>
           )}
 
-          {GROUPS.map((g) => {
+          {GROUPS.filter((g) => groupFilter === 'all' || groupFilter === g.id).map((g) => {
             const list = STATIONS.filter((s) => s.group === g.id);
             if (!list.length) return null;
             return (

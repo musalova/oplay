@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { FolderInput, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useApp } from './store';
@@ -14,6 +14,7 @@ import Sidebar from './components/Sidebar';
 import PlayerBar from './components/PlayerBar';
 import UpdateCard from './components/UpdateCard';
 import WhatsNewCard from './components/WhatsNewCard';
+import IosInstallHint from './components/IosInstallHint';
 import { checkUpdate, initDesktopUpdate } from './update';
 import { Toasts, ScreenLoader, ScreenErrorBoundary } from './components/common';
 import Backdrop from './components/Backdrop';
@@ -50,6 +51,7 @@ function OfflineBanner() {
   const [net, setNet] = useState(navigator.onLine);
   const [dismissed, setDismissed] = useState(false);
   const nPhone = useApp((s) => s.phoneIds.size);
+  const bannerRef = useRef<HTMLDivElement>(null);
   useEffect(() => onConnectivity((v) => { setOn(v); if (v) setDismissed(false); }), []);
   useEffect(() => {
     const f = () => setNet(navigator.onLine);
@@ -57,6 +59,20 @@ function OfflineBanner() {
     window.addEventListener('offline', f);
     return () => { window.removeEventListener('online', f); window.removeEventListener('offline', f); };
   }, []);
+  const shown = !on && !dismissed;
+  // Espone l'ingombro reale del banner per overlay top-0 (es. StatsView)
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!shown) { root.style.setProperty('--banner-h', '0px'); return; }
+    const el = bannerRef.current;
+    if (!el) return;
+    const sync = () => root.style.setProperty('--banner-h', `${Math.max(0, Math.round(el.getBoundingClientRect().bottom))}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    window.addEventListener('resize', sync);
+    return () => { ro.disconnect(); window.removeEventListener('resize', sync); root.style.setProperty('--banner-h', '0px'); };
+  }, [shown]);
   // Quanto è vecchio ciò che si vede: ogni cache dal PC segna il timestamp
   // (mh-cache-fresh). Un telefono che non vedeva il PC da giorni lo dichiara
   // invece di mostrare libreria/playlist come se fossero attuali.
@@ -78,20 +94,20 @@ function OfflineBanner() {
     + (fresh ? ` · dati di ${fmtAgo(fresh)}` : '');
   return (
     <AnimatePresence>
-      {!on && !dismissed && (
+      {shown && (
         /* height 'auto'↔0: il banner entra in flusso — aprire/chiudere
            spinge il contenuto con una dissolvenza d'altezza, non uno scatto */
-        <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+        <motion.div ref={bannerRef} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
           exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="relative z-[60] shrink-0 overflow-hidden bg-amber-500/90 text-black md:rounded-xl">
+          className="relative z-[60] shrink-0 overflow-hidden bg-amber-500/95 backdrop-blur-md text-neutral-950 md:rounded-xl border-b border-amber-300/35 md:border">
           <div className="flex items-center justify-center gap-2.5 px-4 py-1.5 text-xs font-medium">
             <WifiOff size={13} className="shrink-0" />
             <span className="min-w-0 leading-snug">{msg}</span>
-            <button onClick={retryNow} className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/15 hover:bg-black/25 font-bold">
+            <button onClick={retryNow} className="shrink-0 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/15 hover:bg-black/25 font-bold transition-colors">
               <RefreshCw size={11} /> Riprova
             </button>
             <button onClick={() => setDismissed(true)} title="Nascondi finché il PC non torna"
-              className="shrink-0 p-0.5 rounded hover:bg-black/15" aria-label="Chiudi">
+              className="shrink-0 p-1 rounded-full hover:bg-black/15 transition-colors" aria-label="Chiudi">
               <X size={13} />
             </button>
           </div>
@@ -378,6 +394,7 @@ export default function App() {
       {/* Stack flottante delle card di sistema: novità post-update sopra,
           card aggiornamento sotto — si impilano se compaiono insieme */}
       <div className="system-cards fixed bottom-24 left-4 right-4 sm:left-auto sm:right-4 sm:w-80 z-[70] flex flex-col gap-3">
+        <IosInstallHint />
         <WhatsNewCard />
         <UpdateCard />
       </div>

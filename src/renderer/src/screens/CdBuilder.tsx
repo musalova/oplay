@@ -231,7 +231,7 @@ export default function CdBuilder() {
         } />
 
       {/* Drive picker */}
-      <div className="bg-panel border border-line rounded-xl p-4 mb-6">
+      <div className="bg-panel/85 border border-line/80 rounded-2xl p-4 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="flex items-center gap-3 flex-wrap">
           <Usb size={18} className="text-accent" />
           <span className="text-sm font-medium">Masterizzatore</span>
@@ -287,7 +287,7 @@ export default function CdBuilder() {
       {/* Burn progress */}
       {burning && (
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-          className="bg-panel border border-accent/40 rounded-xl p-4 mb-6 glow">
+          className="bg-panel/85 border border-accent/40 rounded-2xl p-4 mb-6 glow">
           <div className="flex items-center gap-3 mb-2">
             {burning.phase === 'erase' ? <Eraser size={18} className="text-accent" /> : <Flame size={18} className="text-accent" />}
             <span className="font-medium text-sm">
@@ -312,7 +312,7 @@ export default function CdBuilder() {
         <div>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome del CD"
             className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-accent mb-3" />
-          <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+          <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
             <Reorder.Group axis="y" values={cdQueue} onReorder={setCdQueue} className="divide-y divide-line/50">
               {cdQueue.map((t, i) => (
                 <CdRow key={t.id} t={t} i={i} onRemove={() => removeFromCd(t.id)} />
@@ -326,8 +326,8 @@ export default function CdBuilder() {
         </div>
 
         <div className="space-y-4">
-          <div className="bg-panel border border-line rounded-xl p-4">
-            <div className="text-sm font-semibold mb-3">Capacità disco</div>
+          <div className="bg-panel/85 border border-line/80 rounded-2xl p-4 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
+            <div className="flex items-center gap-3 mb-3"><div className="relative w-10 h-10 rounded-full shrink-0 border border-white/15 bg-[repeating-radial-gradient(circle_at_center,#14171d_0px,#14171d_2px,#232a36_3px,#232a36_4px)] shadow-md"><div className="absolute inset-[36%] rounded-full bg-gradient-to-br from-accent to-accent2" /><div className="absolute inset-[46%] rounded-full bg-panel" /></div><div className="text-sm font-semibold">Capacità disco</div></div>
             <div className="space-y-4">
               <div>
                 <div className="flex justify-between text-xs mb-1">
@@ -352,7 +352,7 @@ export default function CdBuilder() {
             </div>
           </div>
 
-          <div className="bg-panel border border-line rounded-xl p-4 space-y-2">
+          <div className="bg-panel/85 border border-line/80 rounded-2xl p-4 space-y-2 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
             {overAudio && !overMp3 && (
               <div className="flex items-start gap-2 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-2">
                 <AlertTriangle size={13} className="shrink-0 mt-0.5" />
@@ -370,7 +370,7 @@ export default function CdBuilder() {
               </div>
             )}
             <button onClick={() => (rewritable ? eraseThenBurn('audio') : startBurn('audio'))} disabled={!!burning || actionBusy || !(mediaReady || rewritable) || !cdQueue.length || overAudio}
-              className="w-full py-2.5 rounded-lg bg-accent text-white font-semibold text-sm hover:bg-accent/85 disabled:opacity-50 disabled:grayscale-[.55] disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all">
+              className="w-full py-2.5 rounded-lg bg-accent text-ink font-semibold text-sm hover:bg-accent/85 disabled:opacity-50 disabled:grayscale-[.55] disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all">
               <Flame size={16} /> {rewritable ? 'Cancella e masterizza Audio CD' : 'Masterizza Audio CD'}
             </button>
             <div className="text-[11px] text-dim text-center">CDA classico + CD-Text: titoli e autori sul display dell'autoradio</div>

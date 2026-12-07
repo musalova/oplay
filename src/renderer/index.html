@@ -6,9 +6,13 @@
     <meta name="theme-color" content="#090e10" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="OPLAY" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icon-192.png" />
+    <!-- 180px opaca: iOS la ritaglia e applica da solo gli angoli arrotondati -->
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <!-- http: serve per il client remoto: telefono → PC sulla stessa rete LAN -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: media: data: blob:; media-src 'self' https: http: media: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http:; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <!-- frame-ancestors NON va qui: dentro <meta> è ignorato (ed è un errore in

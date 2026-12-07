@@ -87,43 +87,50 @@ function UserChip() {
   return (
     <div className="relative px-2 pt-2 max-md:hidden flex items-center gap-1.5">
       {open && (
-        <div className="absolute bottom-full left-2 right-2 mb-1 bg-panel2 border border-line rounded-xl overflow-hidden shadow-xl z-50">
-          <div className="px-3 py-2 text-[10px] font-bold text-dim uppercase tracking-wider">Profili</div>
-          {users.map((u) => (
-            <button key={u.id} onClick={() => { setOpen(false); void setUser(u.id); }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-panel text-left">
-              <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                style={{ background: u.color }}>{u.name[0]?.toUpperCase()}</span>
-              <span className="flex-1 text-sm truncate">{u.name}</span>
-              {u.id === currentUser && <Check size={14} className="text-accent" />}
-            </button>
-          ))}
-          <div className="flex gap-1.5 p-2 border-t border-line">
-            <div className="relative flex-1">
-              <UserPlus size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-dim" />
-              <input value={newName} onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') void create(); }}
-                placeholder="Nuovo profilo…" maxLength={30}
-                className="w-full bg-panel border border-line rounded-lg pl-8 pr-2 py-1.5 text-xs outline-none focus:border-accent" />
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <motion.div initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.14 }}
+            className="absolute bottom-full left-2 right-2 mb-1.5 bg-panel2/95 backdrop-blur-xl border border-line rounded-xl overflow-hidden shadow-2xl z-50">
+            <div className="px-3 py-2 text-[10px] font-bold text-dim uppercase tracking-wider border-b border-line/50">Profili</div>
+            <div className="py-1 max-h-48 overflow-y-auto">
+              {users.map((u) => (
+                <button key={u.id} onClick={() => { setOpen(false); void setUser(u.id); }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-panel text-left transition-colors">
+                  <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0 shadow-sm"
+                    style={{ background: u.color }}>{u.name[0]?.toUpperCase()}</span>
+                  <span className="flex-1 text-sm truncate">{u.name}</span>
+                  {u.id === currentUser && <Check size={14} className="text-accent" />}
+                </button>
+              ))}
             </div>
-            <button onClick={() => void create()} disabled={!newName.trim()}
-              className="px-2.5 py-1.5 rounded-lg bg-accent text-white text-xs font-bold disabled:opacity-40">Crea</button>
-          </div>
-          <button onClick={() => { setOpen(false); nav('settings'); }}
-            className="w-full px-3 py-2 text-[11px] text-dim hover:text-txt border-t border-line text-left">
-            Gestisci profili →
-          </button>
-        </div>
+            <div className="flex gap-1.5 p-2 border-t border-line/70">
+              <div className="relative flex-1">
+                <UserPlus size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-dim" />
+                <input value={newName} onChange={(e) => setNewName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') void create(); }}
+                  placeholder="Nuovo profilo…" maxLength={30}
+                  className="w-full bg-panel border border-line rounded-lg pl-8 pr-2 py-1.5 text-xs outline-none focus:border-accent" />
+              </div>
+              <button onClick={() => void create()} disabled={!newName.trim()}
+                className="px-2.5 py-1.5 rounded-lg bg-accent text-ink text-xs font-bold disabled:opacity-40">Crea</button>
+            </div>
+            <button onClick={() => { setOpen(false); nav('settings'); }}
+              className="w-full px-3 py-2 text-[11px] text-dim hover:text-txt border-t border-line/70 text-left transition-colors">
+              Gestisci profili →
+            </button>
+          </motion.div>
+        </>
       )}
       <button onClick={() => setOpen(!open)}
-        className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-panel2/60 hover:bg-panel2 border border-line transition-colors">
-        <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
+        className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-panel2/65 hover:bg-panel2 border border-line/80 hover:border-accent/40 transition-colors">
+        <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 ring-1 ring-white/15"
           style={{ background: me?.color ?? '#2dd4bf' }}>{me?.name?.[0]?.toUpperCase() ?? 'U'}</span>
         <span className="flex-1 text-left text-sm font-medium truncate">{me?.name ?? 'Profilo'}</span>
       </button>
-      <button onClick={() => nav('settings')} title="Impostazioni"
-        className={`w-10 h-10 shrink-0 rounded-xl border border-line flex items-center justify-center transition-colors
-          ${screen === 'settings' ? 'bg-accent/15 text-accent border-accent/40' : 'bg-panel2/60 text-dim hover:text-txt hover:bg-panel2'}`}>
+      <button onClick={() => nav('settings')} title="Impostazioni" aria-label="Impostazioni"
+        className={`w-10 h-10 shrink-0 rounded-xl border border-line/80 flex items-center justify-center transition-colors
+          ${screen === 'settings' ? 'bg-accent/15 text-accent border-accent/40' : 'bg-panel2/65 text-dim hover:text-txt hover:bg-panel2'}`}>
         <Settings size={16} />
       </button>
     </div>
@@ -142,25 +149,28 @@ function LibrarySection() {
   }, [screen]); // rilettura a ogni navigazione: le playlist create/editate appaiono subito
 
   return (
-    <div className="px-2 mt-2 pt-3 border-t border-line max-md:hidden">
-      <div className="px-3 pb-1.5 text-[10px] font-bold text-dim uppercase tracking-wider">La tua libreria</div>
+    <div className="px-2 mt-3 pt-3 border-t border-line/70 max-md:hidden">
+      <div className="px-3 pb-1.5 text-[10px] font-bold text-dim uppercase tracking-[0.14em]">La tua libreria</div>
       <button onClick={() => openAutoList('liked')}
-        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-dim hover:text-txt hover:bg-panel2/60 transition-colors">
-        <span className="w-7 h-7 rounded-md bg-gradient-to-br from-violet-600 to-indigo-500 flex items-center justify-center shrink-0">
+        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-dim hover:text-txt hover:bg-panel2/60 transition-colors">
+        <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-500 flex items-center justify-center shrink-0 shadow-sm">
           <Heart size={13} className="text-white" fill="currentColor" />
         </span>
-        <span className="flex-1 text-left truncate text-[13px]">Brani che ti piacciono</span>
+        <span className="flex-1 text-left truncate text-[13px] font-medium">Brani che ti piacciono</span>
       </button>
-      {pls.slice(0, 6).map((p) => (
-        <button key={p.id} onClick={() => openPlaylistById(p.id)}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-dim hover:text-txt hover:bg-panel2/60 transition-colors">
-          <span className="w-7 h-7 rounded-md bg-panel2 flex items-center justify-center shrink-0">
-            <ListMusic size={13} />
-          </span>
-          <span className="flex-1 text-left truncate text-[13px]">{p.name}</span>
-          <span className="text-[10px] text-dim/60 shrink-0">{p.tracks?.length ?? 0}</span>
-        </button>
-      ))}
+      {pls.slice(0, 6).map((p) => {
+        const thumb = p.tracks?.find((t) => t.thumbnail)?.thumbnail;
+        return (
+          <button key={p.id} onClick={() => openPlaylistById(p.id)}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-sm text-dim hover:text-txt hover:bg-panel2/60 transition-colors">
+            <span className="w-7 h-7 rounded-lg bg-panel2 border border-line/60 overflow-hidden flex items-center justify-center shrink-0">
+              {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" /> : <ListMusic size={13} />}
+            </span>
+            <span className="flex-1 text-left truncate text-[13px]">{p.name}</span>
+            <span className="text-[10px] text-dim/70 tabular-nums shrink-0">{p.tracks?.length ?? 0}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -258,7 +268,7 @@ export default function Sidebar() {
               <Menu size={18} className={`relative ${moreActive ? 'text-accent' : ''}`} />
               <span className="relative flex-1 text-left max-md:flex-none max-md:text-center max-md:leading-none truncate max-md:max-w-full">Altro</span>
               {(cdCount > 0 || active > 0) && (
-                <span className="text-[10px] bg-accent text-white rounded-full px-1.5 py-0.5 font-bold max-md:absolute max-md:top-0.5 max-md:right-1/2 max-md:translate-x-4">{cdCount + active}</span>
+                <span className="text-[10px] bg-accent text-ink rounded-full px-1.5 py-0.5 font-bold max-md:absolute max-md:top-0.5 max-md:right-1/2 max-md:translate-x-4">{cdCount + active}</span>
               )}
             </button>
           </div>
@@ -305,7 +315,7 @@ export default function Sidebar() {
                                 <r.icon size={17} />
                               </span>
                               <span className="flex-1 min-w-0 text-[14px] font-medium truncate">{r.label}</span>
-                              {b > 0 && <span className="text-[10px] bg-accent text-white rounded-full px-1.5 py-0.5 font-bold">{b}</span>}
+                              {b > 0 && <span className="text-[10px] bg-accent text-ink rounded-full px-1.5 py-0.5 font-bold">{b}</span>}
                               <ChevronRight size={15} className="text-dim/60 shrink-0" />
                             </button>
                           );
@@ -333,7 +343,7 @@ export default function Sidebar() {
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-colors ${on ? 'text-accent' : 'text-dim hover:text-txt hover:bg-panel2/60'}`}>
                     <k.icon size={18} className={on ? 'text-accent' : ''} />
                     <span className="flex-1 text-left truncate">{g.id === 'home' ? g.label : k.label}</span>
-                    {badge > 0 && <span className="text-[10px] bg-accent text-white rounded-full px-1.5 py-0.5 font-bold">{badge}</span>}
+                    {badge > 0 && <span className="text-[10px] bg-accent text-ink rounded-full px-1.5 py-0.5 font-bold">{badge}</span>}
                   </button>
                 );
               }
@@ -344,7 +354,7 @@ export default function Sidebar() {
                     <button onClick={() => nav(kids[0].id)} className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 text-left">
                       <g.icon size={18} className={gActive ? 'text-accent' : ''} />
                       <span className="flex-1 text-left truncate">{g.label}</span>
-                      {!isOpen && badge > 0 && <span className="text-[10px] bg-accent text-white rounded-full px-1.5 py-0.5 font-bold">{badge}</span>}
+                      {!isOpen && badge > 0 && <span className="text-[10px] bg-accent text-ink rounded-full px-1.5 py-0.5 font-bold">{badge}</span>}
                     </button>
                     <button onClick={() => setOpen((o) => ({ ...o, [g.id]: !isOpen }))} aria-label={isOpen ? `Comprimi ${g.label}` : `Espandi ${g.label}`} aria-expanded={isOpen}
                       className="w-8 h-8 mr-1 flex items-center justify-center rounded-lg text-dim hover:text-txt hover:bg-panel transition-colors shrink-0">

@@ -429,6 +429,25 @@
   `?token=` in `location` dal QR è comunque strippato subito (replaceState in
   loadConf); il `?user=` SSE è un id profilo, non una credenziale.
   `rewriteMedia` in remote.ts converte gli URL nei JSON
+- **iPhone/iPad = web app gratuita da Safari, NON client iOS nativo**: su questa
+  macchina non esistono macOS/Xcode e la distribuzione Apple costerebbe; il path
+  supportato è QR → Safari → pairing → «Condividi → Aggiungi a schermata Home».
+  Invarianti (NON regredire): `index.html` deve avere `apple-touch-icon`
+  (180px OPACA generata da make-icon), meta apple-mobile-web-app e
+  viewport-fit; `platform.ts` distingue iPadOS desktop-mode col multitouch;
+  in Safari iOS la modalità «senza PC» resta nascosta perché Innertube/
+  googlevideo non hanno CORS e non esiste il bypass nativo Android (il pairing
+  col PC è la modalità primaria). **Cookie-ponte pairing** (`pairingCookie.ts`
+  + remote.ts): le Home-screen web app iOS hanno storage isolato da Safari ma
+  ricevono una copia dei cookie al momento dell'installazione. persistConf
+  scrive `mh-pair-v1` (payload base64url con base/token/user/devBound/pick,
+  SameSite=Strict, NON accettato come auth dal server); loadConf lo adotta solo
+  se localStorage è vuota, travasa conf+flag pick, lo cancella dentro la web
+  app installata e clearRemoteConf lo rimuove. La scrittura va aggiornata
+  anche quando cambia `mh-pick-profile` (riscatto `?pair=` e clear/reset pick).
+  L'ordine utente documentato è sempre pairing PRIMA, icona DOPO: iOS copia i
+  cookie solo alla creazione dell'icona. Inputs mobile ≥16px in CSS o Safari
+  zooma e non ripristina. Test: tests/ios-pwa.test.ts + brand-assets.
 - Musica sul telefono (`phoneLocal.ts`): IndexedDB `mh-phone` per i blob (condivisi tra
   profili: stesso file = stesso contenuto, entry con `u` = proprietario) + indice
   metadati PER-PROFILO `mh-phone-index:u<id>` in localStorage (le righe "solo telefono"
@@ -1007,6 +1026,28 @@
   Offline `offlineStation`
   usa `genrePool` (propri brani del genere + upNext + query curata) — semi
   upNext = brani/risultati DEL genere, mai like generici.
+  **Coerenza e scelta (passaggio dicembre 2026, NON regredire)**:
+  · rank nei punteggi normalizzato /50 clampato — la seconda query YT
+    (rank 30-49) non finisce MAI sottozero (con /30 veniva affossata);
+  · bonus accordo multi-fonte (`min(1,(sources.size-1)/2)`) in stazioni,
+    radio e novità: un brano proposto da grafi indipendenti è corroborato;
+  · radio d'artista: i tag del seed (un lookup, cachato) guidano un termine
+    di coerenza in finalizeRadio — l'affine coerente col genere del seed
+    batte il derivato del grafo Deezer/Last.fm anche se proposto più in alto;
+  · `themeAnchorDelta` (shared/taste.ts) gradua l'ancora anti-deriva di
+    `stationContinue`: strict per radio/stazioni di genere (classificato
+    fuori tema −0.9, non classificato −0.15), lenient per mood/personali
+    (−0.35 storico). Le radio d'artista ereditano il genere del seed come
+    ancora strict;
+  · `flowOrder` (shared/taste.ts, parità telefono in offlineRec): sequenza
+    coerente della scaletta — entro finestre di 4 i brani vicini condividono
+    genere quando possibile (`tagOverlap`, coppie di soli ombrelli scontate),
+    primo brano fisso, multiset identico, mai stesso artista adiacente se
+    c'è alternativa, IDENTITÀ senza tag noti. Applicata su per-te, stazioni,
+    radio, novità e mix (offline: nel funnel `playable`/`offlineContinue`).
+    `UMBRELLA_TAGS` vive SOLO in shared/taste.ts.
+  Test: tests/flow-order.test.ts (primitive reali) + tests/radio-coherence.test.ts
+  (integrazione motore mockata, anti-flake con finestre da 8 tracce).
 - **Timeout/latenza motore**: le API esterne hanno SEMPRE un budget — `j()`
   Deezer/Last.fm 12s, iTunes 10s via `itunesArtistGenre` (pool `itgSerialize`
   a 3 in volo — la coda seriale pura metteva 30+s sulle stazioni; il breaker

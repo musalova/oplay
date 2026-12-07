@@ -16,11 +16,11 @@ export default function EqPanel({ onClose }: { onClose: () => void }) {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}
       transition={{ duration: 0.18 }}
-      className="absolute bottom-24 right-4 w-80 max-w-[92vw] bg-panel border border-line rounded-xl shadow-2xl shadow-black/60 flex flex-col z-50 overflow-hidden max-md:fixed max-md:left-1/2 max-md:right-auto max-md:-translate-x-1/2 max-md:bottom-[calc(var(--mobile-nav-height)+6rem)]">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-line">
-        <span className="text-sm font-semibold flex items-center gap-2">
+      className="absolute bottom-24 right-4 w-80 max-w-[92vw] bg-panel/95 backdrop-blur-xl border border-line/80 rounded-2xl shadow-2xl shadow-black/70 flex flex-col z-50 overflow-hidden max-md:fixed max-md:left-1/2 max-md:right-auto max-md:-translate-x-1/2 max-md:bottom-[calc(var(--mobile-nav-height)+6rem)]">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-line/70">
+        <span className="text-sm font-semibold tracking-tight flex items-center gap-2">
           Equalizzatore
-          <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${eq.enabled ? 'bg-accent/15 text-accent' : 'bg-panel2 text-dim'}`}>{preset}</span>
+          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${eq.enabled ? 'bg-accent/15 text-accent border border-accent/25' : 'bg-panel2 text-dim'}`}>{preset}</span>
         </span>
         <div className="flex items-center gap-2.5">
           <button onClick={() => setEq((p) => ({ ...p, enabled: !p.enabled }))}
@@ -39,7 +39,7 @@ export default function EqPanel({ onClose }: { onClose: () => void }) {
         {EQ_PRESETS.map((p) => (
           <button key={p.name}
             onClick={() => setEq({ enabled: true, gains: [...p.gains] })}
-            className={`px-2 py-1 rounded text-[11px] transition-colors ${preset === p.name && eq.enabled ? 'bg-accent/20 text-accent' : 'bg-panel2 text-dim hover:text-txt'}`}>
+            className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${preset === p.name && eq.enabled ? 'bg-accent/20 text-accent border border-accent/30' : 'bg-panel2 border border-transparent text-dim hover:text-txt'}`}>
             {p.name}
           </button>
         ))}

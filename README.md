@@ -1,14 +1,15 @@
 # MasterHype
 
-*A self-hosted home music system — an Electron PC app that is the server of the house, plus an Android client that keeps working even when the PC is off.*
+*A self-hosted home music system — an Electron PC app that is the server of the house, plus Android and iPhone clients that keep listening away from the desk.*
 
-MasterHype è un sistema musicale domestico auto-ospitato: il PC (Electron) è il server di casa — libreria, download, gusti, masterizzatore CD — e l'app Android ci si accoppia via QR. Il telefono funziona anche a PC spento o fuori casa: ricerca diretta su YouTube, streaming, download sul dispositivo, playlist e gusti ricostruiti in locale e risincronizzati al ritorno.
+MasterHype è un sistema musicale domestico auto-ospitato: il PC (Electron) è il server di casa — libreria, download, gusti, masterizzatore CD — e il telefono ci si accoppia via QR. Android funziona anche a PC spento o fuori casa: ricerca diretta su YouTube, streaming, download sul dispositivo, playlist e gusti ricostruiti in locale e risincronizzati al ritorno. iPhone/iPad usano la web app gratuita installabile da Safari.
 
 ## Funzionalità
 
 - **Libreria YouTube Music** con download in MP3, copertine, testi, loudness
 - **Motore gusti v2**: completamenti d'ascolto, skip/hide, co-occorrenze artisti, contesto orario → stazioni, radio artista/genere, autoplaylist, assistente conversazionale
-- **Telefono senza PC**: ricerca/stream/download diretti (Innertube + PoToken), cache locale, code offline con drain al reconnect (conflitti playlist risolti: resurrezione + reorder convergente, `tasteReset` a confine temporale)
+- **Telefono senza PC** (Android): ricerca/stream/download diretti (Innertube + PoToken), cache locale, code offline con drain al reconnect (conflitti playlist risolti: resurrezione + reorder convergente, `tasteReset` a confine temporale)
+- **iPhone/iPad gratis**: pairing via QR in Safari e installazione «Aggiungi a schermata Home» — niente account Apple Developer, Mac o sideloading; il pairing sopravvive al passaggio Safari → icona grazie a un cookie-ponte
 - **Sicurezza**: token per-device legati a un profilo (SHA-256 nel DB), QR monouso ~5min, revoca singola/globale, proxy service-worker `/__pc/*` per tenere i token fuori dalle URL
 - **Aggiornamenti automatici**: EXE via `electron-updater` da GitHub Releases (`latest.yml` + sha512 + blockmap differenziale), APK via `app-update.json` (sha256, `minSupportedCode`) dallo stesso feed o dal PC in LAN
 - **Masterizzazione CD**: audio CD con CD-Text via SPTI/DAO, data CD, cascata DAO→TAO, pre-flight anti-coaster
@@ -31,6 +32,19 @@ tests/          vitest (parser, gusti, sync offline, auth remota, …)
 ```
 
 Il PC espone HTTP su `0.0.0.0:48484` **in chiaro per scelta** (LAN domestica): la confidenzialità vera fuori casa è affidata a Tailscale. Le mitigazioni deliberate sono token per-device revocabili, codice QR monouso e nessun token nelle URL.
+
+## Usare OPLAY su iPhone o iPad (gratis)
+
+Non serve un Mac, Xcode né un account Apple Developer:
+
+1. sul PC apri **Impostazioni → Telefono → Accoppia telefono**;
+2. su iPhone/iPad inquadra il QR con la fotocamera di sistema e apri il link **in Safari**;
+3. scegli il profilo in OPLAY;
+4. nella stessa pagina già collegata tocca **Condividi → Aggiungi a schermata Home**.
+
+L'ordine è importante: iOS copia il cookie-ponte del pairing nell'icona solo quando crei la web app. Se installi l'icona prima di collegarti, eliminala e ripeti gli ultimi due passaggi dopo il pairing. L'icona si apre a tutto schermo con la UI completa e il profilo corretto.
+
+Limiti onesti della piattaforma: su iPhone/iPad la modalità «senza PC» non è offerta perché le API YouTube non consentono le richieste CORS e non esiste il bypass nativo usato su Android — ricerca, download, import, CD e aggiornamenti della libreria passano dal PC acceso. In HTTP LAN i service worker possono non essere disponibili: in quel caso streaming e API usano il fallback diretto già previsto, mentre i download locali sul telefono non sono la modalità principale. Come ogni web app iOS, la riproduzione in background/schermo spento dipende dalle politiche di Safari; l'app usa Media Session e AAC/M4A quando disponibile per restare dentro i limiti Apple.
 
 ## Sviluppo
 

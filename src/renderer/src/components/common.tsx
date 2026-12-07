@@ -23,7 +23,7 @@ export class ScreenErrorBoundary extends Component<{ children: ReactNode }, { er
         <div className="text-sm text-dim mb-1 max-w-md">Il resto dell'app continua a funzionare. L'errore è stato registrato in Diagnostica.</div>
         <div className="text-[11px] text-dim/60 font-mono mb-5 max-w-lg truncate">{this.state.err.message}</div>
         <button onClick={() => this.setState({ err: null })}
-          className="text-sm px-4 py-2 rounded-lg bg-accent text-white font-medium hover:bg-accent/85">
+          className="text-sm px-4 py-2 rounded-lg bg-accent text-ink font-medium hover:bg-accent/85">
           Riprova
         </button>
       </div>
@@ -49,7 +49,7 @@ export class RootErrorBoundary extends Component<{ children: ReactNode }, { err:
         <div className="text-sm text-dim mb-1 max-w-md">L'errore è stato registrato in Diagnostica. Il riavvio riporta l'app allo stato salvato.</div>
         <div className="text-[11px] text-dim/60 font-mono mb-5 max-w-lg truncate">{this.state.err.message}</div>
         <button onClick={() => location.reload()}
-          className="text-sm px-4 py-2 rounded-lg bg-accent text-white font-medium hover:bg-accent/85">
+          className="text-sm px-4 py-2 rounded-lg bg-accent text-ink font-medium hover:bg-accent/85">
           Ricarica l'app
         </button>
       </div>

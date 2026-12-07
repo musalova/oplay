@@ -16,6 +16,15 @@ describe('OPLAY brand assets', () => {
       .resize(size, size, { kernel: 'lanczos3' }).png().toBuffer();
     expect(actual.equals(expected)).toBe(true);
   });
+  it('ships the opaque 180px Apple touch icon rendered from the vector master', async () => {
+    const actual = readFileSync(file('src/renderer/public/apple-touch-icon.png'));
+    const tile = JSON.parse(readFileSync(file('scripts/icon-crop.json'), 'utf8')).tile;
+    const expected = await sharp(readFileSync(file('logo/oplay.svg')))
+      .extract(tile)
+      .resize(180, 180, { kernel: 'lanczos3' }).flatten({ background: '#0c0a10' }).png().toBuffer();
+    expect(actual.equals(expected)).toBe(true);
+    expect((await sharp(actual).metadata()).hasAlpha).not.toBe(true);
+  });
   it('provides all Windows icon sizes with valid PNG entries', async () => {
     const ico = readFileSync(file('build/icon.ico'));
     expect(ico.readUInt16LE(2)).toBe(1);

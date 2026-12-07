@@ -222,7 +222,7 @@ export default function Playlists() {
           {autoLists.map((a) => (
             <motion.button key={a.id} onClick={() => void openAuto(a.id, a.name, a.desc)}
               whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
-              className={`relative text-left rounded-xl overflow-hidden bg-gradient-to-br ${a.grad} p-3 min-h-[86px]
+              className={`station-art relative text-left rounded-xl overflow-hidden bg-gradient-to-br ${a.grad} p-3 min-h-[86px]
                 flex flex-col justify-end shadow-lg ${auto?.id === a.id ? 'ring-2 ring-white/50' : ''}`}>
               {autoLoading && auto?.id === a.id
                 ? <Loader2 size={22} className="absolute top-2 right-2 text-white animate-spin" />
@@ -233,7 +233,7 @@ export default function Playlists() {
         </div>
 
         <SectionTitle title="Le tue playlist" sub={loaded ? `${pls.length} totali` : 'Recupero le tue raccolte…'} />
-        <div className={`bg-panel border border-line rounded-xl p-3 mb-4 space-y-2 ${showDetail ? '' : 'max-w-md'}`}>
+        <div className={`bg-panel/85 border border-line/80 rounded-2xl p-3.5 mb-4 space-y-2 ${showDetail ? '' : 'max-w-md'}`}>
           <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()}
             placeholder="Nome nuova playlist…"
             className="w-full bg-panel2 border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-accent" />
@@ -244,7 +244,7 @@ export default function Playlists() {
               <option value="cd-audio">Destinata a CD Audio</option>
               <option value="cd-mp3">Destinata a CD MP3</option>
             </select>
-            <button onClick={create} aria-label="Crea playlist" title="Crea playlist" className="px-3 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent/80">
+            <button onClick={create} aria-label="Crea playlist" title="Crea playlist" className="px-3 py-2 rounded-lg bg-accent text-ink text-sm font-semibold hover:brightness-110 transition-all">
               <Plus size={15} />
             </button>
           </div>
@@ -262,7 +262,7 @@ export default function Playlists() {
               {!!p.tracks?.length && (
                 <button onClick={(e) => { e.stopPropagation(); play(p.tracks![0], p.tracks!); }}
                   title="Riproduci playlist"
-                  className="opacity-0 group-hover:opacity-100 max-md:opacity-100 w-8 h-8 rounded-full bg-accent text-white flex items-center justify-center shrink-0 shadow-lg">
+                  className="opacity-0 group-hover:opacity-100 max-md:opacity-100 w-8 h-8 rounded-full bg-accent text-ink flex items-center justify-center shrink-0 shadow-lg">
                   <Play size={13} className="ml-0.5" fill="currentColor" />
                 </button>
               )}
@@ -284,7 +284,7 @@ export default function Playlists() {
                 action={
                   <div className="flex gap-2 items-center">
                     <button disabled={autoLoading || !auto.tracks.length} onClick={() => auto.tracks.length && play(auto.tracks[0], auto.tracks)}
-                      className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white flex items-center gap-1.5 font-medium hover:bg-accent/85">
+                      className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink flex items-center gap-1.5 font-semibold hover:brightness-110 transition-all">
                       <Play size={13} fill="currentColor" /> Riproduci
                     </button>
                     <button onClick={() => void openAuto(auto.id, auto.name, auto.desc, true)} disabled={autoLoading}
@@ -298,7 +298,7 @@ export default function Playlists() {
                   </div>
                 } />
               {autoLoading ? <LoadingState label="Preparo il tuo mix…" detail={auto.name} n={8} /> : (
-                <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+                <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
                   {auto.tracks.map((t, i) => <TrackRow key={t.videoId + i} t={t} index={i} queue={auto.tracks} />)}
                   {!auto.tracks.length && <Empty icon={<Sparkles size={28} />} title="Playlist vuota" sub="Il motore non ha trovato brani — ascolta e metti like per affinare i gusti." />}
                 </div>
@@ -313,7 +313,7 @@ export default function Playlists() {
                   <div className="flex gap-2 items-center">
                     {!!cur.tracks?.length && (
                       <button onClick={() => play(cur.tracks![0], cur.tracks!)}
-                        className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white flex items-center gap-1.5 font-medium hover:bg-accent/85">
+                        className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink flex items-center gap-1.5 font-semibold hover:brightness-110 transition-all">
                         <Play size={13} fill="currentColor" /> Riproduci
                       </button>
                     )}
@@ -347,7 +347,7 @@ export default function Playlists() {
                       <Trash2 size={12} />{confirmDel && <span>Sicuro?</span>}</button>
                   </div>
                 } />
-              <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+              <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
                 {(cur.tracks ?? []).map((t, i) => (
                   <TrackRow key={t.id} t={t} index={i} queue={cur.tracks}
                     move={(dir) => { void plAction(() => api().playlists.move(cur.id, t.id, dir)); }}

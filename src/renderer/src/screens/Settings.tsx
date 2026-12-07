@@ -105,17 +105,17 @@ function AppearanceCard() {
   const selected = ACCENTS.some((a) => a.id === accent) ? accent : 'sunset';
   useEffect(() => applyAppearance(selected, motion), [selected, motion]);
   return (
-    <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+    <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
       <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Aspetto</div>
       <Row label="Colore" sub="Il colore dell'app — pulsanti, aloni, stazioni">
-        <div className="flex gap-2" role="group" aria-label="Colore dell'app">
+        <div className="flex gap-2.5" role="group" aria-label="Colore dell'app">
           {ACCENTS.map((a) => (
             <button key={a.id} onClick={() => setAccent(a.id)} title={a.name} aria-label={a.name}
               aria-pressed={selected === a.id} data-accent={a.id}
-              className={`theme-swatch w-8 h-8 rounded-full border-2 transition-transform hover:scale-110 flex items-center justify-center
-                ${selected === a.id ? 'border-white scale-110' : 'border-transparent'}`}
+              className={`theme-swatch w-9 h-9 rounded-full border-2 transition-all hover:scale-110 flex items-center justify-center
+                ${selected === a.id ? 'border-white scale-110 shadow-[0_0_16px_-2px_rgba(255,255,255,.35)]' : 'border-transparent opacity-80 hover:opacity-100'}`}
               style={{ background: `linear-gradient(135deg, ${a.c1}, ${a.c2})` }}>
-              {selected === a.id && <Check size={13} className="text-white drop-shadow" />}
+              {selected === a.id && <Check size={14} className="text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.7)]" />}
             </button>
           ))}
         </div>
@@ -146,8 +146,8 @@ function Row({ label, sub, children }: { label: string; sub?: string; children: 
 function Toggle({ v, onChange, label }: { v: boolean; onChange: (b: boolean) => void; label: string }) {
   return (
     <button onClick={() => onChange(!v)} role="switch" aria-checked={v} aria-label={label}
-      className={`w-10 h-6 rounded-full transition-colors relative ${v ? 'bg-accent' : 'bg-panel2 border border-line'}`}>
-      <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${v ? 'left-[18px]' : 'left-0.5'}`} />
+      className={`w-11 h-6 rounded-full transition-all relative ${v ? 'bg-accent shadow-[0_0_14px_-2px_color-mix(in_srgb,var(--color-accent)_60%,transparent)]' : 'bg-panel2 border border-line'}`}>
+      <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-md transition-all ${v ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
   );
 }
@@ -210,14 +210,14 @@ function ProfilesCard() {
   // Modalità senza PC: esiste un solo profilo virtuale — la gestione
   // (crea/rinomina/elimina/switch) vive sul PC e torna utile dopo il pairing.
   if (isRemote() && !hasRemoteConf()) return (
-    <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+    <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
       <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Profili</div>
       <div className="py-3 text-xs text-dim">Profilo locale del telefono — gusti, preferiti e download restano qui finché non colleghi un PC (Telefono → Collega un PC), poi migrano sul profilo scelto.</div>
     </div>
   );
 
   return (
-    <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+    <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
       <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Profili</div>
       <div className="py-2 text-xs text-dim">Gusti, preferiti, playlist e preferenze sono separati per ogni profilo — su PC e su tutti i dispositivi collegati.</div>
       {users.map((u) => (
@@ -238,7 +238,7 @@ function ProfilesCard() {
           <div className="flex items-center gap-1.5 shrink-0">
             {u.id !== currentUser && (
               <button onClick={() => void setUser(u.id)} disabled={busy}
-                className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white font-bold hover:opacity-90 disabled:opacity-40">
+                className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink font-bold hover:opacity-90 disabled:opacity-40">
                 Usa
               </button>
             )}
@@ -274,7 +274,7 @@ function ProfilesCard() {
         </div>
         <button onClick={() => void create()} disabled={busy || !newName.trim() || profilesOffline}
           title={profilesOffline ? 'PC non raggiungibile: la creazione profili è solo rimandata a quando torna' : undefined}
-          className="px-4 py-2.5 rounded-lg bg-accent text-white text-sm font-bold disabled:opacity-40 shrink-0">
+          className="px-4 py-2.5 rounded-lg bg-accent text-ink text-sm font-bold disabled:opacity-40 shrink-0">
           Crea
         </button>
       </div>
@@ -417,14 +417,14 @@ function DesktopUpdateCard({ s, save }: { s: Settings; save: (p: Partial<Setting
     toast(f ? 'Server aggiornamenti salvato — controllo in corso' : 'Server aggiornamenti rimosso', 'ok');
   };
   return (
-    <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+    <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
       <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50 flex items-center gap-1.5">
         <ArrowUpCircle size={13} /> Aggiornamenti
       </div>
       <Row label={`OPLAY ${u.current || info?.version || ''}`} sub={sub}>
         {u.phase === 'ready' ? (
           <button onClick={() => { void api().app.updateInstall().catch((e: unknown) => toast(`Aggiornamento non avviato: ${e instanceof Error ? e.message : e}`, 'err')); }}
-            className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white font-bold hover:opacity-90 flex items-center gap-1.5">
+            className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink font-bold hover:opacity-90 flex items-center gap-1.5">
             <RefreshCw size={11} /> Riavvia e aggiorna
           </button>
         ) : (
@@ -511,7 +511,7 @@ function DataCard({ onImported }: { onImported?: () => void }) {
       ? 'Preferiti, playlist, gusti e impostazioni del telefono in un file (cartella Download)'
       : 'Profilo dal PC + dati del telefono in un unico file nella cartella Download';
   return (
-    <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+    <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
       <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">I tuoi dati</div>
       <Row label="Backup" sub={sub}>
         <div className="flex gap-2">
@@ -551,7 +551,7 @@ function TasteCard({ taste, reload }: { taste: { kind: string; value: string; we
   const max = Math.max(1e-9, ...pos.map((t) => t.weight));
   useEffect(() => { setCleared(false); }, [taste]);
   return (
-    <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+    <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
       <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50 flex items-center gap-1.5">
         <BrainCircuit size={13} /> Il tuo profilo gusti
       </div>
@@ -675,7 +675,7 @@ function PhoneRemoteSection() {
     // si spiega cosa gira in locale e si offre la via di uscita.
     <Row label="Modalità senza PC" sub="Ricerca, streaming e download girano sul telefono. Collega un PC per libreria condivisa, CD e profili.">
       <button onClick={exitStandalone}
-        className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white font-bold hover:opacity-90">Collega un PC</button>
+        className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink font-bold hover:opacity-90">Collega un PC</button>
     </Row>
     )}
     {updateSupported() && <UpdateRow />}
@@ -837,7 +837,7 @@ export default function Settings() {
         <SectionTitle title="Impostazioni" />
         <AppearanceCard />
         <ProfilesCard />
-        <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+        <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
           <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50 flex items-center gap-1.5">
             <Smartphone size={13} /> Telefono e tablet
           </div>
@@ -860,7 +860,7 @@ export default function Settings() {
         <SectionTitle title="Impostazioni" />
         <LoadingState label="Recupero le tue impostazioni…" layout="inline" />
         {[4, 2, 3].map((rows, c) => (
-          <div key={c} className="bg-panel border border-line rounded-xl px-5 mb-6">
+          <div key={c} className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
             <Skeleton className="h-3 w-40 my-4" />
             {Array.from({ length: rows }).map((_, i) => (
               <div key={i} className="flex items-center justify-between gap-6 py-3.5 border-b border-line/50 last:border-0">
@@ -889,7 +889,7 @@ export default function Settings() {
       <AppearanceCard />
       <ProfilesCard />
 
-      <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+      <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Libreria e audio</div>
         {!isRemote() && (
           <Row label="Cartella libreria" sub={s.libraryDir}>
@@ -923,7 +923,7 @@ export default function Settings() {
         </Row>
       </div>
 
-      <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+      <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Masterizzazione</div>
         <Row label="Pausa tra tracce" sub="Audio CD: sempre 2s (limite del formato Track-At-Once)">
           <span className="text-xs text-dim">2s fissa</span>
@@ -936,7 +936,7 @@ export default function Settings() {
         </Row>
       </div>
 
-      <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+      <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Sistema e profilo</div>
         <Row label="Aggiorna yt-dlp automaticamente" sub="YouTube cambia spesso: il motore di download si tiene aggiornato da solo">
           <Toggle label="Aggiorna yt-dlp automaticamente" v={s.autoUpdateTools} onChange={(v) => save({ autoUpdateTools: v })} />
@@ -953,7 +953,7 @@ export default function Settings() {
 
       {/* Telefono: il PC fa da server — gusti, preferenze, libreria e playlist
           sono gli STESSI dati del desktop, non una copia sincronizzata */}
-      <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+      <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50 flex items-center gap-1.5">
           <Smartphone size={13} /> Telefono e tablet
         </div>
@@ -978,7 +978,7 @@ export default function Settings() {
               ? `Finestra aperta (${Math.ceil(pairLeft / 1000)}s) — nell'app del telefono tocca il nome di questo PC`
               : "Nell'app del telefono il PC appare da solo — premi qui e tocca il suo nome"}>
             <button onClick={openPairWindow} disabled={pairLeft > 0}
-              className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white font-bold hover:opacity-90 disabled:opacity-60 flex items-center gap-1.5">
+              className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink font-bold hover:opacity-90 disabled:opacity-60 flex items-center gap-1.5">
               <MonitorSmartphone size={12} />
               {pairLeft > 0 ? 'In ascolto…' : 'Accoppia telefono'}
             </button>
@@ -1045,7 +1045,7 @@ export default function Settings() {
         )}
       </div>
 
-      <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+      <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Fonti suggerimenti (opzionali, gratis)</div>
         <Row label="Last.fm API key" sub="Migliora similarità artisti e nicchie — key gratis su last.fm/api">
           <div className="flex items-center gap-2">
@@ -1079,7 +1079,7 @@ export default function Settings() {
                 try { const r = await api().spotify.importTaste(); toast(`Importati ${r.imported} artisti dai tuoi top Spotify`, 'ok'); loadTaste(); }
                 catch (e) { toast(`Import Spotify fallito: ${isRemote() && !isOnline() ? pcGone() : e instanceof Error ? e.message : e}`, 'err'); }
               }}
-              className="text-xs px-3 py-1.5 rounded-lg bg-accent text-white font-medium flex items-center gap-1">
+              className="text-xs px-3 py-1.5 rounded-lg bg-accent text-ink font-medium flex items-center gap-1">
               <Music4 size={12} /> Importa gusti</button>
           ) : (
             <button onClick={async () => {
@@ -1099,7 +1099,7 @@ export default function Settings() {
 
       {/* Diagnostica & auto-miglioramento: errori osservati, riparazioni,
           ricerche imparate — dove concentrare gli sforzi */}
-      <div className="bg-panel border border-line rounded-xl px-5 mb-6">
+      <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50 flex items-center justify-between">
           <span className="flex items-center gap-1.5"><Activity size={13} /> Diagnostica & auto-miglioramento</span>
           <button onClick={loadDiag} className="text-dim hover:text-txt normal-case" title="Aggiorna"><RefreshCw size={12} /></button>

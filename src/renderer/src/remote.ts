@@ -4,6 +4,8 @@ import type { MasterHypeApi } from '../../preload/index';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { feedUrlAllowed, normalizeFeed } from '../../shared/updateFeed';
+import { PAIR_COOKIE_NAME, decodePairCookie, encodePairCookie } from './pairingCookie';
+import { isAppleMobileNav, isHomeScreenApp } from './platform';
 
 // Client remoto: su telefono/tablet (browser o app Android) non esiste
 // window.masterhype — la stessa identica UI parla col PC via HTTP.
@@ -12,6 +14,40 @@ import { feedUrlAllowed, normalizeFeed } from '../../shared/updateFeed';
 
 interface RemoteConf { base: string; token: string; alts?: string[]; user?: number; devBound?: boolean }
 const CONF_KEY = 'mh-remote-conf';
+// Profilo eliminato/sconosciuto sul PC: NON buttare il pairing — si perde il
+// token e l'utente dovrebbe re-inserirlo a mano. Conserva base+token, chiede
+// solo la scelta del profilo (ConnectGate con questo flag). Dichiarata qui:
+// loadConf() la legge durante l'inizializzazione del modulo per il cookie iOS.
+const PICK_PROFILE_KEY = 'mh-pick-profile';
+
+// Cookie-ponte per "Aggiungi a schermata Home" su iPhone/iPad. Non è un
+// meccanismo di auth del server (i cookie restano ignorati lato HTTP): serve
+// solo a copiare la conf nel container isolato della web app quando viene
+// creata da Safari. È leggibile da JS come localStorage — stesso dominio,
+// stesso livello di fiducia — e trasporta solo il device token del profilo.
+function writePairCookie(): void {
+  if (!conf || typeof document === 'undefined' || typeof location === 'undefined' || !location.protocol.startsWith('http')) return;
+  const value = encodePairCookie({
+    base: conf.base,
+    token: conf.token,
+    user: conf.user ?? 1,
+    devBound: !!conf.devBound,
+    pick: needsProfilePick(),
+  });
+  if (!value) return;
+  try { document.cookie = `${PAIR_COOKIE_NAME}=${value}; path=/; max-age=34560000; samesite=strict`; } catch { /* */ }
+}
+function clearPairCookie(): void {
+  if (typeof document === 'undefined') return;
+  try { document.cookie = `${PAIR_COOKIE_NAME}=; path=/; max-age=0; samesite=strict`; } catch { /* */ }
+}
+function readPairCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const row = document.cookie.split('; ').find((c) => c.startsWith(`${PAIR_COOKIE_NAME}=`));
+    return row ? row.slice(PAIR_COOKIE_NAME.length + 1) : null;
+  } catch { return null; }
+}
 
 declare global {
   interface Window { masterhype?: MasterHypeApi }
@@ -38,6 +74,25 @@ function loadConf(): RemoteConf | null {
     const s = localStorage.getItem(CONF_KEY);
     if (s) return JSON.parse(s) as RemoteConf;
   } catch { /* */ }
+  // 3) cookie-ponte iOS: Safari e la web app Home-screen NON condividono
+  // localStorage, ma iOS copia i cookie nell'icona al momento della creazione.
+  // Primo avvio della web app → travaso nella storage normale; se il pairing
+  // era a metà (profilo da scegliere) anche quel flag sopravvive.
+  const pair = decodePairCookie(readPairCookie());
+  if (pair) {
+    const c: RemoteConf = { base: pair.base, token: pair.token, user: pair.user, devBound: pair.devBound };
+    let adopted = false;
+    try {
+      localStorage.setItem(CONF_KEY, JSON.stringify(c));
+      if (pair.pick) localStorage.setItem(PICK_PROFILE_KEY, '1');
+      adopted = true;
+    } catch { /* quota: resta il cookie come copia di riserva */ }
+    // Nella web app il cookie ha esaurito il suo scopo (ed è comunque una
+    // copia isolata: cancellarlo non tocca Safari). In Safari resta invece
+    // disponibile per una futura "Aggiungi a schermata Home".
+    if (adopted && isHomeScreenApp()) clearPairCookie();
+    return c;
+  }
   return null;
 }
 
@@ -116,7 +171,14 @@ function migrateStandaloneData(uid: number): void {
   } catch { /* */ }
 }
 
-const persistConf = () => { try { localStorage.setItem(CONF_KEY, JSON.stringify(conf)); } catch { /* */ } swAnnounce(); };
+const persistConf = () => {
+  try { localStorage.setItem(CONF_KEY, JSON.stringify(conf)); } catch { /* */ }
+  // Prima scrivi il cookie con lo stato attuale (pick incluso), poi annuncia
+  // al SW: in Safari il pairing deve essere completo prima del suggerimento
+  // "Aggiungi a schermata Home", perché iOS copia i cookie solo lì.
+  writePairCookie();
+  swAnnounce();
+};
 
 // ---- Proxy service worker /__pc/* ----
 // Con un SW che controlla la pagina (APK/PWA — su http://LAN in browser il SW
@@ -184,6 +246,7 @@ export function clearRemoteConf(): void {
   // Scollegare il dispositivo riporta al gate (pairing o scelta senza PC):
   // il flag va via — un flag residuo rientrerebbe muto in standalone.
   try { localStorage.removeItem(STANDALONE_KEY); } catch { /* */ }
+  clearPairCookie(); // una futura icona Home non deve ereditare il token revocato
   swAnnounce(); // conf null → 'mh-pc-clear': anche il SW scorda il token
 }
 
@@ -251,7 +314,6 @@ export function resetToPairing(): void {
 // Profilo eliminato/sconosciuto sul PC: NON buttare il pairing — si perde il
 // token e l'utente dovrebbe re-inserirlo a mano. Conserva base+token, chiede
 // solo la scelta del profilo (ConnectGate con flag 'mh-pick-profile').
-const PICK_PROFILE_KEY = 'mh-pick-profile';
 export function needsProfilePick(): boolean {
   try { return localStorage.getItem(PICK_PROFILE_KEY) === '1'; } catch { return false; }
 }
@@ -260,10 +322,12 @@ export function resetToProfilePick(): void {
   resetting = true;
   if (confRewritten()) { location.reload(); return; }
   try { localStorage.setItem(PICK_PROFILE_KEY, '1'); } catch { /* */ }
+  writePairCookie();
   location.reload(); // la conf resta: main.tsx mostra solo la scelta profilo
 }
 export function clearProfilePick(): void {
   try { localStorage.removeItem(PICK_PROFILE_KEY); } catch { /* */ }
+  writePairCookie();
 }
 // Accesso alla conf per il gate di scelta profilo (senza esportare l'oggetto)
 export function confBase(): string { return conf?.base ?? ''; }
@@ -330,8 +394,15 @@ export const discoveryAvailable = !!discPlugin;
 // dire "sul PC premi Accoppia" e riprovare da solo finché si apre).
 // Nome leggibile del dispositivo per la conferma sul PC ("Pixel 8"…)
 export function deviceLabel(): string {
-  const m = /Android[^;)]*;\s*([^;)]+)/.exec(navigator.userAgent);
-  return m?.[1]?.trim().slice(0, 40) || 'Dispositivo Android';
+  const ua = navigator.userAgent;
+  const m = /Android[^;)]*;\s*([^;)]+)/.exec(ua);
+  if (m?.[1]) return m[1].trim().slice(0, 40);
+  if (isAppleMobileNav(navigator)) {
+    if (/iPad/.test(ua) || navigator.platform === 'MacIntel') return 'iPad';
+    if (/iPod/.test(ua)) return 'iPod';
+    return 'iPhone';
+  }
+  return 'Browser web';
 }
 
 // QR aperto nel browser del telefono: la pagina arriva come
@@ -356,6 +427,10 @@ export async function redeemPairParam(): Promise<void> {
       // DOPO saveRemoteConf: è lui a togliere il flag — il token riscattato
       // non è legato a un profilo, il gate deve mostrare "chi sei?".
       try { localStorage.setItem(PICK_PROFILE_KEY, '1'); } catch { /* */ }
+      // Il cookie è stato scritto da saveRemoteConf con pick=false (il flag
+      // non c'era ancora): lo riscrive ora che "chi sei?" deve sopravvivere
+      // al passaggio Safari → web app Home-screen.
+      writePairCookie();
     }
   } catch { /* PC perso: il gate mostra il pairing manuale */ }
 }

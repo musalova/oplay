@@ -65,25 +65,25 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
 
   return (
     <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-      className="fixed inset-x-0 top-0 bottom-20 max-md:bottom-[calc(4rem+var(--mobile-nav-height))] z-50 bg-bg overflow-y-auto">
-      <div className="p-4 md:p-8 max-w-3xl mx-auto pb-24">
-        <div className="flex items-center justify-between mb-4">
-          <button onClick={onClose} className="flex items-center gap-1.5 text-xs text-dim hover:text-txt">
+      className="fixed inset-x-0 top-[var(--banner-h,0px)] bottom-20 max-md:bottom-[calc(4rem+var(--mobile-nav-height))] z-50 bg-bg overflow-y-auto">
+      <div className="p-4 md:p-8 max-w-4xl mx-auto pb-24">
+        <div className="sticky top-0 z-30 -mx-4 md:-mx-8 px-4 md:px-8 py-2.5 mb-2 bg-bg/85 backdrop-blur-lg flex items-center justify-between border-b border-line/40">
+          <button onClick={onClose} className="flex items-center gap-1.5 text-xs font-medium text-dim hover:text-txt transition-colors px-2 py-1.5 -ml-2 rounded-lg hover:bg-panel2/60">
             <ArrowLeft size={14} /> Indietro
           </button>
           {stats && stats.plays > 0 && (
             <button onClick={() => void shareCard()} disabled={sharing}
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-panel2 text-dim hover:text-txt disabled:opacity-50 transition-colors">
+              className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full bg-panel2/90 border border-line/80 text-dim hover:text-txt hover:border-accent/40 disabled:opacity-50 transition-colors">
               <Share2 size={13} /> {sharing ? 'Creo la card…' : 'Condividi il riepilogo'}
             </button>
           )}
         </div>
-        <div className="flex items-end justify-between flex-wrap gap-3 mb-5">
+        <div className="flex items-end justify-between flex-wrap gap-3 mb-6 mt-2">
           <div>
             <h1 className="text-2xl md:text-3xl font-black tracking-tight">
               <span className="bg-gradient-to-r from-accent to-accent2 bg-clip-text text-transparent">Le tue statistiche</span>
             </h1>
-            <p className="text-dim mt-1 text-sm">
+            <p className="text-dim mt-1.5 text-sm max-w-md leading-relaxed">
               {stats?.partial
                 ? "PC non raggiungibile — conteggi da questo telefono e dall'ultima copia del PC, storia completa al prossimo contatto."
                 : stats?.sinceTs
@@ -91,11 +91,11 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
                 : 'Quello che ascolti davvero, non solo quello che avvii.'}
             </p>
           </div>
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="flex gap-1.5 flex-wrap bg-panel/70 border border-line/70 rounded-full p-1">
             {PERIODS.map((p) => (
               <button key={p.days} onClick={() => setDays(p.days)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors
-                  ${days === p.days ? 'bg-accent text-white shadow-lg shadow-accent/25' : 'bg-panel2 text-dim hover:text-txt'}`}>
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors
+                  ${days === p.days ? 'bg-accent text-ink shadow-md' : 'text-dim hover:text-txt'}`}>
                 {p.label}
               </button>
             ))}
@@ -126,16 +126,19 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
                     { icon: Music2, label: 'brani riprodotti', value: stats.plays, d: delta(stats.plays, stats.prevPlays) },
                     { icon: SkipForward, label: 'saltati', value: stats.skips, d: null },
                     { icon: Heart, label: 'preferiti nuovi', value: stats.likes, d: null },
-                  ].map(({ icon: Icon, label, value, d }) => (
-                    <div key={label} className="bg-panel border border-line rounded-xl p-4">
-                      <Icon size={16} className="text-accent mb-2" />
-                      <div className="text-xl font-black tabular-nums flex items-baseline gap-1.5">
+                  ].map(({ icon: Icon, label, value, d }, k) => (
+                    <motion.div key={label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: k * 0.05, duration: 0.3 }}
+                      className="bg-panel/85 border border-line/80 rounded-2xl p-4 card-hover">
+                      <div className="w-8 h-8 rounded-lg bg-accent/12 border border-accent/20 flex items-center justify-center mb-2.5">
+                        <Icon size={15} className="text-accent" />
+                      </div>
+                      <div className="text-xl font-black tabular-nums tracking-tight flex items-baseline gap-1.5">
                         {value}
-                        {d && <span className={`text-[10px] font-bold ${d.startsWith('-') ? 'text-red-400/80' : d === '=' ? 'text-dim' : 'text-emerald-400/90'}`}
+                        {d && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${d.startsWith('-') ? 'text-red-400/90 bg-red-400/10' : d === '=' ? 'text-dim bg-panel2' : 'text-emerald-400 bg-emerald-400/10'}`}
                           title="Rispetto al periodo precedente">{d}</span>}
                       </div>
-                      <div className="text-[11px] text-dim mt-0.5">{label}</div>
-                    </div>
+                      <div className="text-[11px] text-dim mt-1">{label}</div>
+                    </motion.div>
                   ));
                 })()}
               </div>
@@ -144,40 +147,45 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
               {stats.hourHist.some((m) => m > 0) && (
                 <section>
                   <SectionTitle title="Quando ascolti" sub="Minuti per ora del giorno" />
-                  <div className="bg-panel border border-line rounded-xl p-4">
-                    <div className="flex items-end gap-1 h-24">
+                  <div className="bg-panel/85 border border-line/80 rounded-2xl p-4 md:p-5">
+                    <div className="flex items-end gap-[3px] h-28">
                       {stats.hourHist.map((m, h) => (
-                        <div key={h} className="flex-1 flex flex-col items-center justify-end h-full" title={`${h}:00 — ${m} min`}>
-                          <div className={`w-full rounded-sm ${m > 0 ? 'bg-gradient-to-t from-accent to-accent2' : 'bg-panel2'}`}
-                            style={{ height: `${Math.max(m > 0 ? 6 : 2, (m / maxHour) * 100)}%` }} />
+                        <div key={h} className="flex-1 flex flex-col items-center justify-end h-full group/hh" title={`${h}:00 — ${m} min`}>
+                          <div className={`w-full rounded-t-md transition-all ${m > 0 ? 'bg-gradient-to-t from-accent/80 to-accent2 group-hover/hh:brightness-125' : 'bg-panel2/70'}`}
+                            style={{
+                              height: `${Math.max(m > 0 ? 6 : 2, (m / maxHour) * 100)}%`,
+                              opacity: m > 0 ? 0.45 + 0.55 * (m / maxHour) : 1,
+                            }} />
                         </div>
                       ))}
                     </div>
-                    <div className="flex justify-between text-[9px] text-dim mt-1.5 px-0.5">
+                    <div className="flex justify-between text-[9px] text-dim mt-2 px-0.5 tabular-nums">
                       <span>0</span><span>6</span><span>12</span><span>18</span><span>23</span>
                     </div>
                   </div>
                 </section>
               )}
 
+              <div className="grid md:grid-cols-2 gap-8 md:gap-5 items-start">
               {/* Top artisti */}
               {stats.topArtists.length > 0 && (
                 <section>
                   <SectionTitle title="I tuoi artisti" sub="Per ascolti completati nel periodo" />
-                  <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+                  <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
                     {stats.topArtists.map((a, i) => (
-                      <div key={a.artist} className="flex items-center gap-3 px-4 py-2.5">
-                        <span className="w-5 text-xs font-bold text-dim tabular-nums">{i + 1}</span>
+                      <div key={a.artist} className="flex items-center gap-3 px-4 py-3 hover:bg-panel2/40 transition-colors">
+                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black tabular-nums shrink-0
+                          ${i === 0 ? 'bg-gradient-to-br from-accent to-accent2 text-ink' : i < 3 ? 'bg-accent/15 text-accent' : 'text-dim'}`}>{i + 1}</span>
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium truncate">{a.artist}</div>
-                          <div className="mt-1 h-1 rounded-full bg-panel2 overflow-hidden">
-                            <div className="h-full rounded-full bg-gradient-to-r from-accent to-accent2"
-                              style={{ width: `${(a.count / maxArtist) * 100}%` }} />
+                          <div className="text-sm font-semibold truncate">{a.artist}</div>
+                          <div className="mt-1.5 h-1.5 rounded-full bg-panel2 overflow-hidden">
+                            <div className="h-full rounded-full bg-gradient-to-r from-accent to-accent2 transition-all"
+                              style={{ width: `${Math.max(4, (a.count / maxArtist) * 100)}%`, opacity: 0.5 + 0.5 * (a.count / maxArtist) }} />
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="text-xs font-bold tabular-nums flex items-center gap-1 justify-end"><Flame size={11} className="text-accent" />{a.count}</div>
-                          <div className="text-[10px] text-dim tabular-nums">{fmtMin(a.minutes)}</div>
+                          <div className="text-xs font-bold tabular-nums flex items-center gap-1 justify-end"><Flame size={11} className="text-accent2" />{a.count}</div>
+                          <div className="text-[10px] text-dim tabular-nums mt-0.5">{fmtMin(a.minutes)}</div>
                         </div>
                       </div>
                     ))}
@@ -192,29 +200,34 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
                     <SectionTitle title="I tuoi brani" sub="Tocca per riascoltarli" />
                     {queue.length > 1 && (
                       <button onClick={() => play(queue[0], queue)}
-                        className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full bg-accent/15 text-accent hover:bg-accent/25 transition-colors shrink-0">
-                        <Play size={12} /> Riascolta tutto
+                        className="flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full bg-accent text-ink hover:brightness-110 transition-all shrink-0 shadow-md mb-[18px]">
+                        <Play size={12} fill="currentColor" /> Riascolta tutto
                       </button>
                     )}
                   </div>
-                  <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+                  <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
                     {stats.topTracks.map((t, i) => {
                       const ref = queue.find((q) => q.videoId === t.videoId);
                       return (
                         <button key={t.title + t.artist} disabled={!ref}
                           onClick={() => ref && play(ref, queue)}
-                          className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-panel2/50 transition-colors disabled:cursor-default">
-                          <span className="w-5 text-xs font-bold text-dim tabular-nums">{i + 1}</span>
-                          <div className="w-10 h-10 rounded-md overflow-hidden bg-panel2 shrink-0">
+                          className="group/trk w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-panel2/50 transition-colors disabled:cursor-default">
+                          <span className={`w-5 text-xs font-bold tabular-nums ${i < 3 ? 'text-accent' : 'text-dim'}`}>{i + 1}</span>
+                          <div className="w-10 h-10 rounded-lg overflow-hidden bg-panel2 shrink-0 relative ring-1 ring-white/10">
                             <CoverImg src={t.thumbnail} className="w-full h-full object-cover" />
+                            {ref && (
+                              <span className="absolute inset-0 bg-black/55 opacity-0 group-hover/trk:opacity-100 transition-opacity flex items-center justify-center">
+                                <Play size={13} fill="currentColor" className="text-white" />
+                              </span>
+                            )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium truncate">{t.title}</div>
-                            <div className="text-[11px] text-dim truncate">{t.artist}</div>
+                            <div className="text-sm font-semibold truncate">{t.title}</div>
+                            <div className="text-[11px] text-dim truncate mt-0.5">{t.artist}</div>
                           </div>
                           <div className="text-right shrink-0">
-                            <div className="text-xs font-bold tabular-nums">{t.count}×</div>
-                            <div className="text-[10px] text-dim tabular-nums">{fmtMin(t.minutes)}</div>
+                            <div className="text-xs font-bold tabular-nums px-2 py-0.5 rounded-full bg-accent/10 text-accent border border-accent/20">{t.count}×</div>
+                            <div className="text-[10px] text-dim tabular-nums mt-1">{fmtMin(t.minutes)}</div>
                           </div>
                         </button>
                       );
@@ -222,17 +235,28 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
                   </div>
                 </section>
               )}
+              </div>
 
-              {/* Generi */}
+              {/* Generi — proporzionali: peso visivo = peso nei tuoi ascolti */}
               {stats.topGenres.length > 0 && (
                 <section>
                   <SectionTitle title="I tuoi generi" sub="Dalle etichette dei brani in libreria" />
-                  <div className="flex flex-wrap gap-2">
-                    {stats.topGenres.map((g) => (
-                      <span key={g.genre} className="px-3 py-1.5 rounded-full bg-panel border border-line text-xs capitalize">
-                        {g.genre} <span className="text-dim">· {g.count}</span>
-                      </span>
-                    ))}
+                  <div className="flex flex-wrap gap-2 items-center">
+                    {stats.topGenres.map((g, gi) => {
+                      const max = stats.topGenres[0]?.count ?? 1;
+                      const w = g.count / max;
+                      return (
+                        <span key={g.genre} className="px-3.5 py-1.5 rounded-full border text-xs capitalize transition-colors hover:border-accent/40"
+                          style={{
+                            backgroundColor: `color-mix(in srgb, var(--color-accent) ${Math.round(4 + w * 14)}%, transparent)`,
+                            borderColor: `color-mix(in srgb, var(--color-accent) ${Math.round(14 + w * 30)}%, transparent)`,
+                            opacity: 0.65 + w * 0.35,
+                          }}>
+                          {g.genre} <span className="text-dim tabular-nums">· {g.count}</span>
+                          {gi === 0 && <Flame size={11} className="inline ml-1 -mt-0.5 text-accent2" />}
+                        </span>
+                      );
+                    })}
                   </div>
                 </section>
               )}

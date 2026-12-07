@@ -36,18 +36,27 @@ const pushHist = (h: string[], s: string) => {
   return next;
 };
 
-// Card per album/singolo
+// Card per album/singolo — poster full-bleed stile shelf
 function AlbumCard({ a, onOpen, i = 0 }: { a: AlbumRef; onOpen: () => void; i?: number }) {
   return (
     <motion.button onClick={onOpen}
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(i, 12) * 0.04, ease: 'easeOut' }}
-      className="w-36 shrink-0 bg-panel border border-line rounded-xl p-3 card-hover text-left">
-      <div className="w-full aspect-square rounded-lg bg-panel2 overflow-hidden mb-2 flex items-center justify-center">
-        <CoverImg src={a.thumbnail} className="w-full h-full object-cover" icon={<Disc3 size={28} className="text-dim" />} />
+      className="poster text-left w-36 shrink-0 group/alb">
+      <div className="relative">
+        <div className="poster-img w-36 h-36 bg-panel2">
+          <CoverImg src={a.thumbnail} className="w-full h-full object-cover" icon={<Disc3 size={28} className="text-accent/60" />} />
+        </div>
+        <div className="poster-veil">
+          <span className="w-10 h-10 rounded-full bg-accent text-ink flex items-center justify-center shadow-xl transition-transform group-hover/alb:scale-105">
+            <ChevronRight size={18} />
+          </span>
+        </div>
       </div>
-      <div className="text-sm font-medium truncate">{a.title}</div>
-      <div className="text-[10px] text-dim truncate">{a.artist}{a.year ? ` · ${a.year}` : ''}</div>
+      <div className="mt-2 px-0.5">
+        <div className="text-[13px] font-semibold truncate">{a.title}</div>
+        <div className="text-[11px] text-dim truncate mt-0.5">{a.artist}{a.year ? ` · ${a.year}` : ''}</div>
+      </div>
     </motion.button>
   );
 }
@@ -58,13 +67,21 @@ function ArtistCard({ a, onOpen, known, i = 0 }: { a: ArtistRef; onOpen: () => v
     <motion.button onClick={onOpen}
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(i, 12) * 0.04, ease: 'easeOut' }}
-      className="w-32 shrink-0 bg-panel border border-line rounded-xl p-3 card-hover text-center relative">
-      {known && <div className="absolute top-1.5 right-1.5 text-accent" title="Nei tuoi gusti"><Heart size={11} fill="currentColor" /></div>}
-      <div className="w-20 h-20 mx-auto rounded-full bg-panel2 overflow-hidden mb-2 flex items-center justify-center">
-        <CoverImg src={a.thumbnail} className="w-full h-full object-cover" icon={<User size={24} className="text-dim" />} />
+      className="poster text-center w-32 shrink-0 group/art">
+      <div className="relative">
+        <div className="w-28 h-28 mx-auto rounded-full bg-panel2 overflow-hidden ring-1 ring-white/10 shadow-lg transition-transform duration-200 group-hover/art:scale-[1.04]">
+          <CoverImg src={a.thumbnail} className="w-full h-full object-cover" icon={<User size={26} className="text-accent/60" />} />
+        </div>
+        {known && (
+          <div className="absolute top-0 right-1 w-6 h-6 rounded-full bg-accent text-ink flex items-center justify-center shadow-md ring-2 ring-bg" title="Nei tuoi gusti">
+            <Heart size={11} fill="currentColor" />
+          </div>
+        )}
       </div>
-      <div className="text-sm font-medium truncate">{a.name}</div>
-      <div className="text-[10px] text-dim truncate">{a.subscribers || 'Artista'}</div>
+      <div className="mt-2.5 px-0.5">
+        <div className="text-[13px] font-semibold truncate">{a.name}</div>
+        <div className="text-[11px] text-dim truncate mt-0.5">{a.subscribers || 'Artista'}</div>
+      </div>
     </motion.button>
   );
 }
@@ -75,12 +92,21 @@ function PlaylistCard({ p, onOpen, i = 0 }: { p: PlaylistRef; onOpen: () => void
     <motion.button onClick={onOpen}
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(i, 12) * 0.04, ease: 'easeOut' }}
-      className="w-36 shrink-0 bg-panel border border-line rounded-xl p-3 card-hover text-left">
-      <div className="w-full aspect-square rounded-lg bg-panel2 overflow-hidden mb-2 flex items-center justify-center">
-        <CoverImg src={p.thumbnail} className="w-full h-full object-cover" icon={<ListMusic size={26} className="text-dim" />} />
+      className="poster text-left w-36 shrink-0 group/plc">
+      <div className="relative">
+        <div className="poster-img w-36 h-36 bg-panel2">
+          <CoverImg src={p.thumbnail} className="w-full h-full object-cover" icon={<ListMusic size={28} className="text-accent/60" />} />
+        </div>
+        <div className="poster-veil">
+          <span className="w-10 h-10 rounded-full bg-accent text-ink flex items-center justify-center shadow-xl transition-transform group-hover/plc:scale-105">
+            <ChevronRight size={18} />
+          </span>
+        </div>
       </div>
-      <div className="text-sm font-medium truncate">{p.title}</div>
-      <div className="text-[10px] text-dim truncate">{p.author || 'Playlist'}</div>
+      <div className="mt-2 px-0.5">
+        <div className="text-[13px] font-semibold truncate">{p.title}</div>
+        <div className="text-[11px] text-dim truncate mt-0.5">{p.author || 'Playlist'}</div>
+      </div>
     </motion.button>
   );
 }
@@ -384,11 +410,11 @@ export default function Search() {
           (il vecchio "Trend Radar", ora dentro Cerca invece che nel menu) */}
       {!q && !res && !loading && (
         <section>
-          <div className="flex items-center gap-1 bg-panel border border-line rounded-full p-1 w-fit mb-4">
+          <div className="flex items-center gap-1 bg-panel/80 border border-line/70 rounded-full p-1 w-fit mb-5">
             {([['browse', 'Sfoglia', Radio], ['trends', 'Trend', TrendingUp]] as const).map(([id, label, Icon]) => (
               <button key={id} onClick={() => setEmptyTab(id)}
                 className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors
-                  ${emptyTab === id ? 'bg-accent text-white shadow' : 'text-dim hover:text-txt'}`}>
+                  ${emptyTab === id ? 'bg-accent text-ink shadow-md' : 'text-dim hover:text-txt'}`}>
                 <Icon size={13} /> {label}
               </button>
             ))}
@@ -441,7 +467,7 @@ export default function Search() {
               <div className="flex items-center gap-2 shrink-0 pb-1">
                 {panel.tracks.length > 0 && (
                   <button onClick={() => useApp.getState().play(panel.tracks[0], panel.tracks)}
-                    className="text-xs px-4 py-2 rounded-full bg-accent text-white flex items-center gap-1.5 font-semibold hover:bg-accent/85 shadow-lg">
+                    className="text-xs px-4 py-2 rounded-full bg-accent text-ink flex items-center gap-1.5 font-bold hover:brightness-110 transition-all shadow-lg">
                     <Play size={13} fill="currentColor" /> Riproduci
                   </button>
                 )}
@@ -459,20 +485,20 @@ export default function Search() {
           <motion.div key={artist.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
             {/* Hero artista stile Spotify: backdrop sfocato dalla foto, nome
                 enorme, azioni prominenti (Riproduci / Mescola / Radio) */}
-            <div className="relative rounded-2xl overflow-hidden mb-8 border border-line">
+            <div className="relative rounded-2xl overflow-hidden mb-8 border border-white/10 shadow-[0_24px_60px_-20px_rgba(0,0,0,.85)]">
               {artist.thumbnail && (
                 <div className="absolute inset-0 bg-cover bg-center"
                   style={{ backgroundImage: `url(${artist.thumbnail.replace(/w\d+-h\d+/, 'w1080-h1080')})`, filter: 'blur(26px) brightness(0.4) saturate(1.25)', transform: 'scale(1.2)' }} />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/55 to-transparent" />
               <div className="relative px-5 md:px-8 pt-8 pb-6 flex items-end gap-5 min-h-[190px]">
-                <div className="w-28 h-28 md:w-36 md:h-36 rounded-full bg-panel2 overflow-hidden shrink-0 shadow-2xl shadow-black/60 flex items-center justify-center">
-                  <CoverImg src={artist.thumbnail?.replace(/w\d+-h\d+/, 'w544-h544')} className="w-full h-full object-cover" icon={<User size={44} className="text-dim" />} />
+                <div className="w-28 h-28 md:w-36 md:h-36 rounded-full bg-panel2 overflow-hidden shrink-0 shadow-2xl shadow-black/60 ring-2 ring-white/20 flex items-center justify-center">
+                  <CoverImg src={artist.thumbnail?.replace(/w\d+-h\d+/, 'w544-h544')} className="w-full h-full object-cover" icon={<User size={44} className="text-accent/60" />} />
                 </div>
                 <div className="min-w-0 flex-1 pb-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-3xl md:text-4xl font-black tracking-tight truncate drop-shadow-lg">{artist.name}</h2>
-                    {knownArtist(artist.name) && <span className="text-[10px] px-2 py-0.5 rounded-full bg-accent/20 text-accent font-medium shrink-0">Nei tuoi gusti</span>}
+                    {knownArtist(artist.name) && <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-accent/20 text-accent border border-accent/30 shrink-0 flex items-center gap-1"><Heart size={9} fill="currentColor" /> Nei tuoi gusti</span>}
                   </div>
                   {artist.subscribers && <div className="text-sm text-white/70 mt-1">{artist.subscribers}</div>}
                   {artist.description && <div className="text-xs text-white/60 mt-1.5 line-clamp-2 max-w-2xl">{artist.description}</div>}
@@ -480,7 +506,7 @@ export default function Search() {
                     {artist.topSongs.length > 0 && (
                       <>
                         <button onClick={() => useApp.getState().play(artist.topSongs[0], artist.topSongs)}
-                          className="px-5 py-2.5 rounded-full bg-accent text-white font-bold text-sm flex items-center gap-2 shadow-xl hover:scale-105 transition-transform">
+                          className="px-5 py-2.5 rounded-full bg-accent text-ink font-bold text-sm flex items-center gap-2 shadow-xl hover:scale-105 active:scale-95 transition-transform">
                           <Play size={15} fill="currentColor" /> Riproduci
                         </button>
                         <button onClick={() => {
@@ -488,13 +514,13 @@ export default function Search() {
                             for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
                             useApp.getState().play(a[0], a);
                           }}
-                          className="px-4 py-2.5 rounded-full bg-white/10 backdrop-blur text-white text-sm font-medium flex items-center gap-2 hover:bg-white/20 transition-colors">
+                          className="px-4 py-2.5 rounded-full bg-white/10 border border-white/15 backdrop-blur text-white text-sm font-medium flex items-center gap-2 hover:bg-white/20 transition-colors">
                           <Shuffle size={14} /> Mescola
                         </button>
                       </>
                     )}
                     <button onClick={() => useApp.getState().openStation({ kind: 'radio', radioKind: 'artist', value: artist.name })}
-                      className="px-4 py-2.5 rounded-full bg-white/10 backdrop-blur text-white text-sm font-medium flex items-center gap-2 hover:bg-white/20 transition-colors"
+                      className="px-4 py-2.5 rounded-full bg-white/10 border border-white/15 backdrop-blur text-white text-sm font-medium flex items-center gap-2 hover:bg-white/20 transition-colors"
                       title={`Radio infinita partendo da ${artist.name}`}>
                       <Radio size={14} /> Radio
                     </button>
@@ -560,27 +586,33 @@ export default function Search() {
               ['all', 'Tutto'], ['songs', 'Brani'], ['albums', 'Album'], ['artists', 'Artisti'], ['playlists', 'Playlist'],
             ] as const).map(([k, label]) => (
               <button key={k} onClick={() => setTab(k)}
-                className={`text-xs px-3 py-1.5 rounded-full transition-colors ${tab === k ? 'bg-accent text-white font-medium' : 'bg-panel2 text-dim hover:text-txt'}`}>
+                className={`text-xs px-3.5 py-1.5 rounded-full font-medium transition-colors border ${tab === k ? 'bg-accent text-ink border-transparent shadow-md' : 'bg-panel2/70 border-line/60 text-dim hover:text-txt hover:border-line'}`}>
                 {label}
               </button>
             ))}
             {expanding && <span role="status" className="text-[11px] text-dim flex items-center gap-1.5 ml-1"><div className="eq"><i /><i /><i /></div> altre categorie…</span>}
           </div>
 
-          {/* Top result */}
+          {/* Top result — hero card con artwork sfocato dietro */}
           {tab === 'all' && res.topResult && (
             <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
               <SectionTitle title="Risultato principale" />
               <button onClick={() => openTop(res.topResult!)}
-                className="flex items-center gap-4 bg-panel border border-line rounded-2xl p-4 card-hover w-full max-w-md text-left">
-                <div className="w-16 h-16 rounded-xl bg-panel2 overflow-hidden shrink-0 flex items-center justify-center">
+                className="relative overflow-hidden flex items-center gap-5 bg-panel/85 border border-line/80 rounded-2xl p-5 card-hover w-full max-w-lg text-left group/topres">
+                {res.topResult.thumbnail && (
+                  <div className="absolute inset-0 bg-cover bg-center opacity-[0.22] pointer-events-none"
+                    style={{ backgroundImage: `url(${res.topResult.thumbnail})`, filter: 'blur(34px) saturate(1.5)', transform: 'scale(1.6)' }} />
+                )}
+                <div className="relative w-20 h-20 rounded-xl bg-panel2 overflow-hidden shrink-0 flex items-center justify-center ring-1 ring-white/15 shadow-xl">
                   <CoverImg src={res.topResult.thumbnail} className="w-full h-full object-cover" icon={<Sparkles size={24} className="text-accent" />} />
                 </div>
-                <div className="min-w-0">
-                  <div className="text-lg font-bold truncate">{res.topResult.title}</div>
-                  <div className="text-xs text-dim truncate">{res.topResult.subtitle}</div>
+                <div className="relative min-w-0 flex-1">
+                  <div className="text-lg font-bold truncate tracking-tight">{res.topResult.title}</div>
+                  <div className="text-xs text-dim truncate mt-0.5">{res.topResult.subtitle}</div>
                 </div>
-                <ChevronRight size={18} className="ml-auto text-dim shrink-0" />
+                <span className="relative ml-auto w-11 h-11 rounded-full bg-accent text-ink flex items-center justify-center shrink-0 shadow-lg transition-transform group-hover/topres:scale-105">
+                  {res.topResult.kind === 'song' ? <Play size={17} fill="currentColor" className="ml-0.5" /> : <ChevronRight size={18} />}
+                </span>
               </button>
             </motion.section>
           )}

@@ -64,11 +64,11 @@ export default function Trends({ embedded = false }: { embedded?: boolean }) {
         action={
           <div className="flex gap-2 items-center">
             <div className="flex bg-panel2 rounded-lg p-0.5">
-              <button onClick={() => setTab('all')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'all' ? 'bg-accent text-white' : 'text-dim'}`}>
+              <button onClick={() => setTab('all')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'all' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Globe size={12} /> Trend</button>
-              <button onClick={() => setTab('niche')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'niche' ? 'bg-accent text-white' : 'text-dim'}`}>
+              <button onClick={() => setTab('niche')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'niche' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Gem size={12} /> Nicchia</button>
-              <button onClick={() => setTab('mine')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'mine' ? 'bg-accent text-white' : 'text-dim'}`}>
+              <button onClick={() => setTab('mine')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'mine' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Heart size={12} /> Per te</button>
             </div>
             <button onClick={() => load(true)} disabled={loading}
@@ -87,7 +87,7 @@ export default function Trends({ embedded = false }: { embedded?: boolean }) {
           sub={tab === 'niche' ? 'Configura Last.fm nelle Impostazioni per scoperte di nicchia più precise.' : tab === 'mine' ? 'Quando un artista che ami sale in tendenza lo trovi qui.' : 'Prova a rilanciare la scansione.'} />
       )}
 
-      <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
+      <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
         {asTracks.map((it, i) => (
           <motion.div key={it.title + it.artist} initial={{ opacity: isRemote() && !isOnline() ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ delay: isRemote() && !isOnline() ? 0 : Math.min(i * 0.02, 0.5) }}
             className="relative">

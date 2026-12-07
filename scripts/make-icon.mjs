@@ -2,6 +2,7 @@
 //   build/icon.ico                         — multi-size PNG-embedded (Windows Vista+)
 //   resources/icon.png                     — 256px (tray + icona finestra Electron)
 //   src/renderer/public/icon-{192,512}.png — PWA/manifest (+ favicon via index.html)
+//   src/renderer/public/apple-touch-icon.png — 180px opaca per iOS Home-screen
 //   android/.../assets/public/icon-*.png   — copie servite dalla WebView dell'APK
 //   android/.../mipmap-*/ic_launcher*.png  — launcher legacy/square/round + foreground adattivo
 //   android/.../drawable-*/splash.png      — splash brandizzata (logo su sfondo scuro)
@@ -66,6 +67,10 @@ for (const s of [192, 512]) {
   mkdirSync(apkPub, { recursive: true });
   writeFileSync(join(apkPub, `icon-${s}.png`), buf);
 }
+// Apple vuole PNG opaco: il TILE riempie già tutto il quadrato (nessun alpha).
+// iOS scala questa 180px anche per iPad; gli angoli li applica il sistema.
+writeFileSync(join(root, 'src', 'renderer', 'public', 'apple-touch-icon.png'),
+  await tile(180).flatten({ background: '#0c0a10' }).toBuffer());
 
 // ── 2. build/icon.ico — sotto i 48px crop stretto sulle lettere (leggibilità) ─
 const SIZES = [256, 64, 48, 32, 24, 16];

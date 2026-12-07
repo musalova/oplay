@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Wifi, Smartphone, User, UserPlus, ArrowLeft, Loader2, MonitorSmartphone, QrCode, ChevronDown } from 'lucide-react';
 import { testConnection, saveRemoteConf, fetchProfiles, needsProfilePick, clearProfilePick, confBase, confToken, enterStandalone, watchPcs, requestPair, discoveryAvailable, upgradeToDeviceToken, claimOnBase, deviceLabel, type FoundPc } from '../remote';
 import { parsePairPayload } from '../../../shared/paircode';
+import { isAppleMobileSafari } from '../platform';
 import type { MhUser } from '../../../shared/types';
 import Logo from './Logo';
+import Backdrop from './Backdrop';
 import { CenterLoader } from './common';
 import QrScanner from './QrScanner';
 
@@ -35,6 +37,10 @@ function cachedProfiles(): MhUser[] | null {
 // dall'UA WebView Android.
 
 export default function ConnectGate() {
+  // In Safari su iPhone/iPad la modalità senza PC non è una scelta valida:
+  // le API YouTube non hanno CORS e lì non esiste il bypass nativo Android.
+  // Nasconderla evita di far entrare l'utente in un'app che non cerca nulla.
+  const appleBrowser = isAppleMobileSafari();
   const [host, setHost] = useState('');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
@@ -248,7 +254,7 @@ export default function ConnectGate() {
         <div className="font-bold text-lg">PC non raggiungibile</div>
         <div className="text-sm text-dim max-w-xs">Serve il PC per scegliere il profilo. Riprova quando è acceso e sulla stessa rete.</div>
         <button onClick={() => { setPickFail(false); setBooting(true); const b = confBase(), t = confToken(); void fetchProfiles(b, t).then((list) => { if (list == null) { setBooting(false); const c = cachedProfiles(); if (c?.length) { setProfiles(c); return; } setPickFail(true); return; } if (list.length <= 1) { setBase(b); setToken(t); void enter(b, t, list[0]?.id ?? 1).then((done) => { if (!done) { setBooting(false); setProfiles(list); } }); return; } setBooting(false); setProfiles(list); }); }}
-          className="px-5 py-2.5 rounded-xl bg-accent text-white text-sm font-bold">Riprova</button>
+          className="px-5 py-2.5 rounded-xl bg-accent text-ink text-sm font-bold">Riprova</button>
         <button onClick={() => { clearProfilePick(); location.reload(); }}
           className="text-xs text-dim hover:text-txt underline underline-offset-2">
           Continua col profilo salvato (offline)
@@ -256,10 +262,12 @@ export default function ConnectGate() {
         {/* Profilo sparito E il PC potrebbe non tornare: l'utente non resta
             intrappolato nel gate — può sempre entrare in modalità senza PC
             (enterStandalone dimentica anche il pairing salvato) */}
-        <button onClick={enterStandalone}
-          className="text-xs text-dim hover:text-txt flex items-center gap-1.5 mt-2">
-          <Smartphone size={12} /> Continua senza PC
-        </button>
+        {!appleBrowser && (
+          <button onClick={enterStandalone}
+            className="text-xs text-dim hover:text-txt flex items-center gap-1.5 mt-2">
+            <Smartphone size={12} /> Continua senza PC
+          </button>
+        )}
       </div>
     );
   }
@@ -267,12 +275,13 @@ export default function ConnectGate() {
   // ---- Step 2: scelta profilo ----
   if (profiles) {
     return (
-      <div className="h-full flex items-center justify-center p-6 bg-bg">
-        <div className="w-full max-w-sm bg-panel border border-line rounded-2xl p-6 space-y-5">
+      <div className="h-full flex items-center justify-center p-6 bg-bg relative overflow-hidden">
+        <Backdrop />
+        <div className="relative z-10 w-full max-w-sm bg-panel/85 backdrop-blur-xl border border-line rounded-3xl p-6 space-y-5 shadow-2xl">
           <div className="flex items-center gap-3">
-            <Logo size={34} />
+            <Logo size={36} />
             <div>
-              <div className="font-bold text-lg">Chi sei?</div>
+              <div className="font-bold text-lg tracking-tight">Chi sei?</div>
               <div className="text-xs text-dim">Ogni profilo ha gusti, preferiti e playlist propri</div>
             </div>
           </div>
@@ -280,8 +289,8 @@ export default function ConnectGate() {
           <div className="space-y-2">
             {profiles.map((u) => (
               <button key={u.id} onClick={() => void pick(u.id)} disabled={busy}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-panel2 border border-line hover:border-accent/60 transition-colors text-left disabled:opacity-50">
-                <span className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-panel2/80 border border-line hover:border-accent/60 hover:bg-panel2 transition-all text-left disabled:opacity-50">
+                <span className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0 ring-1 ring-white/15"
                   style={{ background: u.color }}>{u.name[0]?.toUpperCase()}</span>
                 <span className="font-semibold text-sm">{u.name}</span>
               </button>
@@ -297,7 +306,7 @@ export default function ConnectGate() {
                 className="w-full bg-panel2 border border-line rounded-lg pl-9 pr-3 py-2.5 text-sm outline-none focus:border-accent" />
             </div>
             <button onClick={() => void createProfile()} disabled={busy || !newName.trim()}
-              className="px-4 py-2.5 rounded-lg bg-accent text-white text-sm font-bold disabled:opacity-40 shrink-0">
+              className="px-4 py-2.5 rounded-lg bg-accent text-ink text-sm font-bold disabled:opacity-40 shrink-0">
               {busy ? <Loader2 size={15} className="animate-spin" /> : 'Crea'}
             </button>
           </div>
@@ -314,13 +323,14 @@ export default function ConnectGate() {
 
   // ---- Step 1: pairing ----
   return (
-    <div className="h-full flex items-center justify-center p-6 bg-bg">
+    <div className="h-full flex items-center justify-center p-6 bg-bg relative overflow-hidden">
+      <Backdrop />
       {scanning && <QrScanner onCode={onQr} onClose={() => setScanning(false)} />}
-      <div className="w-full max-w-sm bg-panel border border-line rounded-2xl p-6 space-y-5">
+      <div className="relative z-10 w-full max-w-sm bg-panel/85 backdrop-blur-xl border border-line rounded-3xl p-6 space-y-5 shadow-2xl">
         <div className="flex items-center gap-3">
-          <Logo size={34} />
+          <Logo size={38} />
           <div>
-            <div className="font-bold text-lg">Master<span className="neon-text">Hype</span></div>
+            <div className="font-bold text-lg tracking-tight">O<span className="neon-text">PLAY</span></div>
             <div className="text-xs text-dim">Collega questo dispositivo al tuo PC</div>
           </div>
         </div>
@@ -375,6 +385,11 @@ export default function ConnectGate() {
             <div className="text-[11px] text-dim leading-relaxed -mt-1">
               Il QR è in <b className="text-txt">Impostazioni → Telefono</b> sul PC
               (telefono e PC sulla stessa Wi-Fi).
+              {appleBrowser && (
+                <div className="mt-1.5 text-txt/80">
+                  Su iPhone inquadra il QR con la fotocamera di sistema e apri il link in Safari.
+                </div>
+              )}
             </div>
 
             {err && <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{err}</div>}
@@ -413,7 +428,7 @@ export default function ConnectGate() {
 
         {/* Non tutti hanno il PC: l'app funziona da sola — YouTube diretto,
             download sul telefono, code che si sincronizzano al primo pairing */}
-        {!awaiting && (
+        {!awaiting && !appleBrowser && (
           <>
             <div className="relative">
               <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-line" /></div>
@@ -428,6 +443,12 @@ export default function ConnectGate() {
               un PC più tardi da Impostazioni → Telefono (libreria condivisa e masterizzazione CD).
             </div>
           </>
+        )}
+        {!awaiting && appleBrowser && (
+          <div className="text-[11px] text-dim leading-relaxed border-t border-line/70 pt-3">
+            Su iPhone e iPad serve il PC acceso sulla stessa Wi-Fi: dopo il collegamento potrai
+            installare OPLAY gratis con Safari → Condividi → «Aggiungi a schermata Home».
+          </div>
         )}
       </div>
     </div>

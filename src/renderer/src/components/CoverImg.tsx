@@ -13,7 +13,8 @@ function ytFallbacks(src: string | null | undefined, videoId?: string): string[]
   const vid = /i\.ytimg\.com\/vi(?:_webp)?\/([^/?]+)\//.exec(src ?? '')?.[1]
     ?? (videoId && !videoId.includes(':') ? videoId : undefined);
   if (!vid) return [];
-  return ['hqdefault', 'mqdefault', 'default']
+  // mqdefault prima di hqdefault: 16:9 pulito senza bande nere 4:3 sopra/sotto
+  return ['mqdefault', 'hqdefault', 'default']
     .filter((n) => n !== cur)
     .map((n) => `https://i.ytimg.com/vi/${vid}/${n}.jpg`);
 }
@@ -58,12 +59,21 @@ export function CoverImg({ src, trackId, videoId, alt = '', className = '', icon
   }, [cur]);
   if (!cur) {
     if (icon === null) return null;
-    return <div className="w-full h-full flex items-center justify-center">{icon ?? <Disc3 size={18} className="text-dim" />}</div>;
+    return (
+      <div className="w-full h-full flex items-center justify-center relative overflow-hidden bg-gradient-to-br from-panel2 via-panel to-bg">
+        <span className="absolute w-[74%] h-[74%] rounded-full border border-white/[0.06] pointer-events-none" />
+        <span className="absolute w-[48%] h-[48%] rounded-full border border-white/[0.05] pointer-events-none" />
+        <span className="relative z-10">{icon ?? <Disc3 size={18} className="text-accent/65" />}</span>
+      </div>
+    );
   }
   return (
-    <img ref={imgRef} src={cur} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async"
-      className={className} onError={() => setStep((s) => s + 1)}
-      onLoad={() => setLoaded(true)}
-      style={{ opacity: loaded ? 1 : 0, transition: 'opacity .3s ease, transform .35s ease' }} />
+    <div className="relative w-full h-full overflow-hidden">
+      {!loaded && <div aria-hidden="true" className="skeleton absolute inset-0 bg-panel2" />}
+      <img ref={imgRef} src={cur} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async"
+        className={className} onError={() => setStep((s) => s + 1)}
+        onLoad={() => setLoaded(true)}
+        style={{ opacity: loaded ? 1 : 0, transition: 'opacity .3s ease, transform .35s ease' }} />
+    </div>
   );
 }

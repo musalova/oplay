@@ -62,17 +62,17 @@ export default function Trends({ embedded = false }: { embedded?: boolean }) {
     <div className={embedded ? '' : 'p-4 md:p-8 overflow-y-auto h-full'}>
       <SectionTitle title={embedded ? 'Trend' : 'Trend Radar'} sub="Cosa sta salendo ora su YouTube Music, Deezer e Last.fm — aggiornato ogni 6 ore"
         action={
-          <div className="flex gap-2 items-center">
+          <div className="flex gap-2 items-center flex-wrap">
             <div className="flex bg-panel2 rounded-lg p-0.5">
-              <button onClick={() => setTab('all')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'all' ? 'bg-accent text-ink' : 'text-dim'}`}>
+              <button onClick={() => setTab('all')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'all' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Globe size={12} /> Trend</button>
-              <button onClick={() => setTab('niche')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'niche' ? 'bg-accent text-ink' : 'text-dim'}`}>
+              <button onClick={() => setTab('niche')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'niche' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Gem size={12} /> Nicchia</button>
-              <button onClick={() => setTab('mine')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 ${tab === 'mine' ? 'bg-accent text-ink' : 'text-dim'}`}>
+              <button onClick={() => setTab('mine')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'mine' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Heart size={12} /> Per te</button>
             </div>
             <button onClick={() => load(true)} disabled={loading}
-              className="text-xs px-3 py-1.5 rounded-lg bg-panel2 hover:bg-line text-dim hover:text-txt flex items-center gap-1">
+              className="text-xs px-3 py-1.5 rounded-lg bg-panel2 hover:bg-line text-dim hover:text-txt flex items-center gap-1 whitespace-nowrap">
               <RefreshCw size={12} className={loading ? 'animate-spin' : ''} /> Scansiona
             </button>
           </div>

@@ -131,7 +131,7 @@ export default function Downloads() {
                 {j.status === 'done' && <CheckCircle2 size={16} className="text-emerald-400" />}
                 {j.status === 'error' && <AlertTriangle size={16} className="text-red-400" />}
                 {!['done', 'error'].includes(j.status) && <Loader2 size={15} className="animate-spin text-accent" />}
-                <span className="text-dim w-40 text-right truncate">{STATUS_LABEL[j.status]}</span>
+                <span className="text-dim w-40 text-right truncate max-md:hidden">{STATUS_LABEL[j.status]}</span>
               </div>
             </div>
           ))}

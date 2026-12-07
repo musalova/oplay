@@ -193,7 +193,7 @@ export default function Assistant() {
               <div className="text-sm font-medium mb-2 flex items-center gap-2">
                 <Wand2 size={15} className="text-accent" /> Raccontami il CD che vuoi
               </div>
-              <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
+              <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
                 placeholder={'Es. "rock anni 90 per un viaggio con Ligabue e Grignani, senza rap" — oppure lascia vuoto e usa le vibe sotto'}
                 className="w-full bg-panel border border-line rounded-xl px-4 py-3 text-sm outline-none focus:border-accent transition-colors resize-none" />
             </div>

@@ -91,10 +91,10 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
                 : 'Quello che ascolti davvero, non solo quello che avvii.'}
             </p>
           </div>
-          <div className="flex gap-1.5 flex-wrap bg-panel/70 border border-line/70 rounded-full p-1">
+          <div className="flex gap-1.5 flex-wrap justify-center bg-panel/70 border border-line/70 rounded-full p-1">
             {PERIODS.map((p) => (
               <button key={p.days} onClick={() => setDays(p.days)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors
+                className={`px-2.5 md:px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors
                   ${days === p.days ? 'bg-accent text-ink shadow-md' : 'text-dim hover:text-txt'}`}>
                 {p.label}
               </button>
@@ -128,11 +128,14 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
                     { icon: Heart, label: 'preferiti nuovi', value: stats.likes, d: null },
                   ].map(({ icon: Icon, label, value, d }, k) => (
                     <motion.div key={label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: k * 0.05, duration: 0.3 }}
-                      className="bg-panel/85 border border-line/80 rounded-2xl p-4 card-hover">
+                      className="bg-panel/85 border border-line/80 rounded-2xl p-3 md:p-4 card-hover">
                       <div className="w-8 h-8 rounded-lg bg-accent/12 border border-accent/20 flex items-center justify-center mb-2.5">
                         <Icon size={15} className="text-accent" />
                       </div>
-                      <div className="text-xl font-black tabular-nums tracking-tight flex items-baseline gap-1.5">
+                      {/* flex-wrap: se valore+badge non ci stanno nella card
+                          (telefono stretto, valori grandi tipo "170h 17m")
+                          il badge va a capo invece di sbordare dal bordo */}
+                      <div className="text-lg md:text-xl font-black tabular-nums tracking-tight flex flex-wrap items-baseline gap-x-1.5">
                         {value}
                         {d && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${d.startsWith('-') ? 'text-red-400/90 bg-red-400/10' : d === '=' ? 'text-dim bg-panel2' : 'text-emerald-400 bg-emerald-400/10'}`}
                           title="Rispetto al periodo precedente">{d}</span>}
@@ -166,7 +169,12 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
                 </section>
               )}
 
-              <div className="grid md:grid-cols-2 gap-8 md:gap-5 items-start">
+              {/* grid-cols-1 ESPLICITA: senza, su mobile la colonna implicita
+                  si dimensiona al max-content del contenuto (i titoli truncate
+                  valgono il testo intero in nowrap) e la sezione esce dallo
+                  schermo di ~100px su telefono — minmax(0,1fr) vincola la
+                  colonna al viewport e lascia lavorare truncate/min-w-0 */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-5 items-start">
               {/* Top artisti */}
               {stats.topArtists.length > 0 && (
                 <section>

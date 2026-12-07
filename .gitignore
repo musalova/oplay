@@ -35,3 +35,4 @@ Thumbs.db
 # Script di debug/audit monouso e screenshot generati (scratch locale)
 scripts/tmp/
 release-log.txt
+relay-deploy-log.txt

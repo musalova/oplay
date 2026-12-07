@@ -1,8 +1,8 @@
-# MasterHype — note per agenti
+# OPLAY — note per agenti
 
 ## Git / CI
 
-- Repo pubblico `github.com/musalova/masterhype`, branch `main`, remote `origin`
+- Repo pubblico `github.com/musalova/oplay` (rinominato da masterhype: i vecchi URL reindirizzano 301, quindi gli update delle installazioni esistenti continuano a funzionare), branch `main`, remote `origin`
   già configurato. Commit con identità `-c user.name=musalova
   -c user.email=musalova@users.noreply.github.com` (nessun user.name globale
   configurato sulla macchina). Push: `git push origin main` usa Git Credential
@@ -21,6 +21,38 @@
 - CI: `.github/workflows/ci.yml` (windows-latest): `npm ci` → `tsc --noEmit`
   → `vitest run` → `electron-vite build`; job parallelo `android-compile`
   (JDK 21 temurin + `gradlew :app:compileReleaseJavaWithJavac`).
+
+## Rebrand OPLAY (da MasterHype) — invarianti, NON regredire
+
+- **Visibile = OPLAY ovunque; interni stabili = masterhype**. Restano volutamente
+  masterhype: `com.masterhype.app` (appId electron-builder E applicationId
+  Android — cambiarli = chiave uninstall del registro nuova → aggiornamenti NON
+  in-place + app Android nuova = utenti perdono dati), chiavi localStorage
+  `mh-*`, `window.masterhype` (preload), tipo `MasterHypeApi`. Sono
+  invisibili all'utente: NON rinominarli.
+- **Migrazione userData** (src/main/index.ts, prima di tutto il resto):
+  `%APPDATA%/MasterHype` → `%APPDATA%/OPLAY`. Timing critico: chromium crea
+  la target VUOTA durante il bootstrap prima che il codice giri — la migrazione
+  fa rmdir della target vuota poi rename. Migra solo se target assente/vuota.
+  Verifica e2e: `node scripts/audit-identity-migration.mjs` (usa
+  `--user-data-dir` per isolamento + `OPLAY_MUSIC_DIR` env hook in
+  settings.ts, SOLO test).
+- **Migrazione cartella musica** (src/main/libMigration.ts + settings.ts):
+  `Music/MasterHype` → `Music/OPLAY` SOLO per chi non ha mai personalizzato
+  il path; riscrive i prefissi `tracks.file_path` nel DB dopo il rename.
+  Planner puro testato in tests/identity-migration.test.ts.
+- **Protocollo discovery LAN**: i PC nuovi si annunciano `name:'OPLAY'`, ma il
+  renderer accetta ENTRAMBI (`isOurServer` in remote.ts: 'OPLAY' || 'MasterHype')
+  — i PC vecchi pre-rebrand si annunciano ancora MasterHype. MAI rimuovere il
+  doppio controllo finché esistono installazioni vecchie.
+- **Firma installer**: `certificateSubjectName: OPLAY` — serve un certificato
+  `CN=OPLAY` in `Cert:\CurrentUser\My` (già creato sul PC di build;
+  il vecchio CN=MasterHype non viene più trovato). installer.nsh termina
+  ANCHE MasterHype.exe e pulisce le vecchie shortcut: MAI rimuovere la parte
+  legacy — serve per la transizione delle installazioni esistenti.
+- **Navigazione desktop PIATTA** (Sidebar.tsx FLAT_ITEMS): niente gruppi
+  espandibili. Secondarie dentro i genitori: Trend → tab Cerca, Download →
+  link Libreria, Impostazioni → ingranaggio del chip utente.
 
 ## Statistiche d'ascolto (0.5.28+)
 
@@ -59,7 +91,7 @@
 - `npm run build` / `npm run build:win` — build / installer NSIS
 - `npm run release` — release completa: APK (versionCode +1) → EXE con l'APK
   dentro → `release/feed/` + **publish su GitHub Releases** (repo
-  `musalova/masterhype`, release `vX.Y.Z` con i 5 asset del feed; token usati
+  `musalova/oplay`, release `vX.Y.Z` con i 5 asset del feed; token usati
   in cascata — `GH_TOKEN` (PAT Contents:RW) poi fallback automatico sul token
   OAuth di Git Credential Manager, `GH_REPO` per override; upload asset via curl
   per file >64MB — fetch/undici muore a ~300s su un EXE da 250MB). Il feed pubblico è
@@ -838,7 +870,7 @@
   sparire l'update (card 'error' con Riprova). Test E2E HTTP reale in
   tests/update-source.test.ts (manifest JSON, byte APK, 404, traversal).
 - **Feed pubblico** (`src/shared/updateFeed.ts`): DEFAULT_UPDATE_FEED =
-  GitHub Releases `musalova/masterhype` → `releases/latest/download/` serve
+  GitHub Releases `musalova/oplay` → `releases/latest/download/` serve
   sempre gli asset della release più recente (latest.yml, Setup.exe+blockmap,
   app-update.json, APK — caricati da release.mjs con GH_TOKEN). Repo PUBBLICO
   obbligatorio (asset privati richiedono auth). `settings.updateUrl` =

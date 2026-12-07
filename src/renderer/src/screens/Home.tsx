@@ -125,9 +125,29 @@ function Onboarding({ onDone }: { onDone: () => void }) {
     ).finally(() => setLoaded(true));
   }, []);
   const toggle = (n: string) => setSel((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else x.add(n); return x; });
-  const addCustom = () => { const n = custom.trim(); if (n) { setSel((s) => new Set(s).add(n)); setCustom(''); } };
+  const addCustom = (v?: string) => { const n = (v ?? custom).trim(); if (n) { setSel((s) => new Set(s).add(n)); setCustom(''); setSuggest([]); } };
+  // Suggerimenti reali mentre scrivi: il nome entrare nel profilo è quello
+  // giusto, non un refuso. Debounce leggero — l'API è quella della ricerca.
+  const [suggest, setSuggest] = useState<string[]>([]);
+  useEffect(() => {
+    const q = custom.trim();
+    if (q.length < 2) { setSuggest([]); return; }
+    const t = setTimeout(() => {
+      api().yt.suggest(q).then((list) => setSuggest((list ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase()).slice(0, 5))).catch(() => setSuggest([]));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [custom]);
   const finish = async () => {
     setBusy(true);
+    // Senza PC (modalità cloud): il seed vive nel profilo locale del
+    // dispositivo — la coda lo applica subito ai gusti locali (localData)
+    // e lo porta al PC se un giorno arriva. Niente chiamata API: non c'è
+    // nessuno che la risponda.
+    if (isStandalone()) {
+      queuePlOp('tasteSeed', [[...sel]]);
+      useApp.getState().toast(`Perfetto — i tuoi mix nascono da questi ${sel.size} artisti`, 'ok');
+      setBusy(false); onDone(); return;
+    }
     try { await api().library.tasteSeed([...sel]); useApp.getState().toast(`Perfetto — costruisco i tuoi mix su ${sel.size} artisti`, 'ok'); }
     catch {
       if (isRemote() && !isOnline()) {
@@ -172,7 +192,17 @@ function Onboarding({ onDone }: { onDone: () => void }) {
           <div className="relative">
             <input value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addCustom(); }}
               placeholder="Altro artista…" className="bg-panel2 border border-line rounded-full px-4 py-2 text-sm outline-none focus:border-accent w-52" />
-            {custom && <button onClick={addCustom} aria-label={`Aggiungi ${custom}`} title="Aggiungi" className="absolute right-2 top-1/2 -translate-y-1/2 text-accent"><Plus size={16} /></button>}
+            {custom && <button onClick={() => addCustom()} aria-label={`Aggiungi ${custom}`} title="Aggiungi" className="absolute right-2 top-1/2 -translate-y-1/2 text-accent"><Plus size={16} /></button>}
+            {suggest.length > 0 && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-line bg-panel shadow-xl shadow-black/40 overflow-hidden z-20">
+                {suggest.map((n) => (
+                  <button key={n} onClick={() => addCustom(n)}
+                    className="w-full text-left px-4 py-2 text-sm hover:bg-panel2 flex items-center gap-2 transition-colors">
+                    <User size={12} className="text-dim shrink-0" /><span className="truncate">{n}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="flex-1" />
           <button onClick={onDone} className="text-xs text-dim hover:text-txt px-3 py-2">Salta per ora</button>

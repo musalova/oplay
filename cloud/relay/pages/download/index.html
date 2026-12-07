@@ -3,95 +3,201 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Scarica OPLAY — la tua musica, gratis</title>
-<meta name="description" content="Scarica OPLAY gratis per Android, iPhone, iPad, browser e Windows PC. Nessuna configurazione, nessun account.">
+<title>Scarica OPLAY — gratis per Android, iPhone e Windows</title>
+<meta name="description" content="OPLAY gratis: YouTube Music, radio, scoperte e download offline — senza account e senza configurazione. Per Android, iPhone, browser e Windows.">
 <link rel="icon" href="/icon-192.png">
 <style>
-  :root { --bg:#0c0a10; --panel:#16131c; --line:#2a2533; --txt:#f2f2f8; --dim:#9a93a8; --a1:#2dd4bf; --a2:#ff9e3d; }
+  :root { --bg:#0c0a10; --panel:#16131c; --panel2:#1c1824; --line:#2a2533; --txt:#f2f2f8; --dim:#9a93a8; --a1:#2dd4bf; --a2:#ff9e3d; }
   * { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:32px 16px 48px; }
-  .wrap { width:100%; max-width:520px; }
-  .hero { text-align:center; margin-bottom:28px; }
-  .hero img { width:84px; height:84px; border-radius:20px; box-shadow:0 8px 32px -8px rgba(45,212,191,.4); }
-  .hero h1 { font-size:28px; margin:14px 0 6px; letter-spacing:.5px; }
-  .hero h1 em { font-style:normal; background:linear-gradient(90deg,var(--a1),var(--a2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  .hero p { color:var(--dim); font-size:14px; line-height:1.5; }
-  .plat { display:block; width:100%; text-decoration:none; color:var(--txt); background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:14px; transition:transform .12s ease, border-color .12s ease; }
-  .plat:active { transform:scale(.98); }
-  .plat .row { display:flex; align-items:center; gap:14px; }
-  .plat .ic { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:22px; background:rgba(45,212,191,.12); flex-shrink:0; }
-  .plat h2 { font-size:16px; margin-bottom:3px; }
-  .plat p { color:var(--dim); font-size:12.5px; line-height:1.45; }
-  .plat .cta { margin-top:14px; display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:12px; border-radius:12px; font-weight:700; font-size:14px; background:linear-gradient(90deg,var(--a1),var(--a2)); color:#0c0a10; }
-  .plat.suggested { border-color:var(--a1); box-shadow:0 0 0 1px var(--a1), 0 8px 28px -10px rgba(45,212,191,.35); }
+  html { scroll-behavior:smooth; }
+  body { background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.55; overflow-x:hidden; }
+  .wrap { max-width:640px; margin:0 auto; padding:32px 16px 56px; }
+  .hero { text-align:center; margin-bottom:26px; }
+  .hero img.logo { width:72px; height:72px; border-radius:18px; box-shadow:0 8px 32px rgba(45,212,191,.18); animation:pop .5s ease-out; }
+  @keyframes pop { from { transform:scale(.7); opacity:0 } to { transform:scale(1); opacity:1 } }
+  h1 { font-size:30px; margin:14px 0 4px; letter-spacing:.5px; }
+  h1 em { font-style:normal; background:linear-gradient(90deg,var(--a1),var(--a2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { color:var(--dim); font-size:14px; max-width:420px; margin:0 auto; }
+  .rise { animation:rise .45s ease-out backwards; }
+  @keyframes rise { from { transform:translateY(14px); opacity:0 } to { transform:none; opacity:1 } }
+
+  .plat { display:block; text-decoration:none; color:inherit; background:var(--panel); border:1.5px solid var(--line); border-radius:20px; padding:18px; margin:14px 0; transition:border-color .2s, transform .15s, box-shadow .2s; position:relative; }
+  .plat:hover { border-color:#3d3550; transform:translateY(-1px); }
+  .plat.best { border-color:var(--a1); box-shadow:0 6px 28px rgba(45,212,191,.13); background:var(--panel2); }
+  .plat .row { display:flex; gap:14px; align-items:center; }
+  .pic { width:46px; height:46px; border-radius:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .pic svg { width:26px; height:26px; }
+  .pic.android { background:rgba(61,220,132,.13); } .pic.android svg { fill:#3ddc84; }
+  .pic.apple { background:rgba(255,255,255,.09); } .pic.apple svg { fill:#f2f2f8; }
+  .pic.windows { background:rgba(0,120,212,.16); } .pic.windows svg { fill:#3aa0e8; }
+  .plat h2 { font-size:17px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .badge { font-size:10px; font-weight:800; letter-spacing:.8px; background:rgba(45,212,191,.15); color:var(--a1); padding:3px 9px; border-radius:99px; text-transform:uppercase; }
   .badge[hidden] { display:none; }
-  .badge { display:inline-block; font-size:10px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:#0c0a10; background:var(--a1); border-radius:99px; padding:2px 8px; margin-left:8px; vertical-align:middle; }
-  .guide { text-align:center; margin-top:22px; }
-  .guide a { color:var(--a1); font-size:13.5px; text-decoration:none; }
-  .guide a:hover { text-decoration:underline; }
-  .fine { text-align:center; color:var(--dim); font-size:11.5px; margin-top:26px; line-height:1.6; }
+  .plat .desc { font-size:13px; color:var(--dim); margin-top:2px; }
+  .go { display:flex; align-items:center; justify-content:center; gap:9px; margin-top:14px; padding:13px; border-radius:13px; font-weight:700; font-size:15px; background:linear-gradient(90deg,var(--a1),var(--a2)); color:#0c0a10; }
+  .plat.best .go { box-shadow:0 4px 18px rgba(255,158,61,.22); }
+  .go svg { width:16px; height:16px; fill:#0c0a10; }
+  .how { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
+  .how summary { cursor:pointer; font-size:13px; color:var(--a1); font-weight:600; list-style:none; display:flex; align-items:center; gap:6px; user-select:none; }
+  .how summary::before { content:'›'; display:inline-block; transition:transform .2s; font-size:15px; }
+  .how[open] summary::before { transform:rotate(90deg); }
+  .how ol { margin:10px 0 2px 20px; font-size:12.5px; color:var(--dim); }
+  .how li { margin-bottom:4px; }
+  .how b { color:var(--txt); font-weight:600; }
+  .how .more { display:inline-block; margin-top:8px; font-size:12.5px; color:var(--a1); text-decoration:none; }
+
+  .share { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:18px; margin:26px 0 14px; text-align:center; }
+  .share h2 { font-size:15px; margin-bottom:4px; }
+  .share p { font-size:12.5px; color:var(--dim); margin-bottom:12px; }
+  .qrbox { display:none; margin:4px auto 12px; width:132px; padding:10px; background:#0c0a10; border:1px solid var(--line); border-radius:16px; }
+  .qrbox img { display:block; width:100%; }
+  .qrbox .cap { font-size:10.5px; color:var(--dim); margin-top:7px; }
+  .linkrow { display:flex; gap:8px; }
+  .linkrow input { flex:1; min-width:0; background:#0c0a10; border:1px solid var(--line); border-radius:11px; color:var(--dim); font-size:12px; padding:10px 12px; }
+  .copybtn { border:1px solid var(--line); background:var(--panel2); color:var(--txt); border-radius:11px; padding:10px 14px; font-size:12.5px; font-weight:600; cursor:pointer; transition:border-color .2s; white-space:nowrap; }
+  .copybtn:hover { border-color:var(--a1); }
+  .copybtn.ok { border-color:var(--a1); color:var(--a1); }
+  .guiderow { text-align:center; margin-top:20px; }
+  .guiderow a { display:inline-flex; align-items:center; gap:8px; color:var(--a1); text-decoration:none; font-size:14px; font-weight:700; border:1px solid var(--line); background:var(--panel); padding:12px 22px; border-radius:99px; transition:border-color .2s; }
+  .guiderow a:hover { border-color:var(--a1); }
+  .fine { text-align:center; color:var(--dim); font-size:11.5px; margin-top:30px; }
+  .fine a { color:var(--a1); text-decoration:none; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-android" viewBox="0 0 24 24"><path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701z"/></symbol>
+  <symbol id="i-windows" viewBox="0 0 24 24"><path d="M3 4.6c0-.33.27-.6.6-.6H11v7.5H3V4.6zM13 4c0-.33.27-.6.6-.6h6.8c.33 0 .6.27.6.6v7.5h-8V4zM3 13.5h8V21H3.6c-.33 0-.6-.27-.6-.6v-6.9zM13 13.5h8v6.9c0 .33-.27.6-.6.6H13v-7.5z"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0l-4.5-4.5a1 1 0 1 1 1.4-1.4l2.8 2.8V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5a1 1 0 0 1 1.54-.84l10 6.5a1 1 0 0 1 0 1.68l-10 6.5A1 1 0 0 1 8 18.5v-13z"/></symbol>
+</svg>
+
 <div class="wrap">
-  <div class="hero">
-    <img src="/icon-512.png" alt="OPLAY">
-    <h1><em>OPLAY</em></h1>
-    <p>La tua musica, gratis. YouTube Music, radio, scoperte e download offline — senza account e senza configurazione.</p>
+  <div class="hero rise">
+    <img class="logo" src="/icon-512.png" alt="OPLAY">
+    <h1>O<em>PLAY</em></h1>
+    <div class="sub">La tua musica, gratis. YouTube Music, radio, scoperte e download offline — senza account e senza configurazione.</div>
   </div>
 
-  <a class="plat" id="p-android" href="/dl/android">
+  <!-- iPhone / browser -->
+  <a class="plat rise" data-plat="ios" href="/" style="animation-delay:.06s" id="card-ios">
     <div class="row">
-      <div class="ic">🤖</div>
-      <div><h2>Android <span class="badge" hidden data-badge>consigliato</span></h2>
-      <p>App completa: download offline, radio e scoperte anche senza PC. Si installa dall'APK in un minuto.</p></div>
+      <div class="pic apple"><svg><use href="#i-apple"/></svg></div>
+      <div>
+        <h2>iPhone, iPad e browser <span class="badge" data-badge hidden>Consigliato per te</span></h2>
+        <div class="desc">Niente da installare: si apre in Safari e si aggiunge alla schermata Home. Gratis, anche senza PC.</div>
+      </div>
     </div>
-    <div class="cta">⬇ Scarica l'app Android</div>
+    <div class="go"><svg><use href="#i-play"/></svg> Apri la web app</div>
+    <details class="how" onclick="event.preventDefault();event.stopPropagation()" ontoggle="event.stopPropagation()">
+      <summary onclick="event.preventDefault();event.stopPropagation();const d=this.parentElement;d.open=!d.open">Come funziona, in breve</summary>
+      <ol>
+        <li>Apri la web app <b>in Safari</b> e tocca <b>«Continua senza PC»</b></li>
+        <li>Tasto <b>Condividi</b> → <b>«Aggiungi a schermata Home»</b></li>
+        <li>L'icona si apre come un'app a tutto schermo: cerca, ascolta, scarica offline</li>
+      </ol>
+      <span class="more" data-go="/guida#iphone">Guida illustrata passo-passo →</span>
+    </details>
   </a>
 
-  <a class="plat" id="p-webapp" href="/">
+  <!-- Android -->
+  <a class="plat rise" data-plat="android" href="/dl/android" style="animation-delay:.12s" id="card-android">
     <div class="row">
-      <div class="ic">🍎</div>
-      <div><h2>iPhone, iPad e browser <span class="badge" hidden data-badge>consigliato</span></h2>
-      <p>Niente da installare dallo store: si apre in Safari e si aggiunge alla schermata Home. Gratis, anche senza PC.</p></div>
+      <div class="pic android"><svg><use href="#i-android"/></svg></div>
+      <div>
+        <h2>Android <span class="badge" data-badge hidden>Consigliato per te</span></h2>
+        <div class="desc">L'app completa: download offline, radio, scoperte e <b>Android Auto</b> con ricerca vocale in macchina.</div>
+      </div>
     </div>
-    <div class="cta">▶ Apri la web app</div>
+    <div class="go"><svg><use href="#i-dl"/></svg> Scarica l'app Android</div>
+    <details class="how" onclick="event.preventDefault();event.stopPropagation()" ontoggle="event.stopPropagation()">
+      <summary onclick="event.preventDefault();event.stopPropagation();const d=this.parentElement;d.open=!d.open">Come funziona, in breve</summary>
+      <ol>
+        <li>Scarica l'APK e aprilo — Android chiede <b>«consenti da questa fonte»</b>: è normale</li>
+        <li>Apri OPLAY e scegli <b>«Continua senza PC»</b></li>
+        <li>Scegli 3 artisti che ami: radio e scoperte partono subito</li>
+      </ol>
+      <span class="more" data-go="/guida#android">Guida illustrata passo-passo →</span>
+    </details>
   </a>
 
-  <a class="plat" id="p-windows" href="/dl/windows">
+  <!-- Windows -->
+  <a class="plat rise" data-plat="windows" href="/dl/windows" style="animation-delay:.18s" id="card-windows">
     <div class="row">
-      <div class="ic">🖥️</div>
-      <div><h2>Windows PC <span class="badge" hidden data-badge>consigliato</span></h2>
-      <p>Il centro della tua musica: libreria completa, telefono collegato, importazione e masterizzazione CD.</p></div>
+      <div class="pic windows"><svg><use href="#i-windows"/></svg></div>
+      <div>
+        <h2>Windows PC <span class="badge" data-badge hidden>Consigliato per te</span></h2>
+        <div class="desc">Il centro della tua musica: libreria completa, telefono collegato anche lontano da casa, importazione e masterizzazione CD.</div>
+      </div>
     </div>
-    <div class="cta">⬇ Scarica per Windows</div>
+    <div class="go"><svg><use href="#i-dl"/></svg> Scarica per Windows</div>
+    <details class="how" onclick="event.preventDefault();event.stopPropagation()" ontoggle="event.stopPropagation()">
+      <summary onclick="event.preventDefault();event.stopPropagation();const d=this.parentElement;d.open=!d.open">Come funziona, in breve</summary>
+      <ol>
+        <li>Scarica e apri l'installer — se Windows avvisa: <b>«Ulteriori informazioni» → «Esegui comunque»</b></li>
+        <li>L'app resta attiva in background nella tray</li>
+        <li>Opzionale: <b>Impostazioni → Telefono</b> per collegare il tuo Android o iPhone</li>
+      </ol>
+      <span class="more" data-go="/guida#windows">Guida illustrata passo-passo →</span>
+    </details>
   </a>
 
-  <div class="guide">
-    <a href="/guida">📖 Guida passo-passo con immagini: installazione e primo avvio per ogni piattaforma</a>
+  <!-- Condivisione -->
+  <div class="share rise" style="animation-delay:.24s">
+    <h2>Passa OPLAY a chi vuoi</h2>
+    <p>Questo link non scade mai e mostra a chi lo apre la versione giusta per il suo dispositivo.</p>
+    <div class="qrbox" id="qrbox">
+      <img src="qr-download.svg" alt="QR code della pagina di download">
+      <div class="cap">Inquadra col telefono</div>
+    </div>
+    <div class="linkrow">
+      <input id="lnk" readonly value="https://oplay-relay.oplay-music.workers.dev/download">
+      <button class="copybtn" id="cpy">Copia link</button>
+    </div>
   </div>
 
-  <div class="fine">
-    OPLAY è un progetto gratuito e open source. I download arrivano dai rilasci ufficiali su GitHub;<br>
-    la web app e la musica passano dal relay cloud del progetto.
+  <div class="guiderow rise" style="animation-delay:.3s">
+    <a href="/guida">📖 Guida illustrata passo-passo</a>
   </div>
+
+  <div class="fine">Gratis e open source · <a href="https://github.com/musalova/oplay">codice su GitHub</a></div>
 </div>
+
 <script>
-  // Evidenzia il bottone della piattaforma del visitatore: chi arriva vede
-  // subito il suo percorso, gli altri restano a portata di tap.
-  (function () {
-    var ua = navigator.userAgent || '';
-    var id = /android/i.test(ua) ? 'p-android'
-      : /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'p-webapp'
-      : /win/i.test(ua) ? 'p-windows' : null;
-    if (!id) return;
-    var el = document.getElementById(id);
-    if (!el) return;
-    el.classList.add('suggested');
-    var b = el.querySelector('[data-badge]');
-    if (b) b.hidden = false;
-    el.parentNode.insertBefore(el, el.parentNode.children[1]);
-  })();
+(function () {
+  var ua = navigator.userAgent;
+  var plat = /android/i.test(ua) ? 'android'
+    : (/iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel1' && navigator.maxTouchPoints > 1)) ? 'ios'
+    : /windows/i.test(ua) ? 'windows' : 'ios';
+  var best = document.querySelector('[data-plat="' + plat + '"]');
+  if (best) {
+    best.classList.add('best');
+    best.querySelector('[data-badge]').hidden = false;
+    best.parentElement.insertBefore(best, best.parentElement.children[1]);
+  }
+  // QR solo dove serve: su desktop il telefono è il tipico destinatario
+  if (plat === 'windows') document.getElementById('qrbox').style.display = 'block';
+  // I link dentro i <details> non devono attivare il download della card
+  document.querySelectorAll('.how .more').forEach(function (el) {
+    el.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); location.href = el.dataset.go; });
+    el.style.cursor = 'pointer';
+  });
+  // Copia link con feedback
+  var btn = document.getElementById('cpy'), inp = document.getElementById('lnk');
+  btn.addEventListener('click', function () {
+    var done = function () { btn.textContent = '✓ Copiato'; btn.classList.add('ok'); setTimeout(function () { btn.textContent = 'Copia link'; btn.classList.remove('ok'); }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, done);
+    else { inp.select(); document.execCommand('copy'); done(); }
+  });
+  // Condivisione nativa dove disponibile (telefoni)
+  if (navigator.share) {
+    btn.textContent = 'Condividi';
+    btn.addEventListener('click', function () {
+      navigator.share({ title: 'OPLAY — musica gratis', url: inp.value }).catch(function () {});
+    }, { once: true });
+  }
+})();
 </script>
 </body>
 </html>

@@ -120,6 +120,18 @@ const MIGRATIONS: (() => void)[] = [
     db.exec(`DELETE FROM taste_profile WHERE kind='artist' AND value IN (${ph})`);
     db.exec(`DELETE FROM artist_cooc WHERE a IN (${ph}) OR b IN (${ph})`);
   },
+  // station_cache: scalette pre-generate lato server — l'apertura di una stazione
+  // diventa istantanea (stale-while-revalidate); la rigenerazione le riscrive.
+  () => {
+    db.exec(`CREATE TABLE IF NOT EXISTS station_cache (
+      user_id INTEGER NOT NULL,
+      station_id TEXT NOT NULL,
+      tracks_json TEXT NOT NULL,
+      generated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, station_id)
+    )`);
+  },
+
 ];
 
 export function initDb(): void {

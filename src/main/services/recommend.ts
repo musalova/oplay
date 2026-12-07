@@ -1135,6 +1135,10 @@ async function genreGate(
 }
 
 async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Promise<TrackRef[]> {
+  const profT0 = Date.now();
+  const prof = process.env.MH_AUDIT_TAGS
+    ? (phase: string) => console.log(`[station:${def.id}] ${phase} @${((Date.now() - profT0) / 1000).toFixed(1)}s`)
+    : () => {};
   const t = tasteCtx(u);
   const map = new Map<string, Candidate>();
   const wantTags = STATION_TAGS[def.id] ?? (def.genre ? [def.genre] : undefined);
@@ -1202,6 +1206,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
       });
     })(),
   ]);
+  prof('collect-done');
   let cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev), 18);
   // Pre-score economico (fonte+rank, niente rete): ordina CHI vale un lookup
   // — su pool gonfiati dal refill verificare tutti sforava i 45s del telefono.
@@ -1283,6 +1288,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     }).sort((a, b) => b.s - a.s));
   };
   let scored = await rankAndScore();
+  prof(`score-done scored=${scored.length}`);
   // Ricarica via upNext se il pool filtrato è scarso (senza chiave Last.fm i
   // semi tag mancano e la query ripulita dai canali-junk lascia poco): i
   // correlati dei migliori brani risolti portano canzoni reali dello stesso tema.
@@ -1327,6 +1333,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   // ancora senza classificazione paga un lookup, con budget duro ~8s: la coda
   // iTunes è seriale — oltre il budget gli scoperti restano col malus
   // 'unverified' invece di sforare il timeout del client.
+  prof('refill-done');
   if (def.genre && wantTags?.length) {
     const needPrim: string[] = [];
     {

@@ -1077,6 +1077,8 @@
   device token. La gestione dei device (lista, riassegna profilo, revoca) è la
   card DevicesList in Impostazioni → Telefono (desktop/admin).
 
+**Cache scalette server-side (0.6.7+, NON regredire)**: `station_cache(user_id, station_id, tracks_json, generated_at)` in handlers.ts — l'apertura serve la cache all'istante (stale-while-revalidate: refresh in background oltre 45min); il rigenera serve la cache se è una generazione diversa (metà+ brani cambiati) e dopo OGNI risposta la cache si rigenera in background, restando sempre "una generazione avanti" rispetto a ciò che l'utente vede — se prev==cache per sempre, il rigenera rapido non scatta mai. Le generazioni in background sono serializzate per stazione dal guard `stationRefreshing`. MusicBrainz NON si attende mai in linea (1.1s/req serializzati × artisti di nicchia = il collo misurato della generazione): si riempie in background e la generazione successiva ne raccoglie i tag. Profiling: `node scripts/profile-station.mjs <genere>` con MH_AUDIT_TAGS per i marker `[station:*]` in recommend.ts.
+
 ## Stazioni/radio — list-first (stile Spotify), MAI autoplay al click
 
 - Le card delle stazioni NON avviano la riproduzione: `openStation(sel)` setta

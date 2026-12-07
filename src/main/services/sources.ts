@@ -474,7 +474,7 @@ const itgWaiters: (() => void)[] = [];           // il breaker 4xx resta il guar
 let itgBlockedUntil = -1;                        // -1 = non ancora letto da prefs
 
 const itgAcquire = async (): Promise<void> => {
-  if (itgActive < 3) { itgActive++; return; }
+  if (itgActive < 6) { itgActive++; return; }
   await new Promise<void>((r) => itgWaiters.push(r));
   itgActive++;
 };
@@ -543,7 +543,7 @@ export async function itunesArtistGenre(name: string): Promise<string | null> {
     } catch {
       return null;
     } finally {
-      await new Promise((r) => setTimeout(r, 140)); // pacing anti-429 (come il telefono)
+      await new Promise((r) => setTimeout(r, 60)); // pacing anti-429 — pool da 6: il collo misurato è la latenza di rete, il breaker 4xx resta il guardiano
     }
   });
 }
@@ -582,6 +582,31 @@ export async function mbArtistTags(name: string): Promise<string[]> {
   }
 }
 
+// MusicBrainz in background: la coda globale del servizio (1 req/1.1s)
+// serializzava le generazioni intere quando gli artisti non erano in cache —
+// misurato sul campo: 7-9s per una manciata di artisti di nicchia, pagati due
+// volte col refill. Ora MB non si attende MAI in linea interattiva: si legge
+// solo ciò che è già cachato e si innesca il riempimento — il giro successivo
+// trova i tag. Tetto alla coda: una generazione esotica non bombarda il servizio.
+const mbWarming = new Set<string>();
+const MB_WARM_CAP = 25;
+function mbWarm(name: string): void {
+  const a = normText(name);
+  if (!a || mbWarming.has(a) || mbWarming.size >= MB_WARM_CAP) return;
+  mbWarming.add(a);
+  void mbArtistTags(name).catch(() => [] as string[]).finally(() => mbWarming.delete(a));
+}
+
+function mbCachedTags(name: string): string[] {
+  const a = normText(name);
+  if (!a) return [];
+  try {
+    const row = getDb().prepare('SELECT mb FROM artist_genres WHERE artist=?').get(a) as { mb: string | null } | undefined;
+    if (row?.mb) return row.mb.split('|').filter(Boolean);
+  } catch { /* db non pronto: come cache vuota */ }
+  return [];
+}
+
 // Tag/genere di un artista dalla migliore fonte disponibile: Last.fm se c'è
 // la chiave, altrimenti iTunes primaryGenre, altrimenti tag MusicBrainz.
 // È ciò che rende il gate di genere indipendente dalla chiave Last.fm.
@@ -590,5 +615,8 @@ export async function artistGenreTags(name: string): Promise<string[]> {
   if (lf.length) return lf;
   const g = await itunesArtistGenre(name).catch(() => null);
   if (g) return [g];
-  return mbArtistTags(name).catch(() => [] as string[]);
+  const cached = mbCachedTags(name);
+  if (cached.length) return cached;
+  mbWarm(name); // fire-and-forget: il prossimo giro lo trova cachato
+  return [];
 }

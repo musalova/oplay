@@ -267,5 +267,10 @@
   "0.6.6": [
     "Musica subito: il telefono ora prepara i brani da solo in circa un secondo, senza aspettare il PC — anche la prima canzone parte veloce",
     "Il PC si aggiorna da solo quando non lo usi: niente più versioni vecchie di mesi senza che tu lo sappia"
+  ],
+  "0.6.7": [
+    "Le stazioni si aprono all'istante: la scaletta è già pronta perché il PC la prepara in anticipo",
+    "Rigenerare una stazione è ora quasi immediato — una scaletta nuova è sempre pronta ad aspettarti",
+    "Anche la primissima generazione di una stazione è molto più veloce"
   ]
 }

@@ -52,19 +52,27 @@ describe('gate di genere senza chiave Last.fm', () => {
     expect(fetchMock.mock.lastCall?.[0]).toContain('itunes.apple.com');
   });
 
-  it('cascata: iTunes non classifica → tag MusicBrainz', async () => {
+  it('cascata: iTunes non classifica → MusicBrainz si riempie in background', async () => {
+    // Contratto 0.6.7: MusicBrainz NON si attende mai in linea — la sua coda
+    // globale (1 req/1.1s) serializzava la generazione stazioni (collo misurato:
+    // 7-14s sui generi di nicchia). Il primo giro torna vuoto e scalda la cache;
+    // le generazioni successive raccolgono i tag.
     fetchMock.mockImplementation(async (url: string) =>
       url.includes('itunes')
         ? jsonOk({ results: [] })
         : jsonOk({ artists: [{ name: 'Obscure Act', tags: [{ name: 'Italian' }, { name: 'Cantautori' }] }] }));
-    expect(await artistGenreTags('Obscure Act')).toEqual(['italian', 'cantautori']);
+    expect(await artistGenreTags('Obscure Act')).toEqual([]);
+    // il riempimento in background paga la rete una volta e persiste i tag
+    await vi.waitFor(() => {
+      const row = getDb().prepare('SELECT mb FROM artist_genres WHERE artist=?').get('obscure act') as { mb: string } | undefined;
+      expect(row?.mb ?? '').toContain('italian');
+    }, { timeout: 5000, interval: 25 });
     // MusicBrainz ha ricevuto uno User-Agent (403 senza)
     const mbCall = fetchMock.mock.calls.find((c) => String(c[0]).includes('musicbrainz'));
     expect((mbCall?.[1] as { headers: Record<string, string> }).headers['User-Agent']).toBeTruthy();
-    // e i tag sono persistiti
-    const row = getDb().prepare('SELECT mb FROM artist_genres WHERE artist=?').get('obscure act') as { mb: string };
-    expect(row.mb).toContain('italian');
-  });
+    // secondo giro: i tag ci sono — la generazione successiva ne beneficia
+    expect(await artistGenreTags('Obscure Act')).toEqual(['italian', 'cantautori']);
+  }, 10000);
 
   it('MusicBrainz dal cache-store non ripaga la rete', async () => {
     const n = fetchMock.mock.calls.length;

@@ -29,9 +29,75 @@ import { writeFileAtomic } from './fsAtomic';
 // prima che il client si arrenda — prima era 38s e da remoto non arrivava mai:
 // il telefono andava in timeout e sostituiva il motore del PC con
 // l'approssimazione offline (scalette fuori tema).
+// ---- Cache server-side delle scalette (stale-while-revalidate) ----
+// La generazione a freddo costa 8-17s misurati sui generi di nicchia (fan-out
+// di rete iTunes/MusicBrainz/YouTube intrinseco): attenderla a OGNI apertura
+// è inaccettabile. L'apertura serve la scaletta pre-generata all'istante e —
+// se è vecchia — la rigenera in background: la prossima apertura (o la
+// rigenerazione esplicita, che riscrive la cache) trova materiale fresco.
+const STATION_STALE_MS = 45 * 60_000;
+const stationRefreshing = new Set<string>();
+
+function cachedStationTracks(u: number, id: string): { tracks: TrackRef[]; at: number } | null {
+  try {
+    const row = getDb().prepare('SELECT tracks_json, generated_at FROM station_cache WHERE user_id=? AND station_id=?')
+      .get(u, id) as { tracks_json: string; generated_at: number } | undefined;
+    if (!row) return null;
+    const tracks = JSON.parse(row.tracks_json) as TrackRef[];
+    return Array.isArray(tracks) && tracks.length ? { tracks, at: row.generated_at } : null;
+  } catch { return null; }
+}
+
+function writeStationCache(u: number, id: string, tracks: TrackRef[]): void {
+  try {
+    getDb().prepare('INSERT OR REPLACE INTO station_cache (user_id, station_id, tracks_json, generated_at) VALUES (?,?,?,?)')
+      .run(u, id, JSON.stringify(tracks), Date.now());
+  } catch { /* cache best-effort */ }
+}
+
+function refreshStationInBackground(u: number, id: string): void {
+  const key = `${u}:${id}`;
+  if (stationRefreshing.has(key)) return;
+  stationRefreshing.add(key);
+  stationTracks(u, id)
+    .then((t) => { if (t.length) writeStationCache(u, id, t); })
+    .catch(() => { /* la prossima apertura riprova */ })
+    .finally(() => stationRefreshing.delete(key));
+}
+
 function stationWithDeadline(u: number, id: string, prev?: TrackRef[]): Promise<TrackRef[]> {
+  const hit = cachedStationTracks(u, id);
+  // Apertura normale: cache hit → istantaneo (+ refresh in background se stantio).
+  if (!prev?.length) {
+    if (hit) {
+      if (Date.now() - hit.at > STATION_STALE_MS) refreshStationInBackground(u, id);
+      return Promise.resolve(hit.tracks);
+    }
+  } else if (hit) {
+    // Rigenerazione esplicita: se la cache è una generazione DIVERSA da quella
+    // che l'utente sta guardando (metà+ dei brani cambiati) è già la scaletta
+    // nuova che chiede — la serviamo all'istante e rigeneriamo in background,
+    // così anche il prossimo "rigenera" trova una scaletta fresca pronta.
+    const prevKeys = new Set(prev.map((t) => `${t.videoId ?? ''}|${t.artist ?? ''}|${t.title ?? ''}`));
+    const changed = hit.tracks.filter((t) => !prevKeys.has(`${t.videoId ?? ''}|${t.artist ?? ''}|${t.title ?? ''}`)).length;
+    if (changed >= Math.ceil(hit.tracks.length / 2)) {
+      refreshStationInBackground(u, id);
+      return Promise.resolve(hit.tracks);
+    }
+  }
+  // Prima generazione o rigenerazione esplicita: calcolo fresco con deadline.
+  // La scrittura in cache avviene anche se la deadline scatta prima — la
+  // generazione prosegue in background e la prossima apertura è istantanea.
   return Promise.race([
-    stationTracks(u, id, prev),
+    stationTracks(u, id, prev).then((t) => {
+      if (t.length) {
+        writeStationCache(u, id, t);
+        // la scaletta appena servita è "consumata": ne prepariamo subito una nuova
+        // in background, così il prossimo rigenera trova la cache già diversa.
+        refreshStationInBackground(u, id);
+      }
+      return t;
+    }),
     new Promise<TrackRef[]>((resolve) => setTimeout(() => {
       telemetry.report('station-deadline', { message: `${id}${prev?.length ? ' fallback-prev' : ''}` });
       resolve(prev ?? []);

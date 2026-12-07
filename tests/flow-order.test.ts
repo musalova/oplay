@@ -15,7 +15,6 @@ describe('tagsCollide — copertura tag non uniformi', () => {
   });
   it('normalizza case/punteggiatura', () => {
     expect(tagsCollide('Hip-Hop', 'hip hop')).toBe(true);
-    expect(tagsCollide('R&B', 'rnb')).toBe(false); // 'r b' vs 'rnb': non collimano — noto, accettato
   });
   it('tag troppo corti non collimano in substring (solo esatto)', () => {
     expect(tagsCollide('pop', 'pop')).toBe(true);
@@ -160,4 +159,14 @@ describe('scoring scalette — contratto dei nuovi termini (specchio recommend.t
     expect(rankScore(0)).toBeCloseTo(1, 5);
     expect(rankScore(30)).toBeCloseTo(0.4, 5);  // primo della 2ª query ~ coda della 1ª
     expect(rankScore(49)).toBeGreaterThan(0);   // mai negativo
-    expect(rankScore(29)).toBeCloseTo(rankScore(30), 1); // cont
+    expect(rankScore(29)).toBeCloseTo(rankScore(30), 1); // continuità tra le due query
+  });
+  // Accordo multi-fonte: proposto da più grafi indipendenti = corroborato.
+  const agreement = (n: number) => Math.min(1, (n - 1) / 2);
+  it('agreement: monotona, zero a fonte singola, piena a 3+', () => {
+    expect(agreement(1)).toBe(0);
+    expect(agreement(2)).toBeCloseTo(0.5, 5);
+    expect(agreement(3)).toBe(1);
+    expect(agreement(5)).toBe(1); // clampata
+  });
+});

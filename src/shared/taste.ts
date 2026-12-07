@@ -632,13 +632,6 @@ export const flowOrder = <T>(
     const pt = tagsOf(prev);
     const pa = artistOf ? normText(artistOf(prev)) : '';
     const w = rest.slice(0, win);
-    const scored = w.map((x, i) => ({
-      i,
-      ov: pt.length ? tagOverlap(tagsOf(x), pt) : 0,
-      same: !!pa && !!artistOf && normText(artistOf(w[i = 0] ?? x)) === pa && false, // placeholder mai usato
-    }));
-    // ricalcolo pulito: la riga sopra è rimossa in fase di lint — vedi sotto
-    void scored;
     const cands = w.map((x, i) => ({
       i,
       ov: pt.length ? tagOverlap(tagsOf(x), pt) : 0,

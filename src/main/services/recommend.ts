@@ -7,7 +7,7 @@ import { getDb } from '../db';
 import { mapLimit } from './util';
 import type { TrackRef, SuggestedTrack, AssistantRequest, AssistantResult, StationDef } from '../../shared/types';
 import { STATIONS } from '../../shared/types';
-import { normText as norm, normTag, trackKey as key, trackBaseKey as baseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, cleanTitle, isPlaceholderArtist, isSeasonalTitle, type JunkFilterOpts } from '../../shared/taste';
+import { normText as norm, normTag, trackKey as key, trackBaseKey as baseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, cleanTitle, isPlaceholderArtist, isSeasonalTitle, UMBRELLA_TAGS, tagOverlap, flowOrder, themeAnchorDelta, type JunkFilterOpts } from '../../shared/taste';
 import { parsePrompt, VIBE_TAGS } from '../../shared/promptParse';
 export { parsePrompt }; // re-export: i test e ipc lo importano da qui
 
@@ -901,6 +901,8 @@ async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
     if (c.sources.has('new')) s += 0.6;
     if (c.rank != null) s += Math.max(0, 45 - c.rank) / 100;
     s += trackAff(t, c.artist, c.title) * 0.4;
+    // In più classifiche/uscite indipendenti = novità corroborata, non rumore
+    s += Math.min(1, (c.sources.size - 1) / 2) * 0.4;
     return { c, s };
   }).sort((a, b) => b.s - a.s);
   const best = freshFirst(scored).filter((x) => x.s > -0.5).slice(0, 40);
@@ -1010,16 +1012,10 @@ function wantHitsStrict(artistTags: string[], want: string[]): number {
 const artistHits = (artistTags: string[], want: string[]): number =>
   artistTags.filter((x) => wantHits([x], want) > 0).length;
 
-// Etichette ombrello: classificazioni larghe condivise da tante stazioni
-// ('electronic' su Tinashe non la rende techno, 'pop' su Måneskin non è la
-// prova che è pop italiano). I wantTag NON ombrello sono la "prova
-// specifica" che salva un artista col primario fuori tema.
-const UMBRELLA_TAGS = new Set([
-  'pop', 'dance', 'electronic', 'electronica', 'edm', 'hip hop', 'rap', 'rock',
-  'alternative', 'indie', 'soul', 'rnb', 'r b', 'jazz', 'folk', 'country',
-  'reggae', 'metal', 'punk', 'classical', 'latin', 'world', 'worldwide',
-  'soundtrack', 'blues', 'funk', 'italian', 'dance pop', 'urban', 'new wave',
-]);
+// Etichette ombrello (fonte unica in shared/taste.ts): classificazioni larghe
+// condivise da tante stazioni ('electronic' su Tinashe non la rende techno,
+// 'pop' su Måneskin non è la prova che è pop italiano). I wantTag NON
+// ombrello sono la "prova specifica" che salva un artista col primario fuori tema.
 
 // Scene/nicchie che "contengono" parole-tema senza esserne sottogeneri:
 // 'indian pop' non è pop da Festa, 'children's music' non è pop da classifica,
@@ -1248,13 +1244,20 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     }
     return freshFirst(cands.map((c) => {
       const a = norm(c.artist);
-      const s = (c.rank != null ? 1 - c.rank / 30 : 0)
+      // Rank normalizzato su 50 e clampato: la seconda query parte da rank 30
+      // — con /30 i suoi brani finivano SOTTOZERO (fino a -0.63) pur essendo
+      // la formulazione "music" che attrae tracce migliori delle compilation.
+      const s = (c.rank != null ? 1 - Math.min(1, c.rank / 50) : 0)
         + Math.max(-1, Math.min(1, (t.artistW.get(a) ?? 0) / t.maxA)) * 1.1
         + (c.sources.has('tilt') ? 0.9 : 0)
         + (c.sources.has('tag') || c.sources.has('tagtracks') ? 0.8 : 0)
         + (c.sources.has('upn') ? 0.5 : 0)
         + tagAffinity(t, tags.get(a) ?? []) * 0.7
         + trackAff(t, c.artist, c.title) * 0.4
+        // Accordo tra fonti indipendenti: lo stesso brano proposto dal
+        // catalogo del tag E dalla query E dai top Deezer è corroborato in
+        // tema e qualità — non una comparsa singola.
+        + Math.min(1, (c.sources.size - 1) / 2) * 0.5
         + (unverified(c) ? -0.7 : 0)
         // Stagionali in fondo: a dicembre YouTube allaga le query di genere
         // di musica natalizia e la stazione Rock si riempiva di 'Happy Xmas'

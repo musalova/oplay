@@ -7,68 +7,101 @@
 <meta name="description" content="Come installare e usare OPLAY gratis su Android, iPhone, iPad, browser e Windows PC — passo per passo, con immagini.">
 <link rel="icon" href="/icon-192.png">
 <style>
-  :root { --bg:#0c0a10; --panel:#16131c; --line:#2a2533; --txt:#f2f2f8; --dim:#9a93a8; --a1:#2dd4bf; --a2:#ff9e3d; }
+  :root { --bg:#0c0a10; --panel:#16131c; --panel2:#1c1824; --line:#2a2533; --txt:#f2f2f8; --dim:#9a93a8; --a1:#2dd4bf; --a2:#ff9e3d; }
   * { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
   body { background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.55; }
-  .wrap { max-width:640px; margin:0 auto; padding:28px 16px 60px; }
-  .hero { text-align:center; margin-bottom:10px; }
+  .wrap { max-width:640px; margin:0 auto; padding:26px 16px 70px; }
+  .hero { text-align:center; }
   .hero img { width:64px; height:64px; border-radius:16px; }
-  h1 { font-size:24px; margin:12px 0 4px; text-align:center; }
+  h1 { font-size:25px; margin:12px 0 4px; text-align:center; }
   h1 em { font-style:normal; background:linear-gradient(90deg,var(--a1),var(--a2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  .sub { text-align:center; color:var(--dim); font-size:13.5px; margin-bottom:20px; }
-  .toc { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:30px; }
-  .toc a { color:var(--a1); text-decoration:none; font-size:13px; font-weight:600; border:1px solid var(--line); border-radius:99px; padding:7px 14px; background:var(--panel); }
-  .toc a:hover { border-color:var(--a1); }
-  h2 { font-size:20px; margin:38px 0 6px; padding-top:14px; border-top:1px solid var(--line); display:flex; align-items:center; gap:10px; }
-  h2 .n { width:30px; height:30px; border-radius:9px; background:rgba(45,212,191,.14); display:inline-flex; align-items:center; justify-content:center; font-size:16px; }
-  .lede { color:var(--dim); font-size:13.5px; margin-bottom:14px; }
-  .step { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin:14px 0; }
-  .step h3 { font-size:15px; margin-bottom:8px; display:flex; gap:9px; align-items:baseline; }
-  .step h3 .k { color:var(--a2); font-weight:800; font-size:13px; flex-shrink:0; }
+  .sub { text-align:center; color:var(--dim); font-size:13.5px; margin-bottom:18px; }
+
+  /* Navigazione appiccicosa con scroll-spy */
+  .toc { position:sticky; top:0; z-index:30; display:flex; gap:7px; justify-content:flex-start; overflow-x:auto; padding:10px 2px; margin:0 -2px 8px; background:linear-gradient(var(--bg) 82%, transparent); scrollbar-width:none; }
+  .toc::-webkit-scrollbar { display:none; }
+  .toc a { flex-shrink:0; display:inline-flex; align-items:center; gap:7px; color:var(--dim); text-decoration:none; font-size:12.5px; font-weight:600; border:1px solid var(--line); border-radius:99px; padding:7px 13px; background:var(--panel); transition:all .2s; }
+  .toc a svg { width:15px; height:15px; }
+  .toc a.on { color:var(--a1); border-color:var(--a1); background:var(--panel2); }
+  .bar { height:2.5px; background:var(--line); border-radius:99px; margin:2px 0 6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--a1),var(--a2)); transition:width .15s; }
+
+  h2 { font-size:19px; margin:34px 0 4px; padding-top:14px; border-top:1px solid var(--line); display:flex; align-items:center; gap:11px; scroll-margin-top:64px; }
+  h2 .pic { width:34px; height:34px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+  h2 .pic svg { width:19px; height:19px; }
+  .pic.android { background:rgba(61,220,132,.13); } .pic.android svg { fill:#3ddc84; }
+  .pic.apple { background:rgba(255,255,255,.09); } .pic.apple svg { fill:#f2f2f8; }
+  .pic.windows { background:rgba(0,120,212,.16); } .pic.windows svg { fill:#3aa0e8; }
+  .pic.cloud { background:rgba(45,212,191,.13); font-size:16px; }
+  .lede { color:var(--dim); font-size:13.5px; margin-bottom:6px; }
+
+  /* Timeline dei passi */
+  .steps { position:relative; margin-top:12px; }
+  .steps::before { content:''; position:absolute; left:15px; top:8px; bottom:8px; width:2px; background:linear-gradient(var(--a1),var(--a2)); opacity:.25; border-radius:2px; }
+  .step { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:15px 16px 15px 46px; margin:12px 0 12px 0; }
+  .step .n { position:absolute; left:8px; top:15px; width:28px; height:28px; border-radius:50%; background:var(--panel2); border:1.5px solid var(--a1); color:var(--a1); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:800; z-index:1; }
+  .step h3 { font-size:15px; margin-bottom:7px; }
   .step p { font-size:13.5px; color:var(--dim); }
   .step p b, .step li b { color:var(--txt); font-weight:600; }
   .step ul { margin:8px 0 0 18px; font-size:13.5px; color:var(--dim); }
   .step li { margin-bottom:4px; }
-  .step img { display:block; width:100%; max-width:340px; margin:12px auto 2px; border-radius:14px; border:1px solid var(--line); }
+  .step img { display:block; width:100%; max-width:320px; margin:12px auto 2px; border-radius:14px; border:1px solid var(--line); }
   .step img.wide { max-width:100%; }
   .step .cap { text-align:center; font-size:11px; color:var(--dim); opacity:.75; margin-top:6px; }
-  .note { border-left:3px solid var(--a1); background:rgba(45,212,191,.07); border-radius:0 12px 12px 0; padding:12px 14px; margin:14px 0; font-size:13px; color:var(--dim); }
+  .plain { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:15px 16px; margin:12px 0; }
+  .plain h3 { font-size:15px; margin-bottom:7px; }
+  .plain p { font-size:13.5px; color:var(--dim); }
+  .note { border-left:3px solid var(--a1); background:rgba(45,212,191,.07); border-radius:0 12px 12px 0; padding:11px 13px; margin:12px 0 2px; font-size:12.5px; color:var(--dim); }
   .note b { color:var(--txt); }
-  .warn { border-left:3px solid var(--a2); background:rgba(255,158,61,.07); border-radius:0 12px 12px 0; padding:12px 14px; margin:14px 0; font-size:13px; color:var(--dim); }
+  .warn { border-left:3px solid var(--a2); background:rgba(255,158,61,.07); border-radius:0 12px 12px 0; padding:11px 13px; margin:12px 0 2px; font-size:12.5px; color:var(--dim); }
   .warn b { color:var(--txt); }
   .cta { display:inline-block; margin-top:10px; padding:11px 20px; border-radius:12px; font-weight:700; font-size:14px; background:linear-gradient(90deg,var(--a1),var(--a2)); color:#0c0a10; text-decoration:none; }
   code { background:rgba(255,255,255,.07); border-radius:6px; padding:1px 7px; font-size:12.5px; word-break:break-all; }
-  .fine { text-align:center; color:var(--dim); font-size:12px; margin-top:44px; }
+  .step a, .plain a { color:var(--a1); }
+  .fine { text-align:center; color:var(--dim); font-size:12px; margin-top:40px; }
   .fine a { color:var(--a1); text-decoration:none; }
+  .reveal { opacity:0; transform:translateY(12px); transition:opacity .45s ease-out, transform .45s ease-out; }
+  .reveal.in { opacity:1; transform:none; }
+  #top { position:fixed; right:14px; bottom:14px; width:40px; height:40px; border-radius:50%; border:1px solid var(--line); background:var(--panel2); color:var(--a1); font-size:18px; cursor:pointer; opacity:0; pointer-events:none; transition:opacity .25s; z-index:40; }
+  #top.show { opacity:1; pointer-events:auto; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-android" viewBox="0 0 24 24"><path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701z"/></symbol>
+  <symbol id="i-windows" viewBox="0 0 24 24"><path d="M3 4.6c0-.33.27-.6.6-.6H11v7.5H3V4.6zM13 4c0-.33.27-.6.6-.6h6.8c.33 0 .6.27.6.6v7.5h-8V4zM3 13.5h8V21H3.6c-.33 0-.6-.27-.6-.6v-6.9zM13 13.5h8v6.9c0 .33-.27.6-.6.6H13v-7.5z"/></symbol>
+</svg>
+
 <div class="wrap">
   <div class="hero"><img src="/icon-512.png" alt="OPLAY"></div>
   <h1>Guida <em>OPLAY</em></h1>
   <div class="sub">Installazione e primo avvio, passo per passo — gratis, senza account, senza configurazione.</div>
 
-  <div class="toc">
-    <a href="#android">🤖 Android</a>
-    <a href="#iphone">🍎 iPhone e iPad</a>
-    <a href="#windows">🖥️ Windows</a>
-    <a href="#senzapc">☁️ Con o senza PC</a>
+  <div class="toc" id="toc">
+    <a href="#android"><svg style="fill:#3ddc84"><use href="#i-android"/></svg>Android</a>
+    <a href="#iphone"><svg style="fill:#f2f2f8"><use href="#i-apple"/></svg>iPhone e iPad</a>
+    <a href="#windows"><svg style="fill:#3aa0e8"><use href="#i-windows"/></svg>Windows</a>
     <a href="#auto">🚗 In auto</a>
+    <a href="#senzapc">☁️ Con o senza PC</a>
   </div>
+  <div class="bar"><i id="prog"></i></div>
 
   <!-- ==================== ANDROID ==================== -->
-  <h2 id="android"><span class="n">🤖</span> Android — l'app completa</h2>
+  <h2 id="android"><span class="pic android"><svg><use href="#i-android"/></svg></span> Android — l'app completa</h2>
   <div class="lede">La versione più completa: download offline, radio, scoperte e musica anche senza PC. Si installa in un minuto.</div>
 
-  <div class="step">
-    <h3><span class="k">1</span> Scarica l'APK</h3>
-    <p>Dalla <a href="/download" style="color:var(--a1)">pagina di download</a> tocca <b>«Scarica l'app Android»</b>: il file <b>OPLAY-Android.apk</b> arriva dal rilascio ufficiale su GitHub.</p>
-    <img src="img/hub-mobile.png" alt="Pagina di download OPLAY con i tre bottoni per piattaforma">
-    <div class="cap">La pagina di download riconosce il tuo dispositivo e mette il suo bottone in cima</div>
+  <div class="steps">
+  <div class="step reveal"><span class="n">1</span>
+    <h3>Scarica l'APK</h3>
+    <p>Dalla <a href="/download">pagina di download</a> tocca <b>«Scarica l'app Android»</b>: il file <b>OPLAY-Android.apk</b> arriva dal rilascio ufficiale su GitHub.</p>
+    <img src="img/hub-mobile.png" alt="Pagina di download OPLAY" loading="lazy">
+    <div class="cap">La pagina riconosce il tuo dispositivo e mette il suo bottone in cima</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">2</span> Installa il file</h3>
+  <div class="step reveal"><span class="n">2</span>
+    <h3>Installa il file</h3>
     <p>Apri il file scaricato (tendina notifiche o app <b>File</b> → Download). Android chiederà il permesso <b>«installa app sconosciute»</b> per il browser: è la procedura normale per qualunque app installata fuori dal Play Store — vale solo per questa installazione.</p>
     <ul>
       <li>alla richiesta tocca <b>Impostazioni</b> → attiva <b>«Consenti da questa fonte»</b>;</li>
@@ -77,76 +110,80 @@
     <div class="note"><b>È sicuro?</b> OPLAY è open source: il codice è pubblico su GitHub e l'APK viene costruito e firmato dal progetto, non modificato da terzi.</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">3</span> Primo avvio: «Continua senza PC»</h3>
-    <p>Alla prima apertura scegli <b>«Continua senza PC»</b>: ricerca, streaming e download funzionano subito, direttamente sul telefono. Se in futuro vorrai collegare il PC di casa (libreria condivisa e masterizzazione CD) potrai farlo da Impostazioni.</p>
-    <img src="img/m-gate.png" alt="Schermata iniziale di OPLAY col bottone Continua senza PC">
-    <div class="cap">La prima schermata: il bottone grande in basso è la via senza PC</div>
+  <div class="step reveal"><span class="n">3</span>
+    <h3>Primo avvio: «Continua senza PC»</h3>
+    <p>Alla prima apertura scegli <b>«Continua senza PC»</b>: ricerca, streaming e download funzionano subito, direttamente sul telefono. Se in futuro vorrai collegare il PC di casa potrai farlo da Impostazioni.</p>
+    <img src="img/m-gate.png" alt="Schermata iniziale col bottone Continua senza PC" loading="lazy">
+    <div class="cap">Il bottone grande in basso è la via senza PC</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">4</span> Scegli gli artisti che ami</h3>
-    <p>Al primo avvio l'app ti chiede almeno <b>3 artisti</b>: servono a stazioni, mix e suggerimenti. L'app impara da ogni ascolto e puoi cambiare idea quando vuoi.</p>
-    <img src="img/m-home.png" alt="Home di OPLAY con la scelta degli artisti preferiti">
+  <div class="step reveal"><span class="n">4</span>
+    <h3>Scegli gli artisti che ami</h3>
+    <p>Al primo avvio l'app ti chiede almeno <b>3 artisti</b>: servono a stazioni, mix e suggerimenti. Scrivendo nel campo «Altro artista» compaiono suggerimenti reali — così il nome è sempre quello giusto. L'app impara da ogni ascolto e puoi cambiare idea quando vuoi.</p>
+    <img src="img/m-home.png" alt="Home di OPLAY con la scelta degli artisti" loading="lazy">
     <div class="cap">La home al primo avvio</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">5</span> Cerca, ascolta, scarica</h3>
+  <div class="step reveal"><span class="n">5</span>
+    <h3>Cerca, ascolta, scarica</h3>
     <p>Tocca <b>Cerca</b> in basso e scrivi un brano o un artista: i risultati arrivano da YouTube Music. Tocca ▶ per ascoltare subito; dal menu ⋯ del brano puoi <b>scaricarlo sul telefono</b> per ascoltarlo offline, anche in aereo.</p>
-    <img src="img/m-search.png" alt="Ricerca in OPLAY con risultati da YouTube Music">
+    <img src="img/m-search.png" alt="Ricerca con risultati da YouTube Music" loading="lazy">
     <div class="cap">La ricerca trova brani, album, artisti e playlist</div>
-    <img src="img/m-player.png" alt="Il player di OPLAY durante l'ascolto">
+    <img src="img/m-player.png" alt="Il player durante l'ascolto" loading="lazy">
     <div class="cap">Il player: copertina, coda, equalizzatore e download</div>
+  </div>
   </div>
 
   <!-- ==================== IPHONE ==================== -->
-  <h2 id="iphone"><span class="n">🍎</span> iPhone e iPad — gratis, senza App Store</h2>
+  <h2 id="iphone"><span class="pic apple"><svg><use href="#i-apple"/></svg></span> iPhone e iPad — gratis, senza App Store</h2>
   <div class="lede">Niente store, niente account Apple: OPLAY si installa dalla web app in Safari e diventa un'icona a tutto schermo. Funziona anche senza PC.</div>
 
-  <div class="step">
-    <h3><span class="k">1</span> Apri il link in Safari</h3>
+  <div class="steps">
+  <div class="step reveal"><span class="n">1</span>
+    <h3>Apri il link in Safari</h3>
     <p>Sul telefono apri <b>Safari</b> e vai a:</p>
     <p style="text-align:center; margin:10px 0"><code>oplay-relay.oplay-music.workers.dev</code></p>
-    <p>o tocca <b>«Apri la web app»</b> dalla <a href="/download" style="color:var(--a1)">pagina di download</a>.</p>
+    <p>o tocca <b>«Apri la web app»</b> dalla <a href="/download">pagina di download</a>.</p>
     <div class="warn"><b>Deve essere Safari.</b> La procedura «Aggiungi a schermata Home» esiste solo lì: se il link si apre in Chrome o dentro un'altra app, copialo e incollalo nella barra di Safari.</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">2</span> Tocca «Continua senza PC»</h3>
+  <div class="step reveal"><span class="n">2</span>
+    <h3>Tocca «Continua senza PC»</h3>
     <p>Alla prima schermata scegli <b>«Continua senza PC»</b>: la musica passa dal cloud di OPLAY, non devi configurare nulla.</p>
-    <img src="img/m-gate.png" alt="Schermata iniziale col bottone Continua senza PC">
+    <img src="img/m-gate.png" alt="Schermata iniziale col bottone Continua senza PC" loading="lazy">
     <div class="cap">Il bottone grande in basso</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">3</span> Aggiungi a schermata Home — subito, dalla stessa pagina</h3>
+  <div class="step reveal"><span class="n">3</span>
+    <h3>Aggiungi a schermata Home — subito, dalla stessa pagina</h3>
     <p><b>Senza cambiare pagina</b>, tocca il tasto <b>Condividi</b> di Safari (il quadrato con la freccia in su) e poi <b>«Aggiungi a schermata Home»</b> → <b>Aggiungi</b>.</p>
-    <img src="img/m-home.png" alt="Il promemoria in-app che guida all'installazione su iPhone">
+    <img src="img/m-home.png" alt="Il promemoria in-app per l'installazione su iPhone" loading="lazy">
     <div class="cap">L'app stessa te lo ricorda al primo avvio</div>
     <div class="warn"><b>L'ordine conta.</b> iOS fotografa la pagina nel momento in cui crei l'icona: se installi l'icona prima di toccare «Continua senza PC», elimina l'icona e rifai questo passaggio dopo — altrimenti la scelta non viene ricordata.</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">4</span> Apri l'icona OPLAY</h3>
-    <p>L'icona sulla schermata Home apre OPLAY <b>a tutto schermo</b>, come un'app vera: ricerca, streaming e download dei brani funzionano subito. I brani scaricati restano sul telefono e suonano anche offline.</p>
-    <img src="img/m-player.png" alt="Il player della web app durante l'ascolto">
+  <div class="step reveal"><span class="n">4</span>
+    <h3>Apri l'icona OPLAY</h3>
+    <p>L'icona sulla schermata Home apre OPLAY <b>a tutto schermo</b>, come un'app vera: ricerca, streaming e download dei brani funzionano subito. I tuoi gusti e i brani scaricati <b>restano sul telefono</b> e suonano anche offline.</p>
+    <img src="img/m-player.png" alt="Il player della web app durante l'ascolto" loading="lazy">
     <div class="cap">Il player della web app è lo stesso dell'app Android</div>
-    <div class="note"><b>Limiti onesti di iOS:</b> la riproduzione in background dipende da Safari — tieni l'app in primo piano o usa le cuffie col telecomando; se la musica si interrompe bloccando lo schermo, riapri l'icona e riparti dal brano. Chi vuole l'esperienza completa può collegare il PC di casa (passo sotto) o usare Android.</div>
+    <div class="note"><b>Limiti onesti di iOS:</b> la riproduzione in background dipende da Safari — tieni l'app in primo piano o usa le cuffie col telecomando; se la musica si interrompe bloccando lo schermo, riapri l'icona e riparti dal brano. Chi vuole l'esperienza completa può collegare il PC di casa o usare Android.</div>
+  </div>
   </div>
 
   <!-- ==================== WINDOWS ==================== -->
-  <h2 id="windows"><span class="n">🖥️</span> Windows PC — il centro della tua musica</h2>
+  <h2 id="windows"><span class="pic windows"><svg><use href="#i-windows"/></svg></span> Windows PC — il centro della tua musica</h2>
   <div class="lede">La versione completa: libreria, importazione CD, masterizzazione, e il telefono che si collega al PC da tutto il mondo.</div>
 
-  <div class="step">
-    <h3><span class="k">1</span> Scarica l'installer</h3>
-    <p>Tocca <b>«Scarica per Windows»</b> dalla <a href="/download" style="color:var(--a1)">pagina di download</a>: arriva sempre l'ultima versione, anche se il link resta lo stesso.</p>
+  <div class="steps">
+  <div class="step reveal"><span class="n">1</span>
+    <h3>Scarica l'installer</h3>
+    <p>Tocca <b>«Scarica per Windows»</b> dalla <a href="/download">pagina di download</a>: arriva sempre l'ultima versione, anche se il link resta lo stesso.</p>
     <p style="margin-top:8px"><a class="cta" href="/dl/windows">⬇ Scarica OPLAY per Windows</a></p>
   </div>
 
-  <div class="step">
-    <h3><span class="k">2</span> Se Windows avvisa: «Esegui comunque»</h3>
+  <div class="step reveal"><span class="n">2</span>
+    <h3>Se Windows avvisa: «Esegui comunque»</h3>
     <p>All'apertura del file Windows SmartScreen può mostrare <b>«PC protetto»</b>: appare per le app gratuite senza certificato editoriale a pagamento — non è un problema del file.</p>
     <ul>
       <li>tocca <b>«Ulteriori informazioni»</b>;</li>
@@ -155,15 +192,15 @@
     <div class="note"><b>Verifica tu stesso:</b> l'installer è pubblico su GitHub insieme al codice sorgente completo — chiunque può controllare cosa fa.</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">3</span> Completa l'installazione</h3>
+  <div class="step reveal"><span class="n">3</span>
+    <h3>Completa l'installazione</h3>
     <p>Scegli la cartella (il default va benissimo) e termina: OPLAY si apre da solo e resta disponibile nella tray di sistema — chiudendo la finestra <b>resta attivo in background</b>, così il telefono lo trova sempre. Per uscire davvero: tasto destro sull'icona in tray → <b>Esci</b>.</p>
-    <img class="wide" src="img/d-home.png" alt="OPLAY su Windows dopo l'installazione">
+    <img class="wide" src="img/d-home.png" alt="OPLAY su Windows dopo l'installazione" loading="lazy">
     <div class="cap">L'app su PC: stessa interfaccia del telefono, più importazione e masterizzazione CD</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">4</span> Collega il telefono (opzionale, due minuti)</h3>
+  <div class="step reveal"><span class="n">4</span>
+    <h3>Collega il telefono (opzionale, due minuti)</h3>
     <p>Col telefono sulla <b>stessa Wi-Fi</b> del PC:</p>
     <ul>
       <li>sul PC: <b>Impostazioni → Telefono → Accoppia telefono</b>;</li>
@@ -172,48 +209,70 @@
     </ul>
     <div class="note"><b>Anche fuori casa:</b> installa Tailscale gratis su PC e telefono — l'app trova il PC ovunque in automatico. E i brani scaricati sul telefono restano comunque ascoltabili offline.</div>
   </div>
-
-  <!-- ==================== IN AUTO ==================== -->
-  <h2 id="auto"><span class="n">🚗</span> In auto — Android e iPhone</h2>
-  <div class="lede">La musica ti segue in macchina: integrazione completa con Android Auto, controlli dal volante su entrambe le piattaforme.</div>
-
-  <div class="step">
-    <h3><span class="k">🤖</span> Android Auto — integrazione completa</h3>
-    <p>Con l'app installata, collega il telefono all'auto (cavo o wireless): <b>OPLAY appare tra le app multimediali</b> sullo schermo dell'auto.</p>
-    <ul>
-      <li><b>Sfoglia</b> stazioni, preferiti e playlist direttamente dal display dell'auto — funziona anche a telefono in tasca;</li>
-      <li><b>Ricerca vocale</b>: tocca il microfono e di' il nome di un brano o artista — parte il primo risultato con i migliori in coda;</li>
-      <li>i <b>tasti al volante</b> (play, pausa, avanti, indietro) comandano la musica, con titolo e copertina sul display.</li>
-    </ul>
-    <div class="note">Se l'auto non ha Android Auto: basta il Bluetooth — stesso risultato per audio e controlli al volante, senza browse sul display.</div>
   </div>
 
-  <div class="step">
-    <h3><span class="k">🍎</span> iPhone — Bluetooth con controlli e copertine</h3>
-    <p>Anche su iPhone la musica della web app esce dagli altoparlanti dell'auto via <b>Bluetooth</b> (o cavo AUX/USB): titolo, artista e copertina compaiono sul display dell'auto e i <b>tasti al volante funzionano</b> — play, pausa, avanti e indietro comandano OPLAY come qualunque app musicale.</p>
-    <ul>
-      <li>avvia la musica dalla web app prima di partire;</li>
-      <li>lascia il telefono sbloccato la prima volta: poi i controlli restano al volante e sul blocco schermo.</li>
+  <!-- ==================== IN AUTO ==================== -->
+  <h2 id="auto"><span class="pic cloud">🚗</span> In auto — Android e iPhone</h2>
+  <div class="lede">La musica ti segue in macchina: integrazione completa con Android Auto, controlli dal volante su entrambe le piattaforme.</div>
+
+  <div class="plain reveal">
+    <h3>🤖 Android Auto — integrazione completa</h3>
+    <p style="font-size:13.5px; color:var(--dim)">Con l'app installata, collega il telefono all'auto (cavo o wireless): <b>OPLAY appare tra le app multimediali</b> sullo schermo dell'auto.</p>
+    <ul style="margin:8px 0 0 18px; font-size:13.5px; color:var(--dim)">
+      <li><b>Sfoglia</b> stazioni, preferiti e playlist dal display — anche a telefono in tasca;</li>
+      <li><b>Ricerca vocale</b>: tocca il microfono e di' un brano o artista — parte subito;</li>
+      <li>i <b>tasti al volante</b> comandano la musica, con titolo e copertina sul display.</li>
     </ul>
-    <div class="warn"><b>CarPlay: perché non c'è.</b> Apple riserva CarPlay alle app native distribuite con un account Developer a pagamento (99$/anno) e approvazione specifica — nessuna web app può comparire in CarPlay, per nessun motivo. Non è un limite di OPLAY: è una regola di Apple. Il Bluetooth copre comunque audio, controlli e copertine.</div>
+    <div class="note">Senza Android Auto basta il Bluetooth: stesso risultato per audio e controlli al volante, senza browse sul display.</div>
+  </div>
+
+  <div class="plain reveal">
+    <h3>🍎 iPhone — Bluetooth con controlli e copertine</h3>
+    <p style="font-size:13.5px; color:var(--dim)">La musica della web app esce dagli altoparlanti via <b>Bluetooth</b> (o cavo): titolo, artista e copertina compaiono sul display dell'auto e i <b>tasti al volante funzionano</b>.</p>
+    <div class="warn"><b>CarPlay: perché non c'è.</b> Apple lo riserva alle app native con account Developer a pagamento (99$/anno) e approvazione specifica — nessuna web app può comparirvi. Non è un limite di OPLAY: è una regola di Apple. Il Bluetooth copre comunque audio, controlli e copertine.</div>
   </div>
 
   <div class="note"><b>Sicurezza prima di tutto:</b> imposta la musica a veicolo fermo. In guida usa i tasti al volante o la voce — mai il telefono in mano.</div>
 
   <!-- ==================== CON O SENZA PC ==================== -->
-  <h2 id="senzapc"><span class="n">☁️</span> Con PC o senza PC: cosa cambia</h2>
+  <h2 id="senzapc"><span class="pic cloud">☁️</span> Con PC o senza PC: cosa cambia</h2>
   <div class="lede">OPLAY funziona in due modi — puoi iniziare senza PC e aggiungerlo quando vuoi, senza perdere nulla.</div>
-  <div class="step">
-    <h3><span class="k">☁️</span> Senza PC — subito, gratis</h3>
-    <p>Ricerca, streaming, radio, scoperte e download offline funzionano dal solo telefono o browser. La musica passa dal relay cloud del progetto: niente da configurare, niente account. I download restano sul dispositivo.</p>
+  <div class="plain reveal">
+    <h3>☁️ Senza PC — subito, gratis</h3>
+    <p>Ricerca, streaming, radio, scoperte e download offline funzionano dal solo telefono o browser. La musica passa dal relay cloud del progetto: niente da configurare, niente account. I tuoi gusti e i download restano sul dispositivo — e se un giorno colleghi un PC, tutto lo segue.</p>
   </div>
-  <div class="step">
-    <h3><span class="k">🏠</span> Col PC di casa — tutto in più</h3>
+  <div class="plain reveal">
+    <h3>🏠 Col PC di casa — tutto in più</h3>
     <p>Libreria condivisa e illimitata, gusti sincronizzati tra tutti i tuoi dispositivi, importazione e <b>masterizzazione CD</b>, statistiche complete. Il PC fa da server: il telefono lo raggiunge in casa e, con Tailscale, ovunque.</p>
   </div>
   <div class="fine">
     OPLAY è gratuito e open source · <a href="https://github.com/musalova/oplay">codice su GitHub</a> · <a href="/download">pagina di download</a>
   </div>
 </div>
+
+<button id="top" aria-label="Torna su" title="Torna su">↑</button>
+<script>
+(function () {
+  // Scroll-spy: evidenzia la sezione corrente + barra di avanzamento lettura
+  var links = [...document.querySelectorAll('.toc a')];
+  var heads = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  var prog = document.getElementById('prog'), top = document.getElementById('top');
+  function onScroll() {
+    var y = scrollY + 90, cur = -1;
+    heads.forEach(function (h, i) { if (h && h.offsetTop <= y) cur = i; });
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+    var h = document.documentElement, max = h.scrollHeight - innerHeight;
+    prog.style.width = (max > 0 ? Math.min(100, scrollY / max * 100) : 0) + '%';
+    top.classList.toggle('show', scrollY > 600);
+  }
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  top.addEventListener('click', function () { scrollTo({ top: 0, behavior: 'smooth' }); });
+  // Reveal dolce dei passi quando entrano in vista
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+})();
+</script>
 </body>
 </html>

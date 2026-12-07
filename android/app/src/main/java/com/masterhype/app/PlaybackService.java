@@ -17,6 +17,7 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -99,6 +100,11 @@ public class PlaybackService extends Service {
             @Override public void onSkipToPrevious() { MediaSessionPlugin.emit("prev"); }
             @Override public void onSeekTo(long pos) { MediaSessionPlugin.emit("seek", pos); }
             @Override public void onStop() { MediaSessionPlugin.emit("stop"); }
+            @Override public void onPlayFromSearch(String query, Bundle extras) {
+                // Ricerca vocale dell'auto DURANTE la riproduzione: questa è
+                // la sessione attiva — il renderer risolve e suona.
+                if (query != null && !query.trim().isEmpty()) MediaSessionPlugin.emit("auto-search", query.trim());
+            }
         });
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "masterhype:playback");
@@ -180,7 +186,8 @@ public class PlaybackService extends Service {
         session.setMetadata(mb.build());
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
             | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-            | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
+            | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP
+            | PlaybackState.ACTION_PLAY_FROM_SEARCH;
         session.setPlaybackState(new PlaybackState.Builder()
             .setActions(actions)
             // (position, speed): Android estrapola la posizione tra un update e l'altro

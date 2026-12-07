@@ -52,9 +52,23 @@ export function scheduleAutoTree(): void {
 // mediaId → riproduzione reale: la musica resta nella WebView (<audio>),
 // l'auto comanda solo. Mai lanciare: un'eccezione dal volante non deve
 // tirare giù il renderer.
+// Ricerca vocale dell'auto: cerca col motore dell'app (PC o cloud, secondo
+// la modalità attiva) e suona il primo brano in coda coi migliori risultati.
+// Mai lanciare: arriva dal volante/schermo dell'auto.
+export async function autoSearchNow(query: string): Promise<void> {
+  const s = useApp.getState();
+  try {
+    const res = await api().yt.search(query, false);
+    const songs = ((res?.songs ?? []) as TrackRef[]).filter((x) => x?.videoId).slice(0, 10);
+    if (!songs.length) { s.toast(`Auto: nessun risultato per «${query}»`, 'info'); return; }
+    s.play(songs[0], songs, 0);
+  } catch { /* auto: niente crash nel renderer */ }
+}
+
 export async function autoPlayNow(mediaId: string): Promise<void> {
   const s = useApp.getState();
   try {
+    if (mediaId.startsWith('search:')) { await autoSearchNow(mediaId.slice(7)); return; }
     if (mediaId.startsWith('st:')) {
       // Stazione → scaletta: PC vivo via rec.station, altrimenti ultima
       // cacheata o approssimazione offline (stesso percorso di StationDetail).

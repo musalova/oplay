@@ -57,6 +57,11 @@ export function initNativeMedia(): void {
         // Android Auto: mediaId dal browse nativo → lo risolve nativeAuto
         if (e.mediaId) void import('./nativeAuto').then((m) => m.autoPlayNow(e.mediaId!));
         break;
+      case 'auto-search':
+        // Android Auto: ricerca vocale — la query viaggia nel campo mediaId
+        // (stesso canale stringa dell'emit nativo)
+        if (e.mediaId) void import('./nativeAuto').then((m) => m.autoSearchNow(e.mediaId!));
+        break;
     }
   });
 }

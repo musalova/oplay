@@ -37,6 +37,10 @@ Il PC espone HTTP su `0.0.0.0:48484` **in chiaro per scelta** (LAN domestica): l
 
 La pagina pubblica di download è **`https://oplay-relay.oplay-music.workers.dev/download`**: riconosce il dispositivo di chi la apre e offre il bottone giusto — APK Android, web app per iPhone/iPad/browser, installer Windows (sempre l'ultima versione, i link non scadono). La **guida illustrata passo-passo** è su `…/guida`. Chi usa già l'app trova tutto in **Impostazioni → Condividi OPLAY**, con QR e link da copiare o condividere.
 
+## In auto
+
+**Android**: con l'app installata, OPLAY appare in **Android Auto** — sfogli stazioni, preferiti e playlist dallo schermo dell'auto, la **ricerca vocale** fa partire la musica a comando e i tasti al volante funzionano. **iPhone**: via Bluetooth audio, controlli al volante e copertine sul display funzionano subito (CarPlay è riservato da Apple alle app con account Developer a pagamento — non è un limite aggirabile gratuitamente). Dettagli nella [guida illustrata](https://oplay-relay.oplay-music.workers.dev/guida#auto).
+
 ## Usare OPLAY su iPhone o iPad (gratis)
 
 Non serve un Mac, Xcode né un account Apple Developer. Ci sono due percorsi.

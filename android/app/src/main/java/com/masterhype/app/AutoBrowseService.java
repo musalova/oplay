@@ -57,6 +57,22 @@ public class AutoBrowseService extends MediaBrowserService {
             @Override public void onStop() { MediaSessionPlugin.emit("stop"); }
 
             @Override
+            public void onPlayFromSearch(String query, Bundle extras) {
+                // Ricerca vocale dell'auto ("metti X"): il renderer cerca e
+                // suona il primo risultato; renderer morto → pendente al boot
+                // come mediaId 'search:<query>'.
+                if (query == null || query.trim().isEmpty()) return;
+                if (MediaSessionPlugin.instance != null) {
+                    MediaSessionPlugin.emit("auto-search", query.trim());
+                } else {
+                    AutoCache.setPending(AutoBrowseService.this, "search:" + query.trim());
+                    Intent open = new Intent(AutoBrowseService.this, MainActivity.class);
+                    open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(open);
+                }
+            }
+
+            @Override
             public void onPlayFromMediaId(String mediaId, Bundle extras) {
                 if (mediaId == null || mediaId.isEmpty()) return;
                 MediaSessionPlugin p = MediaSessionPlugin.instance;
@@ -94,7 +110,8 @@ public class AutoBrowseService extends MediaBrowserService {
             session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                     | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                    | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID)
+                    | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
+                    | PlaybackState.ACTION_PLAY_FROM_SEARCH)
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                     s.optLong("positionMs"), playing ? 1f : 0f)
                 .build());

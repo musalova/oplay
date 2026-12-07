@@ -6,7 +6,7 @@
 import type { LibraryTrack, TrackRef } from '../../shared/types';
 import { api, mediaUrl, isRemote } from './api';
 import { phoneAudioUrlFor } from './phoneLocal';
-import { isOnline, retryNow, remoteViaTailscale } from './remote';
+import { isOnline, retryNow } from './remote';
 
 export const srcOf = async (t: TrackRef & { local?: boolean }, skipPc = false): Promise<{ url: string; videoId: string; healed: boolean; local?: boolean }> => {
   const lib = t as LibraryTrack;
@@ -42,15 +42,25 @@ export const srcOf = async (t: TrackRef & { local?: boolean }, skipPc = false): 
       return directPlayStream(t.videoId, t.artist, t.title);
     } finally { clearTimeout(tmr); }
   }
-  // Stream via Tailscale/4G: l'URL googlevideo che il PC risolve è IP-locked
-  // alla WAN del PC — il telefono esce col proprio IP pubblico → 403 secco al
-  // play (e a cascata skip su tutta la coda). Su LAN condividono l'IP pubblico
-  // e funziona; via tunnel risolve diretto (YouTube vede l'IP del telefono).
-  if (isRemote() && remoteViaTailscale()) {
+  // Stream sul telefono: risoluzione DIRETTA anche in pairing LAN.
+  // Misurato sul sistema reale: la risoluzione del PC costa 2.5-5.5s a freddo
+  // per brano (processo yt-dlp spawnato) mentre quella diretta costa ~1s —
+  // e produce URL IP-locked all'IP del telefono PER COSTRUZIONE (quelli del
+  // PC restano validi solo su LAN IPv4 o stesso /64 IPv6; via Tailscale/4G
+  // sono 403 secchi). Il PC resta fallback di robustezza: se la diretta
+  // fallisce (rete mobile bot-gated, BotGuard morto) playStream server-side
+  // ha l'auto-riparazione con ricerca di video alternativi.
+  if (isRemote()) {
     const { directPlayStream } = await import('./direct');
-    return directPlayStream(t.videoId, t.artist, t.title);
+    try {
+      return await directPlayStream(t.videoId, t.artist, t.title);
+    } catch (e) {
+      // PC irraggiungibile: non c'è un secondo livello — l'errore della
+      // diretta è la diagnosi corretta e risale al gestore del player.
+      if (!isOnline()) throw e;
+      return api().yt.playStream(t.videoId, t.artist, t.title).catch(() => { throw e; });
+    }
   }
-  // Stream: col PC up passa dal server (auto-riparazione), col PC giù
-  // il client remoto risolve YouTube da solo (modalità autonoma).
+  // Desktop: passa dal server locale (auto-riparazione, cache condivisa).
   return api().yt.playStream(t.videoId, t.artist, t.title);
 };

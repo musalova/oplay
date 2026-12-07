@@ -213,6 +213,22 @@
   >30gg potati (pairing abbandonati: l'orfano non resta valido per
   `device:claim` né sporca la lista — un device slegato ma ancora vivo non è
   orfano); VACUUM solo se il pruning ha cancellato righe), `settings.ts`, `ipc.ts`, `services/`
+  INVARIANTE firma Windows (misurato sul sistema reale, NON regredire):
+  electron-builder senza certificateFile firma self-signed con CN=productName
+  — electron-updater SCARTA SILENZIOSAMENTE gli update con publisher diverso
+  dal running (caso reale: CN=MasterHype → CN=OPLAY ha rotto il ponte di
+  aggiornamento 0.5.x→0.6.x; unica via = reinstallazione manuale una tantum).
+  productName "OPLAY" non deve MAI più cambiare, pena lo stesso disastro.
+  INVARIANTE playback telefono in pairing (misurato: yt-dlp a freddo = 2.5-5.5s
+  per brano spawnando il processo; risoluzione diretta ~1s): il telefono
+  risolve SEMPRE diretto (directPlayStream) anche in pairing LAN, col PC solo
+  come fallback di robustezza — gli URL PC sono IP-locked e fuori LAN/IPv6
+  diverso /64 non valgono comunque (lock misurato: /64 IPv6, enforced). Il
+  prefetch deve scaldare la cache DIRETTA quando isRemote(), non quella del PC.
+  INVARIANTE auto-update: app tray-resident 24/7 — l'installazione non può
+  aspettare click/uscita (non avvengono mai). maybeAutoInstall scatta a boot
+  da autostart (wasOpenedAtLogin, update già scaricato) e in ore quiete (04xx)
+  se non si masterizza. NON rimuovere le due finestre.
   INVARIANTI stream/stazioni (fix accoppiamento telefono, non regredire):
   (1) `downloader.streamUrl` valida l'URL (probe ultimo byte) PRIMA di cacharlo
   — i cache-hit sono istantanei e la validazione non si ripaga a ogni play;

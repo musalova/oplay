@@ -114,10 +114,40 @@ export function installAppUpdate(): void {
   setImmediate(() => autoUpdater.quitAndInstall(true, true));
 }
 
+// Installazione automatica quando è sicuro. Motivazione: questa app è un
+// server tray-resident che gira 24/7 — se l'installazione aspetta un click
+// dell'utente o l'uscita volontaria non avviene MAI (caso reale: installazione
+// ferma mesi a 0.5.41 con update scaricati ignorati). Due finestre sicure:
+//  1. BOOT da autostart (wasOpenedAtLogin): il PC è appena ripartito, nulla
+//     suona ancora — se l'update era già scaricato si installa dopo 60s di
+//     grazia. Solo autostart: un avvio manuale è intenzionale (l'utente vuole
+//     ascoltare ORA) e non va interrotto.
+//  2. ORE QUIETE (04:00-05:00): update pronto + nessuna masterizzazione →
+//     installa. Gli aggiornamenti sono rari; il downtime è ~30s.
+function maybeAutoInstall(reason: string): void {
+  if (state.phase !== 'ready' || isBurning()) return;
+  try {
+    report('generic', { message: `auto-install aggiornamento ${state.version ?? ''} (${reason})` });
+    installAppUpdate();
+  } catch { /* già in corso o non pronto: al prossimo giro */ }
+}
+
 export function initAppUpdate(n: NotifyFn, onBeforeQuit: () => void): void {
   notify = n;
   beforeQuit = onBeforeQuit;
   // Primo check a boot assestato, poi ogni 6h (il PC resta acceso settimane)
   setTimeout(() => { void checkAppUpdate(); }, 20_000);
   setInterval(() => { void checkAppUpdate(); }, 6 * 3600_000);
+  // Finestra 1: boot da autostart con update già scaricato — il check dei 20s
+  // lo trova 'ready' quasi subito (è in cache locale); 60s di grazia e via.
+  // wasOpenedAtLogin discrimina l'avvio automatico da quello manuale.
+  if (app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin) {
+    setTimeout(() => maybeAutoInstall('boot-autostart'), 80_000);
+  }
+  // Finestra 2: ore quiete, controllo ogni 15min — scatta una sola volta per
+  // update perché l'installazione riavvia l'app.
+  setInterval(() => {
+    const h = new Date().getHours();
+    if (h === 4) maybeAutoInstall('ore-quiete');
+  }, 15 * 60_000);
 }

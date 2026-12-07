@@ -12,7 +12,6 @@ import { pushBack } from '../backStack';
 import { ScreenErrorBoundary } from './common';
 import { CoverImg } from './CoverImg';
 import { phoneCoverUrl, phoneVidId, phoneInvalidate } from '../phoneLocal';
-import { isOnline } from '../remote';
 import NowPlaying, { prefetchLyrics } from './NowPlaying';
 import QueuePanel from './QueuePanel';
 import EqPanel from './EqPanel';
@@ -435,7 +434,9 @@ export default function PlayerBar() {
     if (lib.id != null && s.phoneIds.has(lib.id)) return; // già sul telefono
     if (nxt.videoId && s.phoneIds.has(phoneVidId(nxt.videoId))) return;
     const t = setTimeout(() => {
-      if (isRemote() && !isOnline()) void import('../direct').then((m) => m.prefetchDirectStream(nxt.videoId)).catch(() => {});
+      // Telefono: la riproduzione è direct-first (vedi playerSrc) — il prefetch
+      // deve scaldare la STESSA cache che il play userà, non quella del PC.
+      if (isRemote()) void import('../direct').then((m) => m.prefetchDirectStream(nxt.videoId)).catch(() => {});
       else void api().yt.streamUrl(nxt.videoId).catch(() => {});
     }, 1200);
     return () => clearTimeout(t);

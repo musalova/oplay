@@ -263,5 +263,9 @@
   "0.6.5": [
     "Musica senza attese: col telefono collegato al PC i brani partono molto più in fretta — il brano successivo viene preparato mentre ascolti",
     "Stazioni corrette: le scalette non vengono più sostituite per errore quando il PC è solo un po’ lento — sono sempre quelle cucite sui tuoi gusti"
+  ],
+  "0.6.6": [
+    "Musica subito: il telefono ora prepara i brani da solo in circa un secondo, senza aspettare il PC — anche la prima canzone parte veloce",
+    "Il PC si aggiorna da solo quando non lo usi: niente più versioni vecchie di mesi senza che tu lo sappia"
   ]
 }

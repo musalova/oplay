@@ -28,10 +28,7 @@ function StationPoster({ s, i }: { s: (typeof STATIONS)[number]; i: number }) {
       transition={{ duration: 0.3, delay: Math.min(i, 10) * 0.04 }}
       className="poster text-left w-40"
       title={s.desc}>
-      <div className={`station-art poster-img w-40 h-40 relative bg-gradient-to-br ${s.grad} flex flex-col justify-between p-3.5`}>
-        <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/80 bg-black/30 backdrop-blur-sm border border-white/15 px-2 py-0.5 rounded-full w-fit">
-          Stazione
-        </span>
+      <div className={`station-art poster-img w-40 h-40 relative bg-gradient-to-br ${s.grad} flex flex-col justify-end p-3.5`}>
         <Radio size={40} className="absolute top-2 right-2 text-white/20 rotate-12" />
         <div className="font-bold text-sm text-white drop-shadow leading-tight">{s.name}</div>
         <div className="poster-veil">
@@ -87,10 +84,7 @@ function MixPoster({ tag, i }: { tag: string; i: number }) {
       initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, delay: Math.min(i, 10) * 0.04 }}
       className="poster text-left w-40" title={`Il meglio di ${tag} sui tuoi gusti`}>
-      <div className={`station-art poster-img w-40 h-40 relative bg-gradient-to-br ${grads[i % grads.length]} flex flex-col justify-between p-3.5`}>
-        <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/80 bg-black/30 backdrop-blur-sm border border-white/15 px-2 py-0.5 rounded-full w-fit">
-          Daily Mix
-        </span>
+      <div className={`station-art poster-img w-40 h-40 relative bg-gradient-to-br ${grads[i % grads.length]} flex flex-col justify-end p-3.5`}>
         <AudioLines size={40} className="absolute top-2 right-2 text-white/20 rotate-12" />
         <div className="font-bold text-sm text-white drop-shadow leading-tight">Mix {displayTag(tag)}</div>
         <div className="poster-veil">

@@ -29,7 +29,7 @@ function StationCard({ s, i }: { s: StationDef; i: number }) {
     <motion.button onClick={() => openStation({ kind: 'station', id: s.id })}
       initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }}
       className={`station-art group relative text-left rounded-xl p-4 overflow-hidden border border-white/10 bg-gradient-to-br ${s.grad}
-        poster min-h-[140px] flex flex-col justify-between`}>
+        poster min-h-[140px] flex flex-col justify-end`}>
       <Radio size={52} className="absolute -top-2 -right-2 text-white/15 rotate-12 transition-transform duration-300 group-hover:rotate-[22deg] group-hover:scale-110" />
       <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/75 bg-black/30 backdrop-blur-sm border border-white/15 px-2 py-0.5 rounded-full w-fit">
         Stazione

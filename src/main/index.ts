@@ -55,6 +55,28 @@ try {
         // percorso per sempre — zero perdita in ogni caso.
         try { app.setPath('userData', legacy); } catch { /* */ }
       }
+    } else {
+      // Caso reale misurato sul campo: Chromium può popolare target PRIMA che
+      // questo modulo giri (cache/GPU) — il requisito "target vuota" non si
+      // avvera mai e la migrazione muore in silenzio: l'utente riparte da
+      // zero coi dati intatti nella cartella vecchia. Fallback robusto: se la
+      // legacy ha dati veri (data/masterhype.db) e il target NO, fondi gli
+      // elementi legacy dentro target uno a uno (sposta solo ciò che manca:
+      // un db più nuovo nel target non viene mai sovrascritto).
+      const legacyDb = join(legacy, 'data', 'masterhype.db');
+      const targetDb = join(target, 'data', 'masterhype.db');
+      if (existsSync(legacyDb) && !existsSync(targetDb)) {
+        try {
+          for (const item of readdirSync(legacy)) {
+            const dst = join(target, item);
+            if (!existsSync(dst)) renameSync(join(legacy, item), dst);
+          }
+          // Cache/residuati legacy non migrati: restano nella vecchia cartella,
+          // inerti — niente perdita (i dati veri sono tutti nel target ora).
+        } catch {
+          try { app.setPath('userData', legacy); } catch { /* */ }
+        }
+      }
     }
   }
 } catch { /* mai bloccare l'avvio per la migrazione */ }

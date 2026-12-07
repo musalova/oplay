@@ -2,7 +2,7 @@ import { STATIONS } from '../../shared/types';
 import type { AssistantRequest, AssistantResult, LibraryTrack, RemoteLike, SuggestedTrack, TrackRef, TrendItem } from '../../shared/types';
 import { myUserId, isStandalone } from './remote';
 import { localTaste, mergeTaste, localSkipKeys, trackBaseKey, localAffinity, localContextBoosts, localCooc, knownLibrary, localRecent } from './localData';
-import { normText, normTag, trackKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle } from '../../shared/taste';
+import { normText, normTag, trackKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
 import { parsePrompt, VIBE_TAGS } from '../../shared/promptParse';
 import { spillGenreOf, gcGet, gcHas, gcSet } from './spillGenres';
 
@@ -695,14 +695,29 @@ async function genrePool(genre: string, library: LibraryTrack[], query?: string)
   return itunesGate(genre, [...own, ...usable]);
 }
 
+// Tag/genere noto dell'artista per la sequenza coerente: la cache spillGenres
+// (iTunes/MusicBrainz/ID3 — le STESSE fonti del PC) è già calda perché
+// orderPool l'ha scaldata prima dello scoring. Vuoto = neutro, l'ordine dato
+// resta. Forma 'a|b|c' di MusicBrainz tokenizzata come in genreTagAff.
+const flowTagsOf = (t: TrackRef): string[] => {
+  const g = spillGenreOf(normText(t.artist ?? ''));
+  return g ? g.split(/[|/,]/).map((x) => x.trim()).filter((x) => x.length > 2) : [];
+};
+
 // Una scaletta/shelf è fatta di brani SUONABILI: i candidati senza videoId
 // (fonte Deezer) si risolvono solo se in testa alla classifica — il budget di
 // ricerche è per i brani che contano, non per la coda che nessuno vedrà.
+// È anche il funnel unico delle scalette offline: la sequenza coerente
+// (flowOrder, parità col PC) si applica QUI, sui sopravvissuti finali — entro
+// finestre corte i brani vicini condividono genere quando possibile, mai due
+// dello stesso artista adiacenti se c'è alternativa, ordine invariato quando
+// la conoscenza di genere manca.
 async function playable(list: TrackRef[], limit: number, budget = 8): Promise<TrackRef[]> {
-  if (!list.some((x) => !x.videoId)) return list.slice(0, limit);
+  const flow = (l: TrackRef[]) => flowOrder(l, flowTagsOf, (x) => x.artist ?? '', 4);
+  if (!list.some((x) => !x.videoId)) return flow(list.slice(0, limit));
   const head = list.slice(0, limit + budget);
   await resolveVideoIdsLocal(head, budget).catch(() => head);
-  return head.filter((x) => !!x.videoId).slice(0, limit);
+  return flow(head.filter((x) => !!x.videoId).slice(0, limit));
 }
 
 // ---- suggest (Home hero) ----
@@ -931,14 +946,14 @@ export async function offlineContinue(videoId: string, artist: string, ctx?: str
   const seedArtist = ctx?.startsWith('radio:artist:') ? normText(ctx.slice(13)) : '';
   if (!seedArtist) {
     const gated = genreCtx ? await itunesGate(genreCtx, ordered) : ordered;
-    return gated.slice(0, 15);
+    return flowOrder(gated, flowTagsOf, (x) => x.artist ?? '', 4).slice(0, 15);
   }
   // Il seme resta presente durante la continuazione (salgono i suoi brani)
-  return ordered
+  const anchored = ordered
     .map((x) => ({ x, boost: artist && normText(x.artist) === seedArtist ? 1 : 0 }))
     .sort((a, b) => b.boost - a.boost)
-    .map((y) => y.x)
-    .slice(0, 15);
+    .map((y) => y.x);
+  return flowOrder(anchored, flowTagsOf, (x) => x.artist ?? '', 4).slice(0, 15);
 }
 
 // ---- assistente ----

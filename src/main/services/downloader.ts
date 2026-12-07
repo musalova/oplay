@@ -354,7 +354,10 @@ async function runJob(job: DownloadJob): Promise<void> {
 }
 
 function findOutput(dir: string, id: string): string | undefined {
-  const f = readdirSync(dir).find((x) => x.startsWith(id) && !x.endsWith('.jpg') && !x.endsWith('.part'));
+  // .out.mp3 escluso: è l'output temporaneo della conversione, non il
+  // download — sopravvive ai crash e verrebbe scambiato per il sorgente
+  // (ffmpeg leggerebbe e scriverebbe LO STESSO file: input troncato).
+  const f = readdirSync(dir).find((x) => x.startsWith(id) && !x.endsWith('.jpg') && !x.endsWith('.part') && !x.endsWith('.out.mp3'));
   return f ? join(dir, f) : undefined;
 }
 

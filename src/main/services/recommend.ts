@@ -846,7 +846,11 @@ async function stationForYou(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
     if (!fam.length) break;
   }
   for (const e of explore) for (const c of e) { if (out.length >= 36) break; push(c); }
-  return out.slice(0, 32).map(toRef);
+  // Sequenza coerente: la stazione personale è multi-genere per costruzione —
+  // entro le finestre del ranking i brani vicini condividono genere quando
+  // possibile (niente frustata jazz→metal→pop), senza perdere ranking né
+  // varietà: a parità di informazione l'ordine resta quello costruito sopra.
+  return flowOrder(out, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).slice(0, 32).map(toRef);
 }
 
 // "Novità per te": chart + nuove uscite ordinate per pertinenza ai gusti.
@@ -907,7 +911,8 @@ async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
   }).sort((a, b) => b.s - a.s);
   const best = freshFirst(scored).filter((x) => x.s > -0.5).slice(0, 40);
   await resolveVideoIds(best.map((x) => x.c), 40, 15000);
-  return windowShuffle(dedupBase(best.filter((x) => x.c.videoId).map((x) => x.c)), 5).slice(0, 25).map(toRef);
+  const seq = windowShuffle(dedupBase(best.filter((x) => x.c.videoId).map((x) => x.c)), 5);
+  return flowOrder(seq, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).slice(0, 25).map(toRef);
 }
 
 // Tag Last.fm associati alle stazioni generiche: guidano il "tilt" —
@@ -1343,7 +1348,10 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     const l = byArtist.get(a) ?? [];
     if (l.length < 2) { l.push(c); byArtist.set(a, l); }
   }
-  return dedupBase(roundRobin(windowShuffle([...byArtist.values()], 4))).slice(0, 20).map(toRef);
+  // round-robin sparpaglia gli artisti, flowOrder riordina entro finestre
+  // corte per continuità di genere — la scaletta resta a tema E scorre liscia.
+  const seq = dedupBase(roundRobin(windowShuffle([...byArtist.values()], 4)));
+  return flowOrder(seq, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).slice(0, 20).map(toRef);
 }
 
 export async function stationTracks(u: number, stationId: string, prev?: TrackRef[]): Promise<TrackRef[]> {
@@ -1385,10 +1393,15 @@ export async function stationContinue(u: number, videoId: string, artist: string
   const fresh = stationFilterCtx(ups, t);
   let seedArtist = '';
   let wantTags: string[] = [];
+  // Strict = il tema è un GENERE dichiarato (radio di genere, stazioni di
+  // genere): la deriva provata affonda. Lenient = mood/stazioni personali:
+  // il gusto personale può battere il tema, la larghezza è voluta.
+  let strictTheme = false;
   if (ctxStr?.startsWith('radio:artist:')) seedArtist = ctxStr.slice(13);
-  else if (ctxStr?.startsWith('radio:genre:')) wantTags = [ctxStr.slice(12)];
+  else if (ctxStr?.startsWith('radio:genre:')) { wantTags = [ctxStr.slice(12)]; strictTheme = true; }
   else if (ctxStr?.startsWith('station:')) {
     wantTags = STATION_TAGS[ctxStr.slice(8)] ?? [];
+    strictTheme = !!STATIONS.find((s) => s.id === ctxStr.slice(8))?.genre;
     // Stazione personale (senza tema fisso): l'ancora è il profilo stesso —
     // i tag che pesano di più nei gusti. Senza, la radio infinita deriva
     // verso il popolare a ogni continuazione.
@@ -1399,6 +1412,14 @@ export async function stationContinue(u: number, videoId: string, artist: string
         .slice(0, 4)
         .map(([x]) => x);
     }
+  }
+  // Radio d'artista: il tema è il genere DEL SEME — "Radio di X" deve suonare
+  // come X anche alla decima continuazione, non derivare col grafo upNext.
+  // Il lookup è quasi sempre una cache-hit: la generazione della radio lo ha
+  // già pagato (radioForArtist → seedTags).
+  if (seedArtist && !wantTags.length) {
+    const st = await artistGenreTags(seedArtist).catch(() => [] as string[]);
+    if (st.length) { wantTags = st; strictTheme = true; }
   }
   const tagMap = wantTags.length
     ? await artistTagsOf(fresh.map((x) => x.artist), fresh.length)
@@ -1412,7 +1433,14 @@ export async function stationContinue(u: number, videoId: string, artist: string
     if (artistNameContained(artist, c.artist)) s += 0.7; // resta vicino a ciò che suona
     // Ancora al tema con match substring ("italian trap" ↔ "trap"): il match
     // esatto lasciava derivare le radio di genere a ogni continuazione.
-    if (wantTags.length) s += wantHits(tagMap.get(a) ?? [], wantTags) ? 0.9 : -0.35;
+    // Graduata per contesto (themeAnchorDelta condiviso): sulle radio/stazioni
+    // di genere un artista CLASSIFICATO fuori tema affonda (−0.9, deriva
+    // provata) e il non classificato paga solo l'incertezza (−0.15); su
+    // mood/personali resta il ± storico — il gusto personale può battere il tema.
+    if (wantTags.length) {
+      const at = tagMap.get(a) ?? [];
+      s += themeAnchorDelta(at.length ? wantHits(at, wantTags) : 0, at.length > 0, strictTheme);
+    }
     return { c, s };
   }).sort((a, b) => b.s - a.s);
   const out: TrackRef[] = [];
@@ -1436,7 +1464,11 @@ export async function stationContinue(u: number, videoId: string, artist: string
 // tiene ~1/3 della scaletta DISTRIBUITA (non solo in testa) — "Radio di X"
 // senza X in coda non è una radio di X. I simili seguono la forza del segnale
 // e l'affinità coi tuoi tag, con ordine a finestre mescolate.
-async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?: string, prev?: TrackRef[], gate?: { genre: string; wantTags: string[] }, taste?: TasteCtx): Promise<TrackRef[]> {
+// seedTags: tag/genere dell'artista seme (radio d'artista) — i candidati la
+// cui nuvola vi si sovrappone sono coerenti col seme e salgono, quelli alla
+// deriva del grafo Deezer/Last.fm (related per mercato, non per sound)
+// scendono. Vuoto = radio di genere: lì la coerenza è già il gate.
+async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?: string, prev?: TrackRef[], gate?: { genre: string; wantTags: string[] }, taste?: TasteCtx, seedTags: string[] = []): Promise<TrackRef[]> {
   const dbg = process.env.MH_AUDIT_TAGS ? (s: string) => console.log(`[radio] ${s} @${((Date.now() - t0) / 1000).toFixed(1)}s`) : () => {};
   const t0 = Date.now();
   const t = taste ?? tasteCtx(u);
@@ -1464,6 +1496,12 @@ async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?
     !!gate && !c.sources.has('tag') && !c.sources.has('tagtracks')
     && !(tags.get(norm(c.artist)) ?? []).length;
   const seedN = seedArtist ? norm(seedArtist) : '';
+  // Coerenza col seme: la nuvola del candidato copre i tag del seed? Scala
+  // sul numero di tag noti del seme (un solo primario iTunes basta a pieno
+  // punteggio); nuvola sconosciuta = neutro, mai una penalità per incertezza.
+  const seedCohScale = seedTags.length ? Math.min(2, seedTags.length) : 1;
+  const seedCoherence = (a: string): number =>
+    seedTags.length ? Math.min(1, tagOverlap(tags.get(a) ?? [], seedTags) / seedCohScale) * 0.6 : 0;
   const scoreAll = () => cands.map((c) => {
     const a = norm(c.artist);
     const isSeed = !!(seedN && artistNameContained(seedN, c.artist));
@@ -1473,6 +1511,10 @@ async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?
       Math.max(-1, Math.min(1, (t.artistW.get(a) ?? 0) / t.maxA)) * 1.0 +
       tagAffinity(t, tags.get(a) ?? []) * 0.7 +
       trackAff(t, c.artist, c.title) * 0.4 +
+      seedCoherence(a) +
+      // Accordo tra grafi indipendenti: proposto da Deezer E Last.fm E
+      // co-ascolti = affine corroborato, non un bordo rumoroso di un grafo.
+      Math.min(1, (c.sources.size - 1) / 2) * 0.4 +
       (unverified(c) ? -0.7 : 0);
     return { c, s, isSeed };
   }).sort((a, b) => b.s - a.s);
@@ -1563,7 +1605,10 @@ async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?
     else if (seedQ.length) out.push(seedQ.shift()!);
     else break;
   }
-  return out.map(toRef);
+  // Sequenza coerente entro finestre corte: il vincolo mai-stesso-artista di
+  // flowOrder tiene i seed separati (stesso artista), la distribuzione ~1/3
+  // si sposta al più di qualche posizione — mai in testa e basta.
+  return flowOrder(out, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).map(toRef);
 }
 
 // "Radio di X": i suoi top brani (~30% della scaletta) + i simili da
@@ -1574,9 +1619,12 @@ export async function radioForArtist(u: number, name: string, prev?: TrackRef[])
   for (const tr of (await deezerArtistTop(name).catch(() => [])).slice(0, 10)) {
     addCand(map, tr.title, tr.artist, 'seed', { taste });
   }
-  const [dz, lf] = await Promise.all([
+  const [dz, lf, seedTags] = await Promise.all([
     deezerRelatedArtists(name).catch(() => [] as string[]),
     lastfmSimilarArtists(name).catch(() => [] as string[]),
+    // I tag del seme guidano la coerenza della radio: un solo lookup (cachato
+    // in artist_genres/Last.fm cache) per tutta la generazione.
+    artistGenreTags(name).catch(() => [] as string[]),
   ]);
   const simRank = new Map<string, number>();
   const simOrig = new Map<string, string>();
@@ -1595,7 +1643,7 @@ export async function radioForArtist(u: number, name: string, prev?: TrackRef[])
       addCand(map, tr.title, tr.artist, 'similar', { sim: sc, taste });
     }
   });
-  const out = await finalizeRadio(map, u, name, prev, undefined, taste);
+  const out = await finalizeRadio(map, u, name, prev, undefined, taste, seedTags);
   if (out.length >= 5) return out;
   // Fallback: ricerca diretta se le fonti non hanno dato abbastanza
   const ex = prevOf(prev);
@@ -1680,11 +1728,16 @@ export async function autoPlaylist(u: number, id: string, prev?: TrackRef[]): Pr
     case 'nuove': return stationNovita(u, prev);
     case 'mix':
     default: {
-      // "Il tuo mix": i preferiti (locali+remoti) + affini, max 3 per artista
-      const liked = applyPrev(shuffle([
+      // "Il tuo mix": i preferiti (locali+remoti) + affini, max 3 per artista.
+      // I like che ascolti fino in fondo salgono, quelli che ormai salti
+      // scendono — affinità decaduta + rumore (stessa regola della stazione
+      // 'preferiti'), mai shuffle cieco: il mix deve somigliare ai gusti di ORA.
+      const affMix = trackAffinity(u);
+      const liked = applyPrev([
         ...listTracks(u).filter((t) => t.liked).map((t) => t as unknown as TrackRef),
         ...remoteLikes(u).map(toRef),
-      ]).slice(0, 14), ex, 4);
+      ].map((t) => ({ t, s: (affMix.get(key(t.artist, t.title)) ?? affMix.get(baseKey(t.artist, t.title)) ?? 0) + Math.random() * 2 }))
+        .sort((a, b) => b.s - a.s).map((x) => x.t).slice(0, 14), ex, 4);
       const fresh = applyPrev(await stationForYou(u, prev), ex, 18);
       // Dedup su titolo BASE anche qui: "Song" nei preferiti e "Song (Live)"
       // dagli affini sono la stessa canzone — altrimenti il mix la doppia.
@@ -1698,7 +1751,13 @@ export async function autoPlaylist(u: number, id: string, prev?: TrackRef[]): Pr
       }
       const out: TrackRef[] = [];
       for (let r = 0; r < 3; r++) for (const b of byArtist.values()) if (b[r]) out.push(b[r]);
-      return out.slice(0, 45);
+      // Sequenza coerente: il mix è il posto più multi-genere che esista
+      // (preferiti + scoperte insieme) — entro finestre corte i brani vicini
+      // condividono genere quando possibile. Lookup quasi tutti cache-hit:
+      // stationForYou ha già classificato gli artisti della parte esplorativa
+      // in questa stessa generazione.
+      const mixTags = await artistTagsOf(out.map((t) => t.artist), 20);
+      return flowOrder(out, (t) => mixTags.get(norm(t.artist)) ?? [], (t) => t.artist, 4).slice(0, 45);
     }
   }
 }

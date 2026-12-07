@@ -122,6 +122,12 @@
 - `node scripts/make-installer-art.mjs` — rigenera le bitmap NSIS `build/installerSidebar.bmp` + `installerHeader.bmp` (logo raster composto via sharp)
 - Test UI runtime: lancia `electron out/main/index.js --remote-debugging-port=9222` e usa `scripts/cdp-test.mjs` (helper `ev`/`sleep`/`close`) per valutare JS nel renderer
 - `npm run test:e2e` — smoke test CDP su tutte le schermate
+- `node scripts/audit-responsive.mjs` — audit overflow responsive COMPLETO: serve out/renderer +
+  PC finto in-processo (/api/info, /api/call shape minime, SSE /api/events — il telefono è ONLINE
+  e riceve dati realistici, stats con badge ±% inclusi). 5 viewport × 13 schermate: 360×740,
+  390×844, landscape 740×360, tablet 768, desktop 1366. Per ognuna: elementi oltre il viewport
+  (esclusi shelf/hscroll intenzionali), immagini rotte, errori console, screenshot in
+  %TEMP%\mh-resp-shots. `audit-stats-view.mjs` = la variante mirata StatsView.
 - `npm run build:android` — APK Capacitor **release-firmato** se esiste `android/keystore.properties`
   (altrimenti debug + warning — vedi "Firma APK"), JDK 21+: auto-rileva il JBR di Android Studio; SDK in `%LOCALAPPDATA%\Android\Sdk`
 - `npm run test:remote` — e2e del client remoto: serve un Chrome con `--remote-debugging-port=9223` aperto su `http://<ip-pc>:48484/?token=<token>`
@@ -467,9 +473,9 @@
   Invarianti (NON regredire): `index.html` deve avere `apple-touch-icon`
   (180px OPACA generata da make-icon), meta apple-mobile-web-app e
   viewport-fit; `platform.ts` distingue iPadOS desktop-mode col multitouch;
-  in Safari iOS la modalità «senza PC» resta nascosta perché Innertube/
-  googlevideo non hanno CORS e non esiste il bypass nativo Android (il pairing
-  col PC è la modalità primaria). **Cookie-ponte pairing** (`pairingCookie.ts`
+  in Safari iOS non esiste il bypass nativo Android: la modalità «senza PC»
+  passa dal relay cloud Cloudflare (vedi sezione standalone sotto) oppure il
+  pairing col PC resta la via completa. **Cookie-ponte pairing** (`pairingCookie.ts`
   + remote.ts): le Home-screen web app iOS hanno storage isolato da Safari ma
   ricevono una copia dei cookie al momento dell'installazione. persistConf
   scrive `mh-pair-v1` (payload base64url con base/token/user/devBound/pick,
@@ -796,19 +802,47 @@
   Le azioni utente importanti hanno comunque catch locali con messaggi contestuali
 - `direct.ts` (modalità autonoma): `directPlayStream` replica l'auto-riparazione del PC
   (search per artista+titolo su videoId candidati) — non ridurla a streamUrl semplice.
+  In riparazione i video normali della ricerca YouTube generica vanno PRIMA dei
+  song-id YT Music/"Topic" (`healCandidateList`): questi ultimi sono spesso
+  gated dall'anti-bot ("Sign in to confirm you're not a bot"), mentre un video
+  ufficiale/lyric pertinente resta servibile. La pertinenza è filtrata con
+  `audiusMatch`; senza candidati pertinenti si usa l'ordine grezzo. Test:
+  tests/direct-heal.test.ts.
   `mhFetch` (CapacitorHttp) readTimeout 300s perché porta anche i download MP3 interi
 - Il filtro `mh-pref-*` è nell'HANDLER (`prefsSet` in handlers.ts), non solo nella route
   `/api/prefs` — `/api/call` e IPC desktop passano dalla stessa mappa
 
 ## Modalità "senza PC" (standalone) + auto-aggiornamento APK
 
+- **Relay cloud browser/iOS** (`cloud/relay/`, `src/renderer/src/cloudRelay.ts`):
+  una Worker Cloudflare unica serve la web app compilata (`out/renderer`) e
+  espone `/proxy`/`/media` con allowlist YouTube/googlevideo, niente cookie/
+  authorization, rate-limit per IP e byte in streaming. Nei browser NON nativi
+  `mhFetch` instrada SOLO gli host della allowlist e aliasa Origin/Referer/
+  User-Agent in `x-mh-*` perché il Worker li ripristini (i browser li vietano);
+  googlevideo va su `/media` con quota separata. Gli URL googlevideo sono
+  IP-bound verso l'IP che ha risolto la player request: in browser l'URL
+  restituito da streamUrl DEVE essere avvolto da `cloudRelayMediaUrl` anche
+  per `<audio>`, altrimenti l'IP del client non corrisponde. `potoken.ts` non
+  è più gated al nativo: in browser le chiamate WAA/gstatic passano dal relay.
+  Il marker pubblico `oplay-relay-client/1` non è un segreto; NON trattarlo
+  come autenticazione. Deploy/documentazione/rischio termini Cloudflare:
+  `cloud/relay/README.md`; test live anti-IP-binding:
+  `node scripts/test-cloud-relay.mjs <url>`; audit browser end-to-end (gate,
+  standalone, SW, ricerca, playback, seek, PoToken):
+  `node scripts/audit-cloud-relay-browser.mjs <url>`. La sorgente dell'URL
+  cucito è `src/shared/cloud-relay.json`; su workers.dev il renderer si
+  auto-scopre same-origin anche con URL vuoto.
 - **Standalone**: `mh-standalone` in localStorage (remote.ts). `isStandalone()`
   = flag && nessuna conf — `isOnline()` è `online && !!conf` quindi in standalone
   è SEMPRE false → tutta la macchina offline esistente scatta da sola (ytCall→
   direct, cached()→copie locali, pendingSync accoda). `main.tsx`: `needsPairing`
   = `needsProfilePick() || (!hasRemoteConf() && !isStandalone())` — il gate si
   mostra SOLO al primo avvio vergine e lì "Continua senza PC" (`enterStandalone`)
-  è la via di ingresso. Uscita: Impostazioni → "Collega un PC" (`exitStandalone`)
+  è la via di ingresso. Anche questo flag ha un cookie-ponte `mh-standalone=1`
+  (non segreto): enterStandalone lo scrive, isStandalone lo adotta se la
+  storage della web app iOS è vuota, saveRemoteConf/exitStandalone/
+  clearRemoteConf lo revocano. Uscita: Impostazioni → "Collega un PC" (`exitStandalone`)
   → torna il gate. `clearRemoteConf` (Scollega) rimuove la conf salvata
   (`mh-remote-conf`), i flag standalone/pick-profile E notifica `mh-pc-clear`
   al SW → gate vero (senza, al reload il pairing tornava attivo e un device
@@ -889,6 +923,9 @@
   direct.ts senza release — hot-fix quando Google rompe un client. Fonte
   unica dell'ordine: `src/shared/yt-clients.json` (build-android lo copia
   nel manifest; l'asset pubblicato si può riordinare a mano sul release).
+  Può portare anche `cloudRelay` (URL https del Worker): stesso meccanismo
+  hot-fix, fonte `src/shared/cloud-relay.json`; mai fidarsi del valore da
+  sorgente 'lan'.
 - **Auto-update EXE** (`src/main/services/appUpdate.ts`, electron-updater):
   stesso feed (`latest.yml` + Setup.exe + .blockmap — il manifest è quello di
   electron-builder, sha512 verificato dalla libreria). Provider `generic`,
@@ -1170,6 +1207,15 @@
   `/chart/{id}/tracks`, zero-config). `sceneVeto` distingue junk universale
   (karaoke/kids/tribute) e scene REGIONALI calibrate su `settings.country`
   (in India Bollywood è tema, non leak).
+
+## Layout responsive — trappola grid (febbraio 2026, NON reintrodurre)
+
+- `grid md:grid-cols-N` SENZA `grid-cols-1` esplicito è un bug su mobile: la colonna
+  implicita si dimensiona a max-content e i figli con `truncate` valgono il testo
+  INTERO in nowrap nel calcolo → la sezione esce dal viewport di decine di px.
+  Regola: ogni `grid` con colonne responsive parte sempre da `grid-cols-1`.
+- Righe valore+badge (StatsView totali): `flex-wrap` + `min-w-0` così il badge ±%
+  va a capo invece di strabordare. Verifica con `scripts/audit-responsive.mjs`.
 
 ## Player/ricerca — trappole risolte in review critica (non reintrodurle)
 

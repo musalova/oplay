@@ -3,7 +3,8 @@
 // senza token servono solo i primi ~1-2MB (sps=2); con po_token nella player
 // request + parametro &pot= sull'URL lo stream è completo.
 //
-// Pipeline (tutta lazy, solo in modalità autonoma):
+// Pipeline (tutta lazy, solo in modalità autonoma; nei browser le chiamate
+// viaggiano via relay cloud perché WAA/Google non espongono CORS):
 //   challenge WAA → program BotGuard + script interprete → eseguito dentro
 //   un iframe same-origin (po.html) con CSP permissiva propria: la VM si
 //   auto-decodifica via eval (bloccato nella pagina principale) e tocca
@@ -12,7 +13,6 @@
 //
 // Se QUALSIASI passo fallisce → null: il resolver resta degradata (URL
 // validati + heal + Audius) invece di rompersi.
-import { Capacitor } from '@capacitor/core';
 import { mhFetch } from './direct';
 
 const REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo'; // request key pubblico di YouTube
@@ -61,7 +61,6 @@ const dbg = (stage: string, err?: unknown) => {
 };
 
 async function init(): Promise<PoMinter | null> {
-  if (!Capacitor.isNativePlatform()) return null;
   dbg('imports');
   const [{ BotGuardClient, getChallenge }, { base64ToU8, u8ToBase64 }] = await Promise.all([
     import('bgutils-js/botguard'),

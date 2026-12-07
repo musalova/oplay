@@ -22,6 +22,10 @@ gh-token*
 build/apk/
 build/apk-preview/
 
+# Asset generati per il deploy del relay cloud
+cloud/relay/public/
+.wrangler/
+
 # OS / editor
 .DS_Store
 Thumbs.db

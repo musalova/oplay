@@ -22,6 +22,8 @@
     "lint": "eslint .",
     "check": "tsc --noEmit && eslint . && vitest run",
     "build:android": "node scripts/build-android.mjs",
+    "build:relay": "npm run build && node scripts/build-cloud-relay.mjs",
+    "deploy:relay": "npm run build:relay && npx --yes wrangler@4.170.0 deploy --config cloud/relay/wrangler.jsonc",
     "test:remote": "node scripts/test-remote.mjs"
   },
   "dependencies": {

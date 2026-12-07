@@ -2,14 +2,14 @@
 
 *A self-hosted home music system — an Electron PC app that is the server of the house, plus Android and iPhone clients that keep listening away from the desk.*
 
-OPLAY è un sistema musicale domestico auto-ospitato: il PC (Electron) è il server di casa — libreria, download, gusti, masterizzatore CD — e il telefono ci si accoppia via QR. Android funziona anche a PC spento o fuori casa: ricerca diretta su YouTube, streaming, download sul dispositivo, playlist e gusti ricostruiti in locale e risincronizzati al ritorno. iPhone/iPad usano la web app gratuita installabile da Safari.
+OPLAY è un sistema musicale domestico auto-ospitato: il PC (Electron) è il server di casa — libreria, download, gusti, masterizzatore CD — e il telefono ci si accoppia via QR. Android funziona anche a PC spento o fuori casa: ricerca diretta su YouTube, streaming, download sul dispositivo, playlist e gusti ricostruiti in locale e risincronizzati al ritorno. iPhone/iPad usano la web app gratuita installabile da Safari, con pairing al PC oppure in modalità senza PC tramite relay cloud.
 
 ## Funzionalità
 
 - **Libreria YouTube Music** con download in MP3, copertine, testi, loudness
 - **Motore gusti v2**: completamenti d'ascolto, skip/hide, co-occorrenze artisti, contesto orario → stazioni, radio artista/genere, autoplaylist, assistente conversazionale
 - **Telefono senza PC** (Android): ricerca/stream/download diretti (Innertube + PoToken), cache locale, code offline con drain al reconnect (conflitti playlist risolti: resurrezione + reorder convergente, `tasteReset` a confine temporale)
-- **iPhone/iPad gratis**: pairing via QR in Safari e installazione «Aggiungi a schermata Home» — niente account Apple Developer, Mac o sideloading; il pairing sopravvive al passaggio Safari → icona grazie a un cookie-ponte
+- **iPhone/iPad gratis**: web app Safari installabile «Aggiungi a schermata Home» — niente account Apple Developer, Mac o sideloading; funziona pairata al PC oppure senza PC tramite relay cloud Cloudflare (cookie-ponte per conservare pairing/scelta nell’icona)
 - **Sicurezza**: token per-device legati a un profilo (SHA-256 nel DB), QR monouso ~5min, revoca singola/globale, proxy service-worker `/__pc/*` per tenere i token fuori dalle URL
 - **Aggiornamenti automatici**: EXE via `electron-updater` da GitHub Releases (`latest.yml` + sha512 + blockmap differenziale), APK via `app-update.json` (sha256, `minSupportedCode`) dallo stesso feed o dal PC in LAN
 - **Masterizzazione CD**: audio CD con CD-Text via SPTI/DAO, data CD, cascata DAO→TAO, pre-flight anti-coaster
@@ -35,7 +35,21 @@ Il PC espone HTTP su `0.0.0.0:48484` **in chiaro per scelta** (LAN domestica): l
 
 ## Usare OPLAY su iPhone o iPad (gratis)
 
-Non serve un Mac, Xcode né un account Apple Developer:
+Non serve un Mac, Xcode né un account Apple Developer. Ci sono due percorsi.
+
+### Senza PC, tramite relay cloud
+
+Il relay del progetto è pubblicato su Cloudflare (dettagli tecnici in `cloud/relay/README.md`):
+
+1. apri **`https://oplay-relay.oplay-music.workers.dev`** in Safari;
+2. scegli **Continua senza PC**;
+3. tocca **Condividi → Aggiungi a schermata Home**.
+
+La stessa Worker serve la web app su HTTPS e fa da ponte limitato verso YouTube: ricerca, streaming e download funzionano senza configurazione. I brani scaricati restano in IndexedDB sul telefono e continuano a suonare offline. La scelta «senza PC» passa nella web app installata tramite lo stesso meccanismo di cookie usato per il pairing.
+
+Limiti onesti: il relay è una risorsa centralizzata con quota e rate-limit; lo streaming googlevideo è IP-bound e deve passare dal relay; YouTube può bloccare/rallentare IP datacenter; la riproduzione in background resta soggetta alle politiche Safari. Libreria condivisa, import, gusti completi del PC e masterizzazione CD richiedono comunque il pairing.
+
+### Con il PC di casa
 
 1. sul PC apri **Impostazioni → Telefono → Accoppia telefono**;
 2. su iPhone/iPad inquadra il QR con la fotocamera di sistema e apri il link **in Safari**;
@@ -44,7 +58,7 @@ Non serve un Mac, Xcode né un account Apple Developer:
 
 L'ordine è importante: iOS copia il cookie-ponte del pairing nell'icona solo quando crei la web app. Se installi l'icona prima di collegarti, eliminala e ripeti gli ultimi due passaggi dopo il pairing. L'icona si apre a tutto schermo con la UI completa e il profilo corretto.
 
-Limiti onesti della piattaforma: su iPhone/iPad la modalità «senza PC» non è offerta perché le API YouTube non consentono le richieste CORS e non esiste il bypass nativo usato su Android — ricerca, download, import, CD e aggiornamenti della libreria passano dal PC acceso. In HTTP LAN i service worker possono non essere disponibili: in quel caso streaming e API usano il fallback diretto già previsto, mentre i download locali sul telefono non sono la modalità principale. Come ogni web app iOS, la riproduzione in background/schermo spento dipende dalle politiche di Safari; l'app usa Media Session e AAC/M4A quando disponibile per restare dentro i limiti Apple.
+In HTTP LAN i service worker possono non essere disponibili: in quel caso streaming e API usano il fallback diretto già previsto. Come ogni web app iOS, la riproduzione in background/schermo spento dipende dalle politiche di Safari; l'app usa Media Session e AAC/M4A quando disponibile per restare dentro i limiti Apple.
 
 ## Sviluppo
 

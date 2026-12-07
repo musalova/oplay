@@ -152,7 +152,7 @@ self.addEventListener('fetch', (e) => {
   if (u.pathname.startsWith('/__pc/')) { e.respondWith(proxyPc(e.request, u)); return; }
   if (u.pathname.startsWith('/__phone/')) { e.respondWith(servePhoneAudio(u, e.request)); return; }
   // API, media e stream esterni: sempre live, mai in cache
-  if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/media/') || u.origin !== location.origin) return;
+  if (u.pathname.startsWith('/api/') || u.pathname === '/proxy' || u.pathname === '/media' || u.pathname.startsWith('/media/') || u.origin !== location.origin) return;
   if (e.request.method !== 'GET') return;
 
   // Navigazioni: prima la rete (shell sempre fresca), poi la cache se offline

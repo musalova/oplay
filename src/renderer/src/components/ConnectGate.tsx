@@ -3,6 +3,7 @@ import { Wifi, Smartphone, User, UserPlus, ArrowLeft, Loader2, MonitorSmartphone
 import { testConnection, saveRemoteConf, fetchProfiles, needsProfilePick, clearProfilePick, confBase, confToken, enterStandalone, watchPcs, requestPair, discoveryAvailable, upgradeToDeviceToken, claimOnBase, deviceLabel, type FoundPc } from '../remote';
 import { parsePairPayload } from '../../../shared/paircode';
 import { isAppleMobileSafari } from '../platform';
+import { isCloudRelayOrigin } from '../cloudRelay';
 import type { MhUser } from '../../../shared/types';
 import Logo from './Logo';
 import Backdrop from './Backdrop';
@@ -37,10 +38,11 @@ function cachedProfiles(): MhUser[] | null {
 // dall'UA WebView Android.
 
 export default function ConnectGate() {
-  // In Safari su iPhone/iPad la modalità senza PC non è una scelta valida:
-  // le API YouTube non hanno CORS e lì non esiste il bypass nativo Android.
-  // Nasconderla evita di far entrare l'utente in un'app che non cerca nulla.
+  // Su iPhone/iPad la modalità senza PC passa dal relay cloud OPLAY: è la
+  // via gratuita per chi non ha un computer, mentre il pairing resta la via
+  // migliore per libreria condivisa e CD.
   const appleBrowser = isAppleMobileSafari();
+  const cloudHosted = isCloudRelayOrigin();
   const [host, setHost] = useState('');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
@@ -262,12 +264,10 @@ export default function ConnectGate() {
         {/* Profilo sparito E il PC potrebbe non tornare: l'utente non resta
             intrappolato nel gate — può sempre entrare in modalità senza PC
             (enterStandalone dimentica anche il pairing salvato) */}
-        {!appleBrowser && (
-          <button onClick={enterStandalone}
-            className="text-xs text-dim hover:text-txt flex items-center gap-1.5 mt-2">
-            <Smartphone size={12} /> Continua senza PC
-          </button>
-        )}
+        <button onClick={enterStandalone}
+          className="text-xs text-dim hover:text-txt flex items-center gap-1.5 mt-2">
+          <Smartphone size={12} /> Continua senza PC
+        </button>
       </div>
     );
   }
@@ -331,7 +331,7 @@ export default function ConnectGate() {
           <Logo size={38} />
           <div>
             <div className="font-bold text-lg tracking-tight">O<span className="neon-text">PLAY</span></div>
-            <div className="text-xs text-dim">Collega questo dispositivo al tuo PC</div>
+            <div className="text-xs text-dim">{cloudHosted ? 'La tua musica, anche senza PC' : 'Collega questo dispositivo al tuo PC'}</div>
           </div>
         </div>
 
@@ -379,8 +379,10 @@ export default function ConnectGate() {
             )}
 
             <button onClick={() => setScanning(true)}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-accent to-accent2 text-white font-bold text-sm hover:opacity-90 glow flex items-center justify-center gap-2">
-              <QrCode size={16} /> Inquadra il codice sul PC
+              className={cloudHosted
+                ? 'w-full py-3 rounded-xl bg-panel2 border border-line text-sm font-bold hover:border-accent/60 transition-colors flex items-center justify-center gap-2'
+                : 'w-full py-3 rounded-xl bg-gradient-to-r from-accent to-accent2 text-white font-bold text-sm hover:opacity-90 glow flex items-center justify-center gap-2'}>
+              <QrCode size={16} /> {cloudHosted ? 'Ho un PC: inquadra il codice' : 'Inquadra il codice sul PC'}
             </button>
             <div className="text-[11px] text-dim leading-relaxed -mt-1">
               Il QR è in <b className="text-txt">Impostazioni → Telefono</b> sul PC
@@ -426,28 +428,32 @@ export default function ConnectGate() {
           </>
         )}
 
-        {/* Non tutti hanno il PC: l'app funziona da sola — YouTube diretto,
-            download sul telefono, code che si sincronizzano al primo pairing */}
-        {!awaiting && !appleBrowser && (
+        {/* Non tutti hanno il PC: l'app funziona da sola — stream via relay
+            nei browser, download sul telefono, sync al primo pairing */}
+        {!awaiting && (
           <>
             <div className="relative">
               <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-line" /></div>
               <div className="relative flex justify-center"><span className="bg-panel px-3 text-[11px] text-dim">oppure</span></div>
             </div>
             <button onClick={enterStandalone}
-              className="w-full py-3 rounded-xl bg-panel2 border border-line text-sm font-bold hover:border-accent/60 transition-colors flex items-center justify-center gap-2">
+              className={cloudHosted
+                ? 'w-full py-3 rounded-xl bg-gradient-to-r from-accent to-accent2 text-white font-bold text-sm hover:opacity-90 glow flex items-center justify-center gap-2'
+                : 'w-full py-3 rounded-xl bg-panel2 border border-line text-sm font-bold hover:border-accent/60 transition-colors flex items-center justify-center gap-2'}>
               <Smartphone size={15} /> Continua senza PC
             </button>
             <div className="text-[11px] text-dim leading-relaxed -mt-1">
-              Ricerca, streaming e download sul telefono funzionano comunque. Potrai collegare
-              un PC più tardi da Impostazioni → Telefono (libreria condivisa e masterizzazione CD).
+              Ricerca, streaming e download sul telefono funzionano comunque. Nei browser passano
+              dal relay cloud OPLAY; i brani scaricati restano sul telefono. Potrai collegare un PC
+              più tardi da Impostazioni → Telefono (libreria condivisa e masterizzazione CD).
             </div>
           </>
         )}
         {!awaiting && appleBrowser && (
           <div className="text-[11px] text-dim leading-relaxed border-t border-line/70 pt-3">
-            Su iPhone e iPad serve il PC acceso sulla stessa Wi-Fi: dopo il collegamento potrai
-            installare OPLAY gratis con Safari → Condividi → «Aggiungi a schermata Home».
+            Su iPhone e iPad puoi installare gratis questa pagina con Safari → Condividi →
+            «Aggiungi a schermata Home». Se colleghi un PC sulla stessa Wi-Fi hai anche libreria
+            condivisa e masterizzazione CD.
           </div>
         )}
       </div>

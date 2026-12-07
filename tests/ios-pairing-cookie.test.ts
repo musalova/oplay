@@ -113,4 +113,22 @@ describe('remote.ts — adozione del pairing dal cookie iOS', () => {
     remote.clearRemoteConf();
     expect(doc.cookie).not.toContain(`${PAIR_COOKIE_NAME}=`);
   });
+
+  it('anche la scelta senza PC passa dal cookie alla web app Home-screen', async () => {
+    const { storage } = setupEnv({ homeScreen: true });
+    document.cookie = 'mh-standalone=1; path=/';
+    const remote = await importRemote();
+    expect(remote.isStandalone()).toBe(true);
+    expect(storage.getItem('mh-standalone')).toBe('1');
+    expect(storage.getItem('mh-standalone-era')).toBe('1');
+  });
+
+  it('enterStandalone scrive il ponte e saveRemoteConf lo chiude', async () => {
+    const { doc } = setupEnv({ homeScreen: false });
+    const remote = await importRemote();
+    remote.enterStandalone();
+    expect(doc.cookie).toContain('mh-standalone=1');
+    remote.saveRemoteConf('http://192.168.1.20:48484/', 'fresh-device-token', 3, true);
+    expect(doc.cookie).not.toContain('mh-standalone=1');
+  });
 });

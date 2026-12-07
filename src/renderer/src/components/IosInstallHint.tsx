@@ -1,22 +1,24 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Share, SquarePlus, X } from 'lucide-react';
-import { hasRemoteConf } from '../remote';
+import { hasRemoteConf, isStandalone } from '../remote';
 import { isAppleMobileSafari } from '../platform';
 
 const DISMISS_KEY = 'mh-ios-install-hint';
 
 // Su iPhone/iPad non esiste un'app native gratuita distribuibile senza account
 // Apple Developer: la via gratuita è la web app installata da Safari. La card
-// appare solo nel browser (mai dentro la web app già installata) e solo quando
-// il pairing esiste: iOS copia i cookie nell'icona SOLO al momento di
-// "Aggiungi a schermata Home", quindi l'ordine corretto è prima collegare,
-// poi installare.
+// appare solo nel browser (mai dentro la web app già installata) e solo dopo
+// una scelta da conservare (pairing o "senza PC"): iOS copia i cookie
+// nell'icona SOLO al momento di "Aggiungi a schermata Home", quindi l'ordine
+// corretto è prima configurare, poi installare.
 export default function IosInstallHint() {
   const [dismissed, setDismissed] = useState(() => {
     try { return localStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; }
   });
-  if (!isAppleMobileSafari() || !hasRemoteConf()) return null;
+  const paired = hasRemoteConf();
+  const standalone = isStandalone();
+  if (!isAppleMobileSafari() || (!paired && !standalone)) return null;
   const close = () => {
     try { localStorage.setItem(DISMISS_KEY, '1'); } catch { /* quota */ }
     setDismissed(true);
@@ -33,8 +35,10 @@ export default function IosInstallHint() {
             <div className="flex-1 min-w-0">
               <div className="text-sm font-bold">Usa OPLAY come app gratis</div>
               <div className="text-[11px] text-dim leading-relaxed mt-1.5 space-y-1.5">
-                <p>Da questa pagina già collegata tocca <span className="inline-flex items-center gap-1 text-txt"><Share size={12} /> Condividi</span> in Safari, poi <b className="text-txt">«Aggiungi a schermata Home»</b>.</p>
-                <p>L'icona si aprirà come app con questo pairing. Fallo ora: iOS copia il collegamento solo quando crei l'icona.</p>
+                <p>Da questa pagina già configurata tocca <span className="inline-flex items-center gap-1 text-txt"><Share size={12} /> Condividi</span> in Safari, poi <b className="text-txt">«Aggiungi a schermata Home»</b>.</p>
+                <p>{paired
+                  ? "L'icona si aprirà come app con questo pairing."
+                  : "L'icona si aprirà come app e ricorderà la scelta «senza PC»."} Fallo ora: iOS copia questa scelta solo quando crei l'icona.</p>
               </div>
             </div>
             <button onClick={close} title="Chiudi" className="p-1 text-dim hover:text-txt shrink-0"><X size={14} /></button>

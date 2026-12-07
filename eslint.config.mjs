@@ -11,6 +11,7 @@ export default tseslint.config(
     ignores: [
       'out/**', 'release/**', 'node_modules/**', 'android/**', 'build/**',
       'resources/**', 'scripts/**', 'src/renderer/public/**', 'docs/**',
+      'cloud/relay/public/**', 'cloud/relay/.wrangler/**',
     ],
   },
   js.configs.recommended,

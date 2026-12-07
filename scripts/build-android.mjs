@@ -113,6 +113,9 @@ const whatsNew = JSON.parse(readFileSync(join(root, 'src', 'shared', 'whatsnew.j
 // Google rompe un client, SENZA rilasciare un APK nuovo. Fonte unica:
 // src/shared/yt-clients.json — l'asset pubblicato si può riordinare a mano.
 const ytClients = JSON.parse(readFileSync(join(root, 'src', 'shared', 'yt-clients.json'), 'utf8')).clients;
+// Relay cloud pubblico: anche questo è hot-fixabile editando l'asset del feed.
+// Vuoto finché il deploy reale non esiste; su workers.dev la PWA si auto-scopre.
+const cloudRelay = JSON.parse(readFileSync(join(root, 'src', 'shared', 'cloud-relay.json'), 'utf8')).url || undefined;
 const man = {
   versionCode: vcNow,
   versionName: pkg.version,
@@ -122,6 +125,7 @@ const man = {
   builtAt: new Date().toISOString(),
   notes: (whatsNew[pkg.version] ?? []).join('\n') || undefined,
   ytClients,
+  cloudRelay,
 };
 const targets = local ? [join(root, 'release', 'design-preview'), join(root, 'build', 'apk-preview')] : [
   join(root, 'release'),

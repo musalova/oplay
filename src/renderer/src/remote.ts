@@ -117,6 +117,21 @@ export function remoteViaTailscale(): boolean {
 // scatterebbe solo a PC morto. I dati accumulati stanno sotto il profilo
 // virtuale u1 — al primo pairing reale migrano sul profilo scelto.
 const STANDALONE_KEY = 'mh-standalone';
+const STANDALONE_COOKIE = 'mh-standalone';
+// Come il pairing, anche la scelta "senza PC" deve attraversare il ponte
+// Safari → web app Home-screen di iOS: non è un segreto, solo una preferenza.
+function writeStandaloneCookie(): void {
+  if (typeof document === 'undefined' || typeof location === 'undefined' || !location.protocol.startsWith('http')) return;
+  try { document.cookie = `${STANDALONE_COOKIE}=1; path=/; max-age=34560000; samesite=strict`; } catch { /* */ }
+}
+function clearStandaloneCookie(): void {
+  if (typeof document === 'undefined') return;
+  try { document.cookie = `${STANDALONE_COOKIE}=; path=/; max-age=0; samesite=strict`; } catch { /* */ }
+}
+function readStandaloneCookie(): boolean {
+  if (typeof document === 'undefined') return false;
+  try { return document.cookie.split('; ').includes(`${STANDALONE_COOKIE}=1`); } catch { return false; }
+}
 // Marcatore DUREVOLE "i dati di questo dispositivo possono stare sotto :u1":
 // il flag di sessione viene tolto da "Collega un PC" PRIMA del pairing —
 // senza questo la migrazione standalone→profilo salterebbe proprio sul
@@ -125,7 +140,15 @@ const STANDALONE_KEY = 'mh-standalone';
 const STANDALONE_ERA = 'mh-standalone-era';
 export function isStandalone(): boolean {
   if (conf) return false; // pairato → non è mai standalone (flag orfano ignorato)
-  try { return localStorage.getItem(STANDALONE_KEY) === '1'; } catch { return false; }
+  try {
+    if (localStorage.getItem(STANDALONE_KEY) === '1') return true;
+    if (readStandaloneCookie()) {
+      localStorage.setItem(STANDALONE_KEY, '1');
+      localStorage.setItem(STANDALONE_ERA, '1');
+      return true;
+    }
+  } catch { /* storage disabilitato: resta il cookie */ }
+  return readStandaloneCookie();
 }
 export function enterStandalone(): void {
   // L'utente può arrivare al bottone anche da uno stato "sporco": conf
@@ -139,12 +162,14 @@ export function enterStandalone(): void {
     localStorage.setItem(STANDALONE_KEY, '1');
     localStorage.setItem(STANDALONE_ERA, '1');
   } catch { /* */ }
+  writeStandaloneCookie();
   location.reload();
 }
 // "Collega un PC" dalle Impostazioni: toglie il flag di sessione → torna il
 // gate di pairing. L'era RESTA: è lei a guidare la migrazione :u1→profilo.
 export function exitStandalone(): void {
   try { localStorage.removeItem(STANDALONE_KEY); } catch { /* */ }
+  clearStandaloneCookie();
   location.reload();
 }
 
@@ -221,6 +246,7 @@ export function saveRemoteConf(base: string, token: string, user = 1, devBound =
   try { eraStandalone = localStorage.getItem(STANDALONE_ERA) === '1'; } catch { /* */ }
   try { localStorage.removeItem(STANDALONE_KEY); } catch { /* */ }
   try { localStorage.removeItem(STANDALONE_ERA); } catch { /* */ }
+  clearStandaloneCookie();
   // Un pairing riuscito chiude anche un'eventuale attesa di scelta profilo:
   // il flag residuo rimanderebbe al gate al prossimo boot con conf valida.
   try { localStorage.removeItem(PICK_PROFILE_KEY); } catch { /* */ }
@@ -246,6 +272,7 @@ export function clearRemoteConf(): void {
   // Scollegare il dispositivo riporta al gate (pairing o scelta senza PC):
   // il flag va via — un flag residuo rientrerebbe muto in standalone.
   try { localStorage.removeItem(STANDALONE_KEY); } catch { /* */ }
+  clearStandaloneCookie();
   clearPairCookie(); // una futura icona Home non deve ereditare il token revocato
   swAnnounce(); // conf null → 'mh-pc-clear': anche il SW scorda il token
 }

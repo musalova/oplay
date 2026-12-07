@@ -444,6 +444,25 @@ const audiusStreamUrl = (id: string) => `${AUDIUS}/tracks/${id}/stream?app_name=
 // Auto-riparazione anche in modalità autonoma (replica la logica del PC):
 // 1) videoId → stream validato; 2) se gated/morto, candidati dalla ricerca;
 // 3) ultima spiaggia Audius con match stretto artista+titolo.
+// I brani "Topic" di YT Music sono spesso i più gated dall'anti-bot: per la
+// riparazione i video normali della ricerca generica vanno PRIMA dei song-id
+// musicali, perché un video ufficiale/lyric ha molte più probabilità di
+// restare servibile senza login. La pertinenza resta filtrata artista+titolo.
+export function healCandidateList(music: TrackRef[], generic: TrackRef[], artist: string, title: string, excludeId: string, limit = 5): TrackRef[] {
+  const all = dedupe([...generic, ...music]).filter((c) => c.videoId && c.videoId !== excludeId);
+  const relevant = all.filter((c) => audiusMatch(c.artist, c.title, artist, title));
+  return (relevant.length ? relevant : all).slice(0, limit);
+}
+
+async function genericVideoSearch(query: string): Promise<TrackRef[]> {
+  try {
+    const yt = await client();
+    const res = await yt.search(query);
+    const out: SearchResult = { songs: [], albums: [], artists: [], playlists: [] };
+    collectVideoFallback(res, out);
+    return dedupe(out.songs);
+  } catch { return []; }
+}
 // Budget complessivo 120s: senza tetto la cascata completa (cascata client +
 // 5 candidati × stessa cascata) su rete scarsa poteva durare minuti.
 // Cache breve del prefetch: vale solo per il brano che sta per partire —
@@ -466,8 +485,12 @@ export async function directPlayStream(videoId: string, artist?: string, title?:
     if (!artist || !title || Date.now() > deadline) { streamEvt('phase', ''); throw e; }
     streamEvt('phase', 'heal'); // la cascata è fallita: si cercano alternative
     try {
-      const res = await directSearch(`${artist} ${title}`, false); // solo brani: serve un videoId, non le categorie
-      for (const c of res.songs.filter((s) => s.videoId && s.videoId !== videoId).slice(0, 5)) {
+      const q = `${artist} ${title}`;
+      const [res, generic] = await Promise.all([
+        directSearch(q, false), // solo brani: serve un videoId, non le categorie
+        genericVideoSearch(q),
+      ]);
+      for (const c of healCandidateList(res.songs, generic, artist, title, videoId)) {
         if (Date.now() > deadline) break;
         try {
           const url = await streamUrl(c.videoId, false, undefined, deadline);

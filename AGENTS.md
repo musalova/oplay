@@ -82,7 +82,7 @@
   questo script li forza con `MH_LIVE=1`. Flaky/rate-limitabili per natura: mai
   in CI. `node scripts/test-live.mjs <file>` per un solo file.
 - `node scripts/make-icon.mjs` — rigenera TUTTE le icone dal logo sorgente `logo/oplay.svg`
-  (simbolo OPLAY anello aperto + Play neon: TILE 84,84 lato 1880; ≤32px TIGHT 290,290 lato 1468): `build/icon.ico` multi-size (≤32px crop stretto), `resources/icon.png`, `public/icon-192/512.png` (+ copia in assets APK),
+  (simbolo OPLAY anello aperto + Play neon: TILE 84,84 lato 1880; ≤32px TIGHT 290,290 lato 1468): `build/icon.ico` multi-size (≤32px crop stretto), `resources/icon.png`, `public/icon-192/512.png` + `apple-touch-icon.png` (180px opaca iOS, + copie in assets APK),
   mipmap Android square/round/`ic_launcher_foreground` (disco sfumato 72%, safe zone 66%),
   splash Android `drawable-*/splash.png` (disco su #0c0a10). `Logo.tsx` e la splash di
   `index.html` usano `./icon-*.png` (path RELATIVI: il desktop carica via file:// —

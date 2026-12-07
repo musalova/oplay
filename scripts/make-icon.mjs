@@ -60,17 +60,18 @@ const discOnCanvas = async (canvas, dFrac, featherFrac = 0.04) => {
 // ── 1. resources/icon.png + src/renderer/public + assets dell'APK ────────────
 mkdirSync(join(root, 'resources'), { recursive: true });
 writeFileSync(join(root, 'resources', 'icon.png'), await tile(256).toBuffer());
+const apkPub = join(root, 'android', 'app', 'src', 'main', 'assets', 'public');
+mkdirSync(apkPub, { recursive: true });
 for (const s of [192, 512]) {
   const buf = await tile(s).toBuffer();
   writeFileSync(join(root, 'src', 'renderer', 'public', `icon-${s}.png`), buf);
-  const apkPub = join(root, 'android', 'app', 'src', 'main', 'assets', 'public');
-  mkdirSync(apkPub, { recursive: true });
   writeFileSync(join(apkPub, `icon-${s}.png`), buf);
 }
 // Apple vuole PNG opaco: il TILE riempie già tutto il quadrato (nessun alpha).
 // iOS scala questa 180px anche per iPad; gli angoli li applica il sistema.
-writeFileSync(join(root, 'src', 'renderer', 'public', 'apple-touch-icon.png'),
-  await tile(180).flatten({ background: '#0c0a10' }).toBuffer());
+const appleIcon = await tile(180).flatten({ background: '#0c0a10' }).toBuffer();
+writeFileSync(join(root, 'src', 'renderer', 'public', 'apple-touch-icon.png'), appleIcon);
+writeFileSync(join(apkPub, 'apple-touch-icon.png'), appleIcon);
 
 // ── 2. build/icon.ico — sotto i 48px crop stretto sulle lettere (leggibilità) ─
 const SIZES = [256, 64, 48, 32, 24, 16];

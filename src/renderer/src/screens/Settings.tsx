@@ -1003,6 +1003,11 @@ export default function Settings() {
                 <div className="font-mono text-accent text-sm mt-0.5 select-all">http://{remoteInfo.ip}:{remoteInfo.port}</div>
               </div>
               <div>
+                <span className="text-txt font-medium">iPhone/iPad:</span> inquadra il QR con la fotocamera,
+                apri il link in Safari e scegli il profilo; poi nella stessa pagina tocca
+                <b className="text-txt"> Condividi → «Aggiungi a schermata Home»</b>. È gratis e non serve un account Apple.
+              </div>
+              <div>
                 <span className="text-txt font-medium">Codice manuale</span> (in alternativa al QR — è il codice admin del PC)
                 <div className="font-mono text-accent text-sm mt-0.5 select-all tracking-widest flex items-center gap-2">
                   {remoteInfo.token}

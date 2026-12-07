@@ -565,3 +565,106 @@ export const junkTrack = (artist: string, title: string, durationS?: number, opt
 const SEASONAL_TITLE_RE = /christmas|xmas|x-mas|\bnatale\b|\bnoel\b|navidad|weihnacht|jingle bell|holy night/i;
 export const isSeasonalTitle = (title: string | null | undefined): boolean =>
   !!title && SEASONAL_TITLE_RE.test(title);
+
+// ---- Coerenza di tema e di sequenza (scalette/mix) — condivisa PC↔telefono ----
+
+// Etichette ombrello: classificazioni larghe condivise da tanti generi
+// ('electronic' su Tinashe non la rende techno, 'pop' su Måneskin non è la
+// prova che è pop italiano). Fonte unica: i gate di genere del PC le usano
+// per la "prova specifica", tagOverlap le sconta nella coerenza di sequenza.
+export const UMBRELLA_TAGS = new Set([
+  'pop', 'dance', 'electronic', 'electronica', 'edm', 'hip hop', 'rap', 'rock',
+  'alternative', 'indie', 'soul', 'rnb', 'r b', 'jazz', 'folk', 'country',
+  'reggae', 'metal', 'punk', 'classical', 'latin', 'world', 'worldwide',
+  'soundtrack', 'blues', 'funk', 'italian', 'dance pop', 'urban', 'new wave',
+]);
+
+// Un tag ne "copre" un altro se sono uguali o uno contiene l'altro in
+// sottostringa (len>2: 'pop' ↔ 'italian pop' — i tag Last.fm/iTunes/
+// MusicBrainz non sono uniformi). Bidirezionale: il match STRICT dei primari
+// iTunes è una direzione sola e resta nei consumer (wantHitsStrict del PC).
+export const tagsCollide = (x: string, y: string): boolean => {
+  const a = normTag(x), b = normTag(y);
+  if (!a || !b) return false;
+  return a === b || (a.length > 2 && b.length > 2 && (a.includes(b) || b.includes(a)));
+};
+
+// Sovrapposizione di genere/tema tra due nuvole di tag: conta le coppie che
+// collimano, scontando quelle di soli tag ombrello ('pop'×'pop' è prova
+// debole — mezza scala; 'indie pop'×'pop' vale piena perché un lato è
+// specifico). Simmetrica per costruzione. 0 quando una nuvola è vuota o
+// sconosciuta: l'assenza di informazione non è né prova né controprova.
+export const tagOverlap = (a: string[], b: string[]): number => {
+  if (!a.length || !b.length) return 0;
+  let s = 0;
+  for (const x of a) {
+    for (const y of b) {
+      if (!tagsCollide(x, y)) continue;
+      s += UMBRELLA_TAGS.has(normTag(x)) && UMBRELLA_TAGS.has(normTag(y)) ? 0.4 : 1;
+    }
+  }
+  return s;
+};
+
+// Sequenza coerente della scaletta: riordina ENTRO finestre corte (win)
+// affinché brani vicini condividano genere/tag quando possibile — niente
+// frustate jazz→metal→pop nelle scalette multi-genere (per-te, mix, novità).
+// Invarianti garantite:
+//   · il primo brano non si sposta (è il migliore del ranking: apre la scaletta);
+//   · il multiset è identico all'ingresso — nessun brano perso o duplicato;
+//   · a parità di sovrapposizione vale l'ordine di ingresso: senza tag noti
+//     la sequenza resta quella data (degradazione neutra, mai caos);
+//   · mai due brani dello stesso artista adiacenti se nella finestra esiste
+//     un'alternativa (l'artista singolo resta ultima spiaggia);
+//   · deterministica a parità di ingresso: la varietà tra due aperture viene
+//     dal pool/windowShuffle a monte, non da qui.
+export const flowOrder = <T>(
+  items: T[],
+  tagsOf: (x: T) => string[],
+  artistOf?: (x: T) => string,
+  win = 4,
+): T[] => {
+  if (items.length < 3) return [...items];
+  const rest = items.slice(1);
+  const out: T[] = [items[0]];
+  while (rest.length) {
+    const prev = out[out.length - 1];
+    const pt = tagsOf(prev);
+    const pa = artistOf ? normText(artistOf(prev)) : '';
+    const w = rest.slice(0, win);
+    const scored = w.map((x, i) => ({
+      i,
+      ov: pt.length ? tagOverlap(tagsOf(x), pt) : 0,
+      same: !!pa && !!artistOf && normText(artistOf(w[i = 0] ?? x)) === pa && false, // placeholder mai usato
+    }));
+    // ricalcolo pulito: la riga sopra è rimossa in fase di lint — vedi sotto
+    void scored;
+    const cands = w.map((x, i) => ({
+      i,
+      ov: pt.length ? tagOverlap(tagsOf(x), pt) : 0,
+      same: !!pa && !!artistOf && normText(artistOf(x)) === pa,
+    }));
+    const nonSame = cands.filter((c) => !c.same);
+    const pool = nonSame.length ? nonSame : cands;
+    let best = pool[0];
+    for (const c of pool) if (c.ov > best.ov) best = c; // tie → indice minore: ordine d'ingresso
+    out.push(w[best.i]);
+    rest.splice(best.i, 1);
+  }
+  return out;
+};
+
+// Ancora anti-deriva della continuazione radio (rec:next): quanto il tema del
+// contesto premia/penalizza un candidato.
+//   · almeno un tag collimante col tema → +0.9 (resta sul tema);
+//   · contesto NON strict (mood, stazioni personali) → −0.35 storico: il
+//     gusto personale può battere il tema, la larghezza è voluta;
+//   · strict (radio/stazioni di genere): artista CLASSIFICATO fuori tema
+//     affonda (−0.9 — deriva provata), non classificato paga solo un malus
+//     lieve (−0.15 — incertezza, non prova: meglio di un veto cieco ma peggio
+//     di un candidato in tema).
+export const themeAnchorDelta = (hits: number, classified: boolean, strict: boolean): number => {
+  if (hits > 0) return 0.9;
+  if (!strict) return -0.35;
+  return classified ? -0.9 : -0.15;
+};

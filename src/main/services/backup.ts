@@ -22,7 +22,9 @@ interface BackupFile {
 
 // Traccia di playlist non presente in libreria al momento dell'import:
 // il chiamante la fa scaricare e aggiungere (handlers.addRefToPlaylist).
-export type MissingTrackFn = (plId: number, t: { videoId: string; title: string; artist: string; thumbnail?: string; durationS?: number }) => void;
+// position: l'indice originale nella playlist del backup — serve a
+// ricostruire l'ORDINE esatto anche se i download finiscono in disordine.
+export type MissingTrackFn = (plId: number, t: { videoId: string; title: string; artist: string; thumbnail?: string; durationS?: number }, position?: number) => void;
 
 export function exportBackup(u: number): BackupFile {
   const db = getDb();
@@ -122,10 +124,15 @@ export function importBackup(raw: unknown, u: number, onMissing?: MissingTrackFn
     for (const tr of p.tracks) {
       // Tracce già in libreria: ricollegate subito. Le altre (backup portato su
       // un PC nuovo, o fatto dal telefono) vengono scaricate e aggiunte al 'done'.
+      // pos avanza SEMPRE, anche per i mancanti: riserva il loro posto — il
+      // download che finisce in disordine si inserisce alla SUA posizione
+      // (con shift), non in coda: prima l'ordine della playlist importata
+      // si distruggeva ([A,B,C,D] con B,D da scaricare diventava A,C,B,D).
+      const myPos = pos++;
       const t = tr.videoId ? findTrack.get(tr.videoId) as { id: number } | undefined : undefined;
-      if (t) insPt.run(plId, t.id, pos++);
+      if (t) insPt.run(plId, t.id, myPos);
       else if (onMissing && tr.videoId && !tr.videoId.startsWith('local:') && tr.title && tr.artist) {
-        try { onMissing(plId, { videoId: tr.videoId, title: tr.title, artist: tr.artist, thumbnail: tr.thumbnail, durationS: tr.durationS }); } catch { /* */ }
+        try { onMissing(plId, { videoId: tr.videoId, title: tr.title, artist: tr.artist, thumbnail: tr.thumbnail, durationS: tr.durationS }, myPos); } catch { /* */ }
       }
     }
     nPl++;

@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import { spawn, execFile } from 'child_process';
 import { join, dirname } from 'path';
-import { mkdirSync, existsSync, writeFileSync, readFileSync, copyFileSync, unlinkSync, readdirSync, statSync } from 'fs';
+import { mkdirSync, existsSync, writeFileSync, readFileSync, copyFileSync, unlinkSync, readdirSync, statSync, renameSync } from 'fs';
 import { randomUUID } from 'crypto';
 import { tmpdir } from 'os';
 import type { TrackRef, DownloadJob, DownloadStatus } from '../../shared/types';
@@ -287,9 +287,22 @@ async function runJob(job: DownloadJob): Promise<void> {
       args.push('-metadata', `replaygain_track_gain=${(-18 - lufs).toFixed(2)} dB`);
       args.push('-metadata', `r128_track_gain=${Math.round((-23 - lufs) * 256)}`);
     }
-    args.push(outPath);
+    // Conversione su file temporaneo + spostamento atomico: scrivere
+    // direttamente nel percorso finale lasciava MP3 TRONCHI in libreria a
+    // ogni ffmpeg fallito/interrotto (e corrompeva l'eventuale file
+    // preesistente sovrascritto con -y). Il temp è nello stesso job.id:
+    // la pulizia in finally lo copre se il job muore prima del rename.
+    const tmpOut = join(tmp, `${job.id}.out.mp3`);
+    args.push(tmpOut);
 
     await execP(ffmpegPath(), args);
+    try {
+      renameSync(tmpOut, outPath);
+    } catch {
+      // volumi diversi (TEMP su C:, libreria su D:): copia e rimuovi
+      copyFileSync(tmpOut, outPath);
+      try { unlinkSync(tmpOut); } catch { /* in uso: resta nel temp */ }
+    }
 
     // 4) Registra in libreria: durata reale via ffprobe, copertina in userData/covers
     setStatus(job, 'tagging', 95);
@@ -352,23 +365,31 @@ function runYtDlp(url: string, dir: string, id: string, onPct: (p: number) => vo
     if (ffDir !== '.') args.push('--ffmpeg-location', ffDir);
     args.push('-o', join(dir, `${id}.%(ext)s`), url);
     const proc = spawn(ytDlpPath(), args, { windowsHide: true });
-    // Timeout: un download stallato non deve tenere uno slot occupato per
-    // sempre (2 slot paralleli → un hang bloccava metà della coda)
-    const killer = setTimeout(() => { try { proc.kill(); } catch { /* */ } }, 15 * 60_000);
+    // Timeout di STALLO, non assoluto: yt-dlp stampa progress in continuazione
+    // mentre scarica — 3 minuti di silenzio totale = impuntato (socket appeso),
+    // mentre un download lento ma vivo non viene più ucciso per colpa del
+    // tetto fisso (mixtape lunghi su connessioni lente superavano i 15 min).
+    let lastOut = Date.now();
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastOut > 3 * 60_000) { try { proc.kill(); } catch { /* */ } }
+    }, 15_000);
+    const killer = setTimeout(() => { try { proc.kill(); } catch { /* */ } }, 30 * 60_000); // tetto di sicurezza estremo
     // stderr cresce per tutto il download (progress + warning): su un file da
     // 15 min accumulava MB inutili. Teniamo la coda — cleanErr cerca gli ERROR.
     let err = '';
-    proc.stderr.on('data', (d) => { err = (err + String(d)).slice(-20_000); });
+    proc.stderr.on('data', (d) => { lastOut = Date.now(); err = (err + String(d)).slice(-20_000); });
     proc.stdout.on('data', (d) => {
+      lastOut = Date.now();
       const m = /\[download\]\s+([\d.]+)%/.exec(String(d));
       if (m) onPct(Math.min(58, Math.round(parseFloat(m[1]) * 0.58)));
     });
     proc.on('close', (code) => {
       clearTimeout(killer);
+      clearInterval(watchdog);
       if (code === 0) resolve();
       else reject(new Error(`yt-dlp exit ${code}: ${cleanErr(err).slice(0, 300)}`));
     });
-    proc.on('error', (e) => { clearTimeout(killer); reject(new Error(`yt-dlp non avviato: ${e.message}`)); });
+    proc.on('error', (e) => { clearTimeout(killer); clearInterval(watchdog); reject(new Error(`yt-dlp non avviato: ${e.message}`)); });
   });
 }
 

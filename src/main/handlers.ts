@@ -149,7 +149,7 @@ const prefsSet = (u: number, k: string, v: unknown) => {
 // "Aggiungi a playlist" vale per QUALSIASI brano: se non è in libreria il PC
 // lo scarica e lo aggiunge appena il download finisce. Le attese sono
 // persistite: sopravvivono a un riavvio del PC (la coda download pure).
-interface PendingPlAdd { videoId: string; plId: number; u: number; ts?: number }
+interface PendingPlAdd { videoId: string; plId: number; u: number; ts?: number; pos?: number }
 const plPendingFile = () => join(app.getPath('userData'), 'playlist-pending.json');
 let plPending: PendingPlAdd[] | null = null;
 function loadPlPending(): PendingPlAdd[] {
@@ -163,19 +163,19 @@ function loadPlPending(): PendingPlAdd[] {
 function savePlPending(): void {
   try { writeFileAtomic(plPendingFile(), JSON.stringify(plPending ?? [])); } catch { /* */ }
 }
-function addRefToPlaylist(u: number, plId: number, t: TrackRef): { added: boolean; queued: boolean } {
+function addRefToPlaylist(u: number, plId: number, t: TrackRef, position?: number): { added: boolean; queued: boolean } {
   const lib = (t?.id != null && t.id > 0 ? library.getTrack(t.id, u) : undefined) ?? (t?.videoId ? library.findByVideoId(t.videoId, u) : undefined);
-  if (lib) { library.addToPlaylist(plId, lib.id, u); return { added: true, queued: false }; }
+  if (lib) { library.addToPlaylist(plId, lib.id, u, position); return { added: true, queued: false }; }
   if (!t?.videoId || t.videoId.startsWith('local:')) throw new Error('brano non disponibile per il download');
   if (!library.listPlaylists(u).some((p) => p.id === plId)) throw new Error('Playlist non trovata');
   const job = downloader.enqueue(t, u);
   if (job.status === 'done') {
     const now = library.findByVideoId(t.videoId, u);
-    if (now) { library.addToPlaylist(plId, now.id, u); return { added: true, queued: false }; }
+    if (now) { library.addToPlaylist(plId, now.id, u, position); return { added: true, queued: false }; }
   }
   const list = loadPlPending();
   if (!list.some((x) => x.videoId === t.videoId && x.plId === plId && x.u === u)) {
-    list.push({ videoId: t.videoId, plId, u, ts: Date.now() });
+    list.push({ videoId: t.videoId, plId, u, ts: Date.now(), pos: position });
     savePlPending();
   }
   return { added: false, queued: true };
@@ -188,7 +188,7 @@ downloader.onDownloadDone((job) => {
   savePlPending();
   for (const p of mine) {
     const t = library.findByVideoId(p.videoId, p.u);
-    try { if (t) library.addToPlaylist(p.plId, t.id, p.u); } catch { /* playlist eliminata nel frattempo */ }
+    try { if (t) library.addToPlaylist(p.plId, t.id, p.u, p.pos); } catch { /* playlist eliminata nel frattempo */ }
   }
   notify(IPC.libraryChanged, null);
 });
@@ -457,9 +457,9 @@ function importBackupWithDownloads(data: unknown, u: number) {
     if (!b.profile) throw new Error('Questo backup contiene solo dati del telefono: importalo dall\'app sul telefono');
     data = b.profile;
   }
-  const r = importBackup(data, u, (plId, t) => {
+  const r = importBackup(data, u, (plId, t, pos) => {
     const thumb = t.thumbnail ?? (/^[\w-]{11}$/.test(t.videoId) ? `https://i.ytimg.com/vi/${t.videoId}/mqdefault.jpg` : undefined);
-    addRefToPlaylist(u, plId, { ...t, thumbnail: thumb, source: 'ytmusic' });
+    addRefToPlaylist(u, plId, { ...t, thumbnail: thumb, source: 'ytmusic' }, pos);
   });
   notify(IPC.libraryChanged, null);
   return r;

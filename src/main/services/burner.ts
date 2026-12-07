@@ -286,7 +286,21 @@ function runHelper(args: string[], send: (p: Partial<BurnProgress>) => void, tra
     const proc = spawn(helper(), args, { windowsHide: true });
     let buf = '';
     let failed: string | null = null;
+    // Watchdog anti-stallo: un drive impuntato (firmware/USB) lasciava
+    // BurnHelper appeso per sempre — col mutex chiuso ogni masterizzazione
+    // futura falliva fino al riavvio dell'app. 5 minuti di SILENZIO totale
+    // (né progress né stderr) = impuntato: lead-in/out possono tacere 1-2
+    // minuti, mai 5. Kill + reject → il mutex si libera e il disco è da
+    // buttare comunque, ma il drive torna usabile.
+    let lastNoise = Date.now();
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastNoise > 5 * 60_000) {
+        try { proc.kill(); } catch { /* già morto */ }
+        if (!failed) failed = 'Masterizzatore non risponde da 5 minuti — scrittura interrotta';
+      }
+    }, 20_000);
     proc.stdout.on('data', (d) => {
+      lastNoise = Date.now();
       buf += d;
       let nl: number;
       while ((nl = buf.indexOf('\n')) >= 0) {
@@ -303,13 +317,14 @@ function runHelper(args: string[], send: (p: Partial<BurnProgress>) => void, tra
       }
     });
     let stderrTail = '';
-    proc.stderr.on('data', (d) => { stderrTail = (stderrTail + d).slice(-500); });
+    proc.stderr.on('data', (d) => { lastNoise = Date.now(); stderrTail = (stderrTail + d).slice(-500); });
     proc.on('close', (code) => {
+      clearInterval(watchdog);
       if (failed) reject(new Error(failed));
       else if (code !== 0) reject(new Error(`BurnHelper exit ${code}${stderrTail ? `: ${stderrTail.slice(-200)}` : ''}`));
       else resolve();
     });
-    proc.on('error', (e) => reject(e));
+    proc.on('error', (e) => { clearInterval(watchdog); reject(e); });
   });
 }
 

@@ -139,3 +139,54 @@ describe('backup del profilo — like sui brani scaricati', () => {
     expect(b.remoteLikes).toHaveLength(0);
   });
 });
+
+describe('importBackup — ordine playlist preservato con download in disordine', () => {
+  it('le posizioni restano quelle originali anche se i download finiscono in ordine sparso', async () => {
+    // Brani A e C già in libreria; B e D verranno "scaricati dopo".
+    db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES (?,?,?,?,?)').run('vidA', 'A', 'Art', '/x/a.mp3', 1);
+    db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES (?,?,?,?,?)').run('vidC', 'C', 'Art', '/x/c.mp3', 1);
+    const idOf = (v: string) => (db.prepare('SELECT id FROM tracks WHERE video_id=?').get(v) as { id: number }).id;
+
+    const file = {
+      app: 'masterhype', version: 2, exportedAt: Date.now(), taste: [], remoteLikes: [],
+      playlists: [{ name: 'Mix', kind: 'lista', tracks: [
+        { videoId: 'vidA', title: 'A', artist: 'Art' },
+        { videoId: 'vidB', title: 'B', artist: 'Art' },
+        { videoId: 'vidC', title: 'C', artist: 'Art' },
+        { videoId: 'vidD', title: 'D', artist: 'Art' },
+      ] }],
+    };
+    const missing: { videoId: string; pos?: number }[] = [];
+    backup!.importBackup(file, 1, (_pl, t, pos) => { missing.push({ videoId: t.videoId, pos }); });
+
+    // Posizioni riservate: A=0, C=2 (il posto 1 resta di B); i mancanti portano il loro indice
+    expect(missing).toEqual([{ videoId: 'vidB', pos: 1 }, { videoId: 'vidD', pos: 3 }]);
+    const plId = (db.prepare('SELECT id FROM playlists').get() as { id: number }).id;
+    const order = () => (db.prepare(
+      'SELECT t.video_id v FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id WHERE pt.playlist_id=? ORDER BY pt.position'
+    ).all(plId) as { v: string }[]).map((r) => r.v);
+    expect(order()).toEqual(['vidA', 'vidC']);
+
+    // I download finiscono IN DISORDINE (D prima di B): l'inserimento
+    // posizionale ricostruisce comunque l'ordine originale A,B,C,D.
+    db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES (?,?,?,?,?)').run('vidD', 'D', 'Art', '/x/d.mp3', 1);
+    library!.addToPlaylist(plId, idOf('vidD'), 1, 3);
+    db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES (?,?,?,?,?)').run('vidB', 'B', 'Art', '/x/b.mp3', 1);
+    library!.addToPlaylist(plId, idOf('vidB'), 1, 1);
+    expect(order()).toEqual(['vidA', 'vidB', 'vidC', 'vidD']);
+  });
+
+  it('addToPlaylist posizionale: senza posizione resta accodamento in coda', async () => {
+    db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES (?,?,?,?,?)').run('v1', 'T1', 'A', '/x/1.mp3', 1);
+    db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES (?,?,?,?,?)').run('v2', 'T2', 'A', '/x/2.mp3', 1);
+    db.prepare("INSERT INTO playlists (name,kind,created_at,user_id) VALUES ('P','lista',1,1)").run();
+    const plId = (db.prepare('SELECT id FROM playlists').get() as { id: number }).id;
+    const idOf = (v: string) => (db.prepare('SELECT id FROM tracks WHERE video_id=?').get(v) as { id: number }).id;
+    library!.addToPlaylist(plId, idOf('v1'), 1);
+    library!.addToPlaylist(plId, idOf('v2'), 1);
+    const order = (db.prepare(
+      'SELECT t.video_id v FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id WHERE pt.playlist_id=? ORDER BY pt.position'
+    ).all(plId) as { v: string }[]).map((r) => r.v);
+    expect(order).toEqual(['v1', 'v2']);
+  });
+});

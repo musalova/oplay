@@ -117,10 +117,7 @@ export default function PlayerBar() {
       if (abandoned) useApp.getState().recordRemote(l.t, 'skip', { playedS: l.played });
     }
     autoSkip.current = false;
-    // Anche la durata si resetta: restava quella del brano precedente e uno
-    // skip veloce sul brano nuovo (prima del load dei metadati) classificava
-    // l'ascolto col rapporto sbagliato.
-    l.played = 0; l.last = 0; l.dur = 0;
+    l.played = 0; l.last = 0;
   };
   // Muto del DISPOSITIVO (mai sincronizzato): prima era 'mh-pref-muted' e un
   // muto premuto sul PC azzerava l'audio del telefono — dove non esisteva
@@ -230,7 +227,11 @@ export default function PlayerBar() {
     o.dataset.vid = nxt.videoId;
     srcOf(nxt).then(async (r) => {
       if (gen !== xfGen.current || useApp.getState().player.current?.videoId !== fromVid) return;
-      o.src = await eqSrc(r.url);
+      // Ri-controllo dopo eqSrc: la finestra asincrona può scavallare un
+      // cambio brano — senza, lo stream vecchio sovrascrive l'elemento del nuovo.
+      const url = await eqSrc(r.url);
+      if (gen !== xfGen.current || useApp.getState().player.current?.videoId !== fromVid) return;
+      o.src = url;
       o.dataset.local = r.local ? '1' : '';
       if (r.videoId !== nxt.videoId) { o.dataset.vid = r.videoId; useApp.getState().healVideoId(nxt.videoId, r.videoId); }
       o.volume = 0;
@@ -298,7 +299,15 @@ export default function PlayerBar() {
             if (!useApp.getState().player.current) clearLoading();
             return;
           }
-          o.src = await eqSrc(r.url);
+          // Ri-controllo dopo l'attesa asincrona: uno skip nella finestra di
+          // eqSrc invalida questa run — assegnare o.src qui sovrascriverebbe
+          // il caricamento del brano nuovo sullo stesso elemento.
+          const url = await eqSrc(r.url);
+          if (gen !== xfGen.current || useApp.getState().player.current?.videoId !== vid) {
+            if (manXf.current === gen) manXf.current = -1;
+            return;
+          }
+          o.src = url;
           o.dataset.local = r.local ? '1' : '';
           if (r.videoId !== vid) o.dataset.vid = r.videoId; // auto-riparato: dataset coerente col nuovo id
           o.volume = 0;
@@ -347,7 +356,12 @@ export default function PlayerBar() {
       .then(async (r) => {
         if (useApp.getState().player.current?.videoId !== vid) return; // traccia cambiata nel frattempo
         loadFailedVid.current = '';
-        a.src = await eqSrc(r.url);
+        // eqSrc è asincrono: ri-controllo dopo l'attesa — in uno skip rapido
+        // la run del brano NUOVO può aver già assegnato il suo src; senza il
+        // controllo questo caricamento scaduto lo sovrascrive (audio sbagliato).
+        const url = await eqSrc(r.url);
+        if (useApp.getState().player.current?.videoId !== vid) return;
+        a.src = url;
         a.dataset.local = r.local ? '1' : '';
         if (r.videoId !== vid) {
           // Stream riparato: dataset sul nuovo id così l'effect (ri-innescato
@@ -645,13 +659,19 @@ export default function PlayerBar() {
     srcOf(t, /*skipPc*/ true).then(async (r) => {
       const st = useApp.getState();
       if (st.player.current?.videoId !== vid) return;
+      // eqSrc è asincrono: nella finestra l'utente può cambiare brano —
+      // senza il secondo controllo lo stream riparato del brano VECCHIO
+      // sovrascriveva l'elemento del brano nuovo (audio sbagliato in coda).
+      const url = await eqSrc(r.url);
+      const st2 = useApp.getState();
+      if (st2.player.current?.videoId !== vid) return;
       const a = el();
-      a.src = await eqSrc(r.url);
+      a.src = url;
       a.dataset.vid = r.videoId;
       a.dataset.local = r.local ? '1' : '';
-      if (st.player.playing) void a.play().catch(() => {});
-      if (r.videoId !== vid) st.healVideoId(vid, r.videoId);
-      st.toast('Stream riparato automaticamente', 'info');
+      if (st2.player.playing) void a.play().catch(() => {});
+      if (r.videoId !== vid) st2.healVideoId(vid, r.videoId);
+      st2.toast('Stream riparato automaticamente', 'info');
     }).catch(() => {
       const st = useApp.getState();
       if (st.player.current?.videoId !== vid) return;

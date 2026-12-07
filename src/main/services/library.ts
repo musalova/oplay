@@ -561,9 +561,18 @@ export function renamePlaylist(id: number, name: string, u: number): void {
   getDb().prepare('UPDATE playlists SET name=? WHERE id=?').run(name, id);
 }
 
-export function addToPlaylist(playlistId: number, trackId: number, u: number): void {
+export function addToPlaylist(playlistId: number, trackId: number, u: number, position?: number): void {
   const db = getDb();
   ownPlaylist(playlistId, u);
+  if (position != null) {
+    // Inserimento posizionale (import backup con download in disordine):
+    // shift atomico — le posizioni possono restare sparse, l'ORDINE è ciò
+    // che conta e removeFromPlaylist ricompatta.
+    db.prepare('UPDATE playlist_tracks SET position=position+1 WHERE playlist_id=? AND position>=?').run(playlistId, position);
+    db.prepare('INSERT OR IGNORE INTO playlist_tracks (playlist_id,track_id,position) VALUES (?,?,?)')
+      .run(playlistId, trackId, position);
+    return;
+  }
   const max = db.prepare('SELECT COALESCE(MAX(position),-1) m FROM playlist_tracks WHERE playlist_id=?')
     .get(playlistId) as { m: number };
   db.prepare('INSERT OR IGNORE INTO playlist_tracks (playlist_id,track_id,position) VALUES (?,?,?)')

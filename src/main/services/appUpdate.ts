@@ -3,7 +3,7 @@
 // con i file prodotti da `npm run release` → release/feed/:
 //   latest.yml                 (manifest electron-builder: versione + sha512)
 //   MasterHype-Setup-X.Y.Z.exe (+ .blockmap per il download differenziale)
-//   app-update.json + MasterHype-Android.apk  (stesso feed per i telefoni)
+//   app-update.json + OPLAY-Android.apk  (stesso feed per i telefoni)
 // "Privato ma pubblico": il feed è raggiungibile da ovunque ma basta un path
 // non indovinabile (es. https://server/mh-8f3k2…/) per non esporlo a caso.
 //

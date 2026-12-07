@@ -6,7 +6,7 @@ import type { ServerResponse } from 'node:http';
 // Sorgente aggiornamenti APK servita dal PC ai telefoni pairati.
 // Ogni directory candidata può contenere:
 //   app-update.json   → { versionCode, versionName, file, size, sha256, notes? }
-//   <file>            → l'APK (default 'MasterHype-Android.apk')
+//   <file>            → l'APK (default 'OPLAY-Android.apk')
 // Vince il manifest con versionCode più alto tra tutte le directory valide.
 // Modulo puro (niente electron): le directory le decide il chiamante.
 

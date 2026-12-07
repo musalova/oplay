@@ -321,9 +321,8 @@ export default function Home() {
       {/* Mobile: Impostazioni non è nella barra inferiore → ingranaggio in alto a destra (come Spotify) */}
       <header className="home-header">
         <div>
-          <div className="eyebrow mb-2">Il tuo universo musicale</div>
           <h1>{greet}.</h1>
-          <p>Un nuovo ascolto. Una nuova scoperta.</p>
+          <p>La tua musica, pronta per il CD.</p>
         </div>
         <div className="home-tools">
           <button onClick={() => nav('search')} title="Cerca musica (Ctrl+K)" aria-label="Cerca musica" className="home-tool"><Search size={17} /></button>
@@ -456,7 +455,7 @@ export default function Home() {
         )}
 
         {/* Statistiche compatte — il tap apre la vista completa degli ascolti */}
-        {stats && (
+        {stats && (stats.trackCount + stats.totalMinutes + stats.burnedCount + stats.playlistCount) > 0 && (
           <button onClick={() => setShowStats(true)} title="Apri le tue statistiche di ascolto"
             className="w-full flex items-center justify-between flex-wrap gap-3 text-sm text-left rounded-2xl px-4 py-3 bg-panel/70 border border-line/80 hover:border-accent/45 hover:bg-panel2/60 transition-all group/stats">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -465,7 +464,7 @@ export default function Home() {
                 { icon: Flame, label: 'minuti', value: stats.totalMinutes },
                 { icon: Disc3, label: 'CD masterizzati', value: stats.burnedCount },
                 { icon: TrendingUp, label: 'playlist', value: stats.playlistCount },
-              ].map(({ icon: Icon, label, value }) => (
+              ].filter(({ value }) => value > 0).map(({ icon: Icon, label, value }) => (
                 <div key={label} className="flex items-center gap-2 text-dim">
                   <Icon size={14} className="text-accent shrink-0" />
                   <span className="font-bold text-txt tabular-nums">{value}</span> {label}

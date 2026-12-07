@@ -38,7 +38,7 @@ export function registerIpc(): void {
     const w = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showSaveDialog(w!, {
       title: 'Esporta report diagnostica',
-      defaultPath: join(app.getPath('documents'), 'masterhype-report.txt'),
+      defaultPath: join(app.getPath('documents'), 'oplay-report.txt'),
       filters: [{ name: 'Report', extensions: ['txt'] }],
     });
     if (r.canceled || !r.filePath) return null;
@@ -51,7 +51,7 @@ export function registerIpc(): void {
     const w = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showSaveDialog(w!, {
       title: 'Esporta profilo OPLAY',
-      defaultPath: join(app.getPath('documents'), 'masterhype-backup.json'),
+      defaultPath: join(app.getPath('documents'), 'oplay-backup.json'),
       filters: [{ name: 'Backup OPLAY', extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return null;

@@ -150,7 +150,18 @@ if (cands.length) {
   for (const [label, tok] of cands) {
     TOKEN = tok;
     try { await publishGithub(); done = true; break; }
-    catch (e) { console.error(`!! Publish GitHub fallito con ${label}:`, e.message); }
+    catch (e) {
+      // 403/404 qui quasi sempre = PAT senza Contents:Write: la cascata è by
+      // design, quindi è una nota e non un errore — l'errore resta solo per i
+      // fallimenti veri (rete, upload, 5xx) o se falliscono TUTTI i token.
+      const noWrite = /HTTP 40[34]/.test(e.message);
+      if (noWrite && cands.length > 1) {
+        console.log(`> ${label}: senza permesso Contents:Write sul repo — passo al token successivo`);
+        if (label === 'GH_TOKEN') console.log('  per riabilitare la PAT: github.com/settings/tokens → fine-grained → Repository permissions → Contents: Read and write');
+      } else {
+        console.error(`!! Publish GitHub fallito con ${label}:`, e.message);
+      }
+    }
   }
   if (!done) console.error('\n!! Publish GitHub fallito con tutti i token — il feed locale resta valido:', join(feed));
 } else {

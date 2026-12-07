@@ -12,7 +12,11 @@
   il token OAuth di GCM va bene in sua vece (scope `repo` = Contents:RW), se
   la PAT dedicata è fine-grained senza quel permesso.
   Verifica scope senza stampare il token: `git credential fill` → header
-  `X-OAuth-Scopes` di `api.github.com/user`.
+  `X-OAuth-Scopes` di `api.github.com/user`. Nella cascata il 403/404 di un
+  candidato è declassato a nota informativa col rimedio (PAT fine-grained →
+  Contents: Read and write): errore solo se falliscono TUTTI i token —
+  permissions.push su /repos riflette l'UTENTE, non il token, quindi non
+  esiste probe read-only affidabile e la prova vera resta il publish.
 - NON in git (vedi `.gitignore`): `resources/bin/*.exe` (yt-dlp/ffmpeg/
   ffprobe/BurnHelper — ffmpeg+ffprobe >100MB file, oltre il limite GitHub;
   fonti in README), `android/keystore.properties` + `android/keystore/`

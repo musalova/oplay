@@ -562,7 +562,11 @@ export const junkTrack = (artist: string, title: string, durationS?: number, opt
 // musica natalizia la cerca o la ama nei gusti — le stazioni A TEMA devono
 // restare sul tema tutto l'anno. Regex volutamente conservativa: niente
 // 'santa' da solo ("Santa Monica" degli Everclear è rock, non Natale).
-const SEASONAL_TITLE_RE = /christmas|xmas|x-mas|\bnatale\b|\bnoel\b|navidad|weihnacht|jingle bell|holy night/i;
+// Le canzoni di Natale senza "christmas/natale" nel titolo scappavano al
+// malus stagionale ("Hey Skinny Santa!" in cima alla stazione Rock, osservato
+// in audit). 'santa' porta eccezioni di toponimi: Santa Monica/Fe/Maria… non
+// sono canzoni natalizie (Everclear, Springsteen).
+const SEASONAL_TITLE_RE = /christmas|xmas|x-mas|\bnatale\b|\bnoel\b|navidad|weihnacht|jingle bell|holy night|\bbabbo natale\b|\bsanta\b(?!\s+(monica|fe|maria|barbara|ana|rosa|clara|cruz|lucia|teresa)\b)|sleigh ride|sleigh bell|\brudolph\b|\bfrosty\b|\bmistletoe\b/i;
 export const isSeasonalTitle = (title: string | null | undefined): boolean =>
   !!title && SEASONAL_TITLE_RE.test(title);
 

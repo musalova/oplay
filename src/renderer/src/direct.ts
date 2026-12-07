@@ -4,6 +4,7 @@ import type { SearchResult, TrackRef, LyricsResult, PlayStreamResult, ArtistPage
 import { collect, flattenShelves, toTrack, toAlbum, toArtist, toPlaylist, dedupe, text, thumbOf, audiusMatch, finalizeSearch, applySearchFilters, rankArtists, searchSuggestions, collectVideoFallback, isEmptyPageError, parseHealth } from '../../shared/ytparse';
 import { enqueueIssue, noteClientSample, drainFieldDiag } from './fieldDiag';
 import ytClientsJson from '../../shared/yt-clients.json';
+import { CLOUD_RELAY_CLIENT, cloudRelayMediaUrl, cloudRelayUrl, isGoogleVideoUrl } from './cloudRelay';
 
 // Cascata dei client Innertube. Ordine di base in shared/yt-clients.json;
 // il feed pubblico (app-update.json → update.ts) può portare `ytClients`
@@ -31,6 +32,57 @@ export function learnYtClients(list: unknown): void {
   if (ok.length) try { localStorage.setItem(YT_CLIENTS_KEY, JSON.stringify(ok)); } catch { /* */ }
 }
 
+
+// Header che il relay può inoltrare senza diventare un proxy generico.
+// Origin/Referer/User-Agent sono vietati ai browser: li aliasamo x-mh-* e il
+// Worker li ripristina lato server (stesso pattern dei proxy youtubei.js).
+const RELAY_DIRECT_HEADERS = new Set([
+  'accept', 'accept-language', 'content-type', 'range', 'if-range',
+  'if-none-match', 'if-modified-since', 'x-user-agent', 'dnt',
+]);
+
+function relayForwardable(name: string): boolean {
+  const n = name.toLowerCase();
+  return RELAY_DIRECT_HEADERS.has(n) || n.startsWith('x-goog-') || n.startsWith('x-youtube-');
+}
+
+async function fetchThroughCloudRelay(input: string | Request | URL, init?: RequestInit): Promise<Response | null> {
+  const isReq = typeof Request !== 'undefined' && input instanceof Request;
+  const target = isReq ? (input as Request).url
+    : typeof input === 'string' ? input : String(input);
+  const method = (init?.method ?? (isReq ? (input as Request).method : 'GET')).toUpperCase();
+  // googlevideo passa da /media (quota separata: l'<audio> fa range request);
+  // API YouTube/player/PoToken passano da /proxy.
+  const media = isGoogleVideoUrl(target) && (method === 'GET' || method === 'HEAD');
+  const relay = cloudRelayUrl(target, media);
+  if (!relay) return null;
+
+  const incoming: Record<string, string> = {
+    ...(isReq ? Object.fromEntries((input as Request).headers.entries()) : {}),
+    ...(init?.headers ? Object.fromEntries(new Headers(init.headers).entries()) : {}),
+  };
+  const headers = new Headers();
+  headers.set('x-oplay-client', CLOUD_RELAY_CLIENT);
+  for (const [rawName, value] of Object.entries(incoming)) {
+    const n = rawName.toLowerCase();
+    if (n === 'origin') headers.set('x-mh-origin', value);
+    else if (n === 'referer') headers.set('x-mh-referer', value);
+    else if (n === 'user-agent') headers.set('x-mh-user-agent', value);
+    else if (relayForwardable(n)) headers.set(n, value);
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let body: any = init?.body;
+  if (body == null && isReq && method !== 'GET' && method !== 'HEAD') {
+    body = await (input as Request).clone().arrayBuffer().catch(() => undefined);
+  }
+  const out: RequestInit = { ...(init ?? {}), method, headers };
+  if (method !== 'GET' && method !== 'HEAD' && body != null) out.body = body;
+  if (!out.signal && isReq) out.signal = (input as Request).signal;
+  (window as unknown as { __mhFetchLast?: string }).__mhFetchLast = `${method} relay:${target.slice(0, 108)}`;
+  return fetch(relay, out);
+}
+
 // Modalità autonoma del telefono: quando il PC è spento/irraggiungibile ma il
 // telefono ha internet, l'app parla DIRETTAMENTE con YouTube (ricerca, stream,
 // radio, testi) — stessa esperienza Spotify. youtubei.js risolve il build
@@ -40,14 +92,19 @@ export function learnYtClients(list: unknown): void {
 // CORS: le API Innertube e googlevideo non rispondono con ACAO — in un browser
 // fetch() verso di loro fallisce. Nell'APK Android le richieste passano da
 // CapacitorHttp (HTTP nativo OkHttp): il CORS non esiste a quel livello.
-// In un browser normale la modalità autonoma è degradata: playback <audio>
-// funziona (il media non richiede CORS), ma ricerca/download diretti no —
-// il server del PC resta la via primaria.
+// Nei browser (iPhone Safari compreso) mhFetch instrada solo gli host YouTube
+// della allowlist attraverso il relay cloud; tutto il resto resta diretto.
+// Gli URL googlevideo risolti dal relay sono IP-bound verso Cloudflare: anche
+// la riproduzione media passa quindi dallo stesso relay, con i byte in streaming.
 
 export async function mhFetch(input: string | Request | URL, init?: RequestInit): Promise<Response> {
   // IMPORTANTE: youtubei.js passa un Request (o URL) e mette `body` in init
   // SENZA method — il metodo vive nel Request. Serve estrarre tutto.
-  if (!Capacitor.isNativePlatform()) return fetch(input as RequestInfo, init);
+  if (!Capacitor.isNativePlatform()) {
+    const relayed = await fetchThroughCloudRelay(input, init);
+    if (relayed) return relayed;
+    return fetch(input as RequestInfo, init);
+  }
   const isReq = typeof Request !== 'undefined' && input instanceof Request;
   const url = isReq ? (input as Request).url
     : typeof input === 'string' ? input : String(input); // URL → href
@@ -306,7 +363,8 @@ async function streamUrl(videoId: string, wantVideo = false, maxH?: number, dead
           ydbg('picked', `${c}|${(f as any).mime_type}`);
           noteClientSample(c, performance.now() - tc, true);
           cascadeOk();
-          return stamp(u);
+          const directUrl = stamp(u);
+          return Capacitor.isNativePlatform() ? directUrl : cloudRelayMediaUrl(directUrl);
         }
       }
       ydbg(c, `fmts:${pool.length} [${mimes}] probed:${probed}`);
@@ -523,11 +581,25 @@ export async function directUpNext(videoId: string): Promise<TrackRef[]> {
   return dedupe(flattenShelves(feed).map((i) => toTrack(i)).filter((t): t is TrackRef => !!t));
 }
 
+// Cache breve in-sessione: su 4G ogni Explore risparmiata è un secondo e
+// traffico in meno — le classifiche non cambiano in minuti. In-flight dedup.
+const CHARTS_TTL_MS = 10 * 60_000;
+let chartsCache: { at: number; list: TrackRef[] } | null = null;
+let chartsInflight: Promise<TrackRef[]> | null = null;
+
 export async function directCharts(): Promise<TrackRef[]> {
-  const yt = await client();
-  // youtubei.js v18: niente più getTrending → feed Explore (classifiche/novità)
-  const explore = await yt.music.getExplore();
-  return dedupe(flattenShelves(explore).map((i) => toTrack(i)).filter((t): t is TrackRef => !!t)).slice(0, 60);
+  if (chartsCache && Date.now() - chartsCache.at < CHARTS_TTL_MS) return chartsCache.list;
+  if (!chartsInflight) {
+    chartsInflight = (async () => {
+      const yt = await client();
+      // youtubei.js v18: niente più getTrending → feed Explore (classifiche/novità)
+      const explore = await yt.music.getExplore();
+      const list = dedupe(flattenShelves(explore).map((i) => toTrack(i)).filter((t): t is TrackRef => !!t)).slice(0, 60);
+      if (list.length) chartsCache = { at: Date.now(), list };
+      return list;
+    })().finally(() => { chartsInflight = null; });
+  }
+  return chartsInflight;
 }
 
 export async function directArtistTop(browseId: string): Promise<TrackRef[]> {

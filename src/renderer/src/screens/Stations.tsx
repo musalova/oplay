@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Radio, AudioLines, RefreshCw, Shuffle, ArrowLeft, ListMusic } from 'lucide-react';
 import { useApp } from '../store';
@@ -8,7 +8,7 @@ import { SectionTitle, Empty, LoadingState } from '../components/common';
 import TrackRow from '../components/TrackRow';
 import { STATIONS } from '../../../shared/types';
 import type { StationDef, TrackRef } from '../../../shared/types';
-import { cacheAuto, offlineStation, offlineRadio, cleanTags, stationOfflineFresh } from '../offlineRec';
+import { cacheAuto, cachedAuto, offlineStation, offlineRadio, cleanTags, stationOfflineFresh } from '../offlineRec';
 import { pcGone } from '../remote';
 import { pushBack } from '../backStack';
 import { displayTag } from '../../../shared/taste';
@@ -87,22 +87,52 @@ function StationDetail({ sel }: { sel: StationSel }) {
   const { openStation, playStation, toast } = useApp();
   const [tracks, setTracks] = useState<TrackRef[]>([]);
   const [loading, setLoading] = useState(true);
+  // refreshing: contenuto già visibile, rigenerazione in volo — niente
+  // skeleton, solo la rotellina sul pulsante Rigenera.
+  const [refreshing, setRefreshing] = useState(false);
   const meta = useMemo(() => selMeta(sel), [sel]);
   const key = selKey(sel);
+  // Generazione corrente: le risposte di una stazione abbandonata (cambio
+  // selezione mentre la rete lavora) non devono mai scrivere la lista.
+  const genRef = useRef(0);
+  const tracksRef = useRef<TrackRef[]>([]);
+  const setList = (t: TrackRef[]) => { tracksRef.current = t; setTracks(t); };
 
   const load = async (regen = false) => {
-    setLoading(true);
+    const gen = ++genRef.current;
+    const alive = () => genRef.current === gen;
     const ck = sel.kind === 'station' ? `st:${sel.id}` : `radio:${sel.radioKind}:${sel.value}`;
     // "Rigenera" manda la scaletta corrente: il PC (o il motore locale) la
     // esclude dal pool — scaletta davvero nuova, non la stessa rimescolata.
-    const prev = regen ? tracks : undefined;
+    const prev = regen ? tracksRef.current : undefined;
+    // Stale-while-revalidate: l'ultima scaletta appare SUBITO (aprire una
+    // stazione non è mai più uno schermo di attesa da 10s), quella fresca la
+    // sostituisce appena pronta. Chi nel frattempo ha premuto play non perde
+    // nulla: la coda è una copia scattata al gesto.
+    if (!regen) {
+      const cached = cachedAuto<TrackRef[]>(ck);
+      if (cached?.length) { setList(cached); setLoading(false); setRefreshing(true); }
+      else setLoading(true);
+    } else setRefreshing(true);
+    const finish = (t: TrackRef[] | null | undefined, emptyMsg: string) => {
+      if (!alive()) return;
+      if (t?.length) {
+        setList(t);
+        cacheAuto(ck, t);
+      } else if (!tracksRef.current.length) {
+        // Fresca vuota con cache valida già mostrata: si tiene la cache —
+        // uno zero di rete non cancella la musica dallo schermo. Il toast
+        // serve solo quando non c'e' davvero niente da vedere.
+        toast(emptyMsg, 'info');
+      }
+      setLoading(false);
+      setRefreshing(false);
+    };
     try {
       const t = sel.kind === 'station'
         ? await api().rec.station(sel.id, prev)
         : await api().rec.radio(sel.radioKind, sel.value, prev);
-      setTracks(t);
-      if (t.length) cacheAuto(ck, t);
-      else toast('Stazione vuota, riprova tra poco', 'info');
+      finish(t, 'Stazione vuota, riprova tra poco');
     } catch {
       // PC spento: ultima scaletta generata, poi approssimazione locale
       // (query della stazione / like+libreria cachate / ricerca diretta).
@@ -114,15 +144,14 @@ function StationDetail({ sel }: { sel: StationSel }) {
         : await stationOfflineFresh(ck, () => sel.kind === 'station'
           ? offlineStation(sel.id, s.library, s.remoteLikeList, prev)
           : offlineRadio(sel.radioKind, sel.value, s.library, prev));
-      if (regen && t?.length) cacheAuto(ck, t); // la rigenerazione offline diventa la copia corrente
-      setTracks(t ?? []);
-      if (!t?.length) toast(`Stazione non disponibile — ${pcGone()} e nessuna traccia trovata`, 'info');
-    } finally {
-      setLoading(false);
+      finish(t, `Stazione non disponibile — ${pcGone()} e nessuna traccia trovata`);
     }
   };
 
-  useEffect(() => { void load(); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setList([]); setLoading(true); setRefreshing(false);
+    void load();
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tasto indietro Android: torna alla griglia delle stazioni (come "← Stazioni")
   useEffect(() => pushBack(() => { openStation(null); return true; }), [openStation]);
@@ -163,11 +192,11 @@ function StationDetail({ sel }: { sel: StationSel }) {
               flex items-center gap-2 hover:bg-black/50 transition-colors disabled:opacity-50">
             <Shuffle size={15} /> Mescola
           </button>
-          <button onClick={() => void load(true)} disabled={loading}
+          <button onClick={() => void load(true)} disabled={refreshing || loading}
             className="px-4 py-2.5 rounded-full bg-black/35 border border-white/15 backdrop-blur text-white text-sm font-medium
               flex items-center gap-2 hover:bg-black/50 transition-colors disabled:opacity-50"
             title="Genera una scaletta nuova">
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Rigenera
+            <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> Rigenera
           </button>
         </div>
       </div>
@@ -175,9 +204,9 @@ function StationDetail({ sel }: { sel: StationSel }) {
       {/* Scaletta: skeleton solo al PRIMO caricamento — su "Rigenera" la lista
           resta visibile (il bottone gira) invece di sparire e ricomparire */}
       <div className="p-4 md:p-8 pt-5">
-        {loading && tracks.length > 0 && <LoadingState label="Rinnovo la scaletta…" layout="inline" />}
+        {refreshing && tracks.length > 0 && <LoadingState label="Rinnovo la scaletta…" layout="inline" />}
         {loading && tracks.length === 0 ? <LoadingState label="Sintonizzo la tua stazione…" detail={meta.name} n={8} /> : tracks.length ? (
-          <div className={`bg-panel border border-line rounded-xl divide-y divide-line/50 transition-opacity ${loading ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className="bg-panel border border-line rounded-xl divide-y divide-line/50">
             {tracks.map((t, i) => <TrackRow key={t.videoId + i} t={t} index={i} queue={tracks} radio />)}
           </div>
         ) : (

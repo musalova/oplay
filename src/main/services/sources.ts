@@ -462,6 +462,10 @@ export async function spotifyImportTopArtists(): Promise<string[]> {
 // cambiano); i negativi restano in memoria di sessione — un rate-limit non
 // deve diventare "artista senza genere" per sempre.
 
+// TTL dei NEGATIVI persistenti in artist_genres ('' nella colonna): i positivi
+// non scadono (i generi non cambiano), un negativo riprova dopo una settimana.
+const GENRE_NEG_TTL_MS = 7 * 24 * 3600_000;
+
 const ITG_BLOCK_KEY = 'sys:itunes-blocked';
 const ITG_BLOCK_MS = 10 * 60_000;
 const itgMem = new Map<string, string | null>(); // normArtista → genere (anche negativi, solo sessione)
@@ -514,9 +518,14 @@ export async function itunesArtistGenre(name: string): Promise<string | null> {
   const a = normText(name);
   if (!a) return null;
   if (itgMem.has(a)) return itgMem.get(a) ?? null;
-  const row = getDb().prepare('SELECT itunes FROM artist_genres WHERE artist=?')
-    .get(a) as { itunes: string | null } | undefined;
+  const row = getDb().prepare('SELECT itunes, fetched_at FROM artist_genres WHERE artist=?')
+    .get(a) as { itunes: string | null; fetched_at: number } | undefined;
   if (row?.itunes) { itgMem.set(a, row.itunes); return row.itunes; }
+  // Negativo persistente ('' = lookup completato senza esito): un artista che
+  // iTunes non conosce non ripaga la fetch a ogni rigenerazione di stazione —
+  // la serializzazione del pool da 3 li rendeva secondi veri in fila. TTL 7gg:
+  // un artista che spunta dopo rientra in gioco da solo.
+  if (row && row.itunes === '' && Date.now() - row.fetched_at < GENRE_NEG_TTL_MS) { itgMem.set(a, null); return null; }
   if (itgIsBlocked()) return null;
   return itgSerialize(async () => {
     try {
@@ -529,7 +538,7 @@ export async function itunesArtistGenre(name: string): Promise<string | null> {
       const pick = r.find((x) => normText(x.artistName ?? '') === a) ?? r[0];
       const g = pick?.primaryGenreName ? String(pick.primaryGenreName).toLowerCase() : null;
       itgMem.set(a, g);
-      if (g) upsertArtistGenre(a, { itunes: g });
+      upsertArtistGenre(a, { itunes: g ?? '' });
       return g;
     } catch {
       return null;
@@ -546,12 +555,18 @@ let mbNextAt = 0;
 export async function mbArtistTags(name: string): Promise<string[]> {
   const a = normText(name);
   if (!a) return [];
-  const row = getDb().prepare('SELECT mb FROM artist_genres WHERE artist=?')
-    .get(a) as { mb: string | null } | undefined;
+  const row = getDb().prepare('SELECT mb, fetched_at FROM artist_genres WHERE artist=?')
+    .get(a) as { mb: string | null; fetched_at: number } | undefined;
   if (row?.mb) return row.mb.split('|').filter(Boolean);
-  const wait = mbNextAt - Date.now();
+  // Negativo persistente ('' = risposta ricevuta, nessun tag): il throttle di
+  // MusicBrainz (1 req/s) rendeva ogni re-lookup di artisti senza tag un
+  // secondo pieno in fila — il costo principale delle rigenerazioni a caldo.
+  if (row && row.mb === '' && Date.now() - row.fetched_at < GENRE_NEG_TTL_MS) return [];
+  const nowMb = Date.now();
+  const myTurn = Math.max(nowMb, mbNextAt);
+  mbNextAt = myTurn + 1100; // prenotato subito: il prossimo chiamante sta dopo
+  const wait = myTurn - nowMb;
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  mbNextAt = Date.now() + 1100;
   try {
     const res = await fetch(
       `https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(`artist:"${name}"`)}&fmt=json&limit=1`,
@@ -560,7 +575,7 @@ export async function mbArtistTags(name: string): Promise<string[]> {
     const jr = await res.json() as { artists?: { name?: string; tags?: { name?: string }[] }[] };
     const art = (jr.artists ?? []).find((x) => normText(x.name ?? '') === a) ?? jr.artists?.[0];
     const tags = (art?.tags ?? []).map((t) => String(t.name ?? '').toLowerCase()).filter(Boolean).slice(0, 8);
-    if (tags.length) upsertArtistGenre(a, { mb: tags.join('|') });
+    upsertArtistGenre(a, { mb: tags.join('|') }); // vuota = negativo cache (fetch completata)
     return tags;
   } catch {
     return [];

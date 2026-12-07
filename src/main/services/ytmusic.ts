@@ -193,11 +193,26 @@ export async function upNext(videoId: string): Promise<TrackRef[]> {
   return dedupe(flattenShelves(feed).map((i) => toTrack(i)).filter((t): t is TrackRef => !!t));
 }
 
+// Cache breve in-sessione: le classifiche non cambiano in minuti, e ogni
+// rigenerazione di novita-te/classifiche ripagava la fetch Explore (1-3s).
+// In-flight dedup: due stazioni generate insieme condividono la stessa fetch.
+const CHARTS_TTL_MS = 10 * 60_000;
+let chartsCache: { at: number; list: TrackRef[] } | null = null;
+let chartsInflight: Promise<TrackRef[]> | null = null;
+
 export async function charts(_country: string): Promise<TrackRef[]> {
-  const client = await getClient();
-  // youtubei.js v18: niente più getTrending -> feed Explore (classifiche/novità)
-  const explore = await client.music.getExplore();
-  return dedupe(flattenShelves(explore).map((i) => toTrack(i)).filter((t): t is TrackRef => !!t)).slice(0, 60);
+  if (chartsCache && Date.now() - chartsCache.at < CHARTS_TTL_MS) return chartsCache.list;
+  if (!chartsInflight) {
+    chartsInflight = (async () => {
+      const client = await getClient();
+      // youtubei.js v18: niente più getTrending -> feed Explore (classifiche/novità)
+      const explore = await client.music.getExplore();
+      const list = dedupe(flattenShelves(explore).map((i) => toTrack(i)).filter((t): t is TrackRef => !!t)).slice(0, 60);
+      if (list.length) chartsCache = { at: Date.now(), list };
+      return list;
+    })().finally(() => { chartsInflight = null; });
+  }
+  return chartsInflight;
 }
 
 export async function albumTracks(browseId: string): Promise<TrackRef[]> {

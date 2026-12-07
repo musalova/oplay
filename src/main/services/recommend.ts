@@ -1149,49 +1149,59 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   const seedTags = def.genre
     ? [def.genre, ...(wantTags ?? []).filter((x) => x !== def.genre)].slice(0, 2)
     : (wantTags ?? []).slice(0, 2);
-  for (const stag of seedTags) {
-    const [tagArtists, tagTracks] = await Promise.all([
-      tagTopArtists(stag).catch(() => [] as string[]),
-      tagTopTracks(stag).catch(() => [] as { title: string; artist: string }[]),
-    ]);
-    tagTracks.slice(0, seedTags.length > 1 ? 7 : 12).forEach((tr, i) => addCand(map, tr.title, tr.artist, 'tagtracks', { rank: i, taste: t }));
-    const ranked = tagArtists.slice(0, 16)
-      .map((a, i) => ({ a, s: 1 / (1 + i) + Math.max(0, (t.artistW.get(norm(a)) ?? 0) / t.maxA) }))
-      .sort((x, y) => y.s - x.s).slice(0, seedTags.length > 1 ? 5 : 8);
-    await mapLimit(ranked, 4, async ({ a, s }) => {
-      for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 2)) {
-        addCand(map, tr.title, tr.artist, 'tag', { sim: s, taste: t });
+  // Le tre fasi di raccolta sono indipendenti e scrivono tutte nello stesso
+  // pool: prima erano in sequenza (semi Last.fm → query → seconda query →
+  // tilt) e i tempi si sommavano — ora corrono insieme e la generazione
+  // costa quanto la fase più lenta, non la somma di tutte.
+  await Promise.all([
+    (async () => {
+      for (const stag of seedTags) {
+        const [tagArtists, tagTracks] = await Promise.all([
+          tagTopArtists(stag).catch(() => [] as string[]),
+          tagTopTracks(stag).catch(() => [] as { title: string; artist: string }[]),
+        ]);
+        tagTracks.slice(0, seedTags.length > 1 ? 7 : 12).forEach((tr, i) => addCand(map, tr.title, tr.artist, 'tagtracks', { rank: i, taste: t }));
+        const ranked = tagArtists.slice(0, 16)
+          .map((a, i) => ({ a, s: 1 / (1 + i) + Math.max(0, (t.artistW.get(norm(a)) ?? 0) / t.maxA) }))
+          .sort((x, y) => y.s - x.s).slice(0, seedTags.length > 1 ? 5 : 8);
+        await mapLimit(ranked, 4, async ({ a, s }) => {
+          for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 2)) {
+            addCand(map, tr.title, tr.artist, 'tag', { sim: s, taste: t });
+          }
+        });
       }
-    });
-  }
-  const res = await searchSongs(def.query ?? `${def.genre} hits`).catch(() => [] as TrackRef[]);
-  res.slice(0, 30).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: i, taste: t }));
-  if (def.genre) {
-    // Seconda query con altra formulazione: '<genere> music' attinge risultati
-    // diversi da '<genere> hits' — i pool di nicchia si allargano (e 'music'
-    // attrae tracce, 'hits' attrae compilation).
-    const res2 = await searchSongs(`${def.genre} music`).catch(() => [] as TrackRef[]);
-    res2.slice(0, 20).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: 30 + i, taste: t }));
-  }
-  if (wantTags?.length) {
-    // Artisti del profilo i cui tag collimano col tema → i loro top brani
-    // entrano come 'tilt' (scoring + dedup li mescolano nel ranking).
-    // Stazione di genere: servono ≥2 tag collimanti — un 'jazz' marginale su
-    // un'artista pop non basta, o entrano hit fuori tema (preferiti d'altro
-    // genere nella stazione jazz). Mood/decennio restano a 1 (larghezza voluta).
-    const needed = def.genre ? 2 : 1;
-    const prof = tasteProfile(u, 'artist').filter((r) => r.weight > 1).slice(0, 18).map((r) => r.value);
-    const matched: string[] = [];
-    await mapLimit(prof, 6, async (a) => {
-      const at = await artistGenreTags(a).catch(() => [] as string[]);
-      if (wantHits(at, wantTags) >= needed) matched.push(a);
-    });
-    await mapLimit(shuffle(matched).slice(0, 4), 3, async (a) => {
-      for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 2)) {
-        addCand(map, tr.title, tr.artist, 'tilt', { taste: t });
-      }
-    });
-  }
+    })(),
+    (async () => {
+      // Le due query corrono in parallelo: '<genere> music' attinge risultati
+      // diversi da '<genere> hits' — i pool di nicchia si allargano (e 'music'
+      // attrae tracce, 'hits' attrae compilation).
+      const q1 = searchSongs(def.query ?? `${def.genre} hits`).catch(() => [] as TrackRef[]);
+      const q2 = def.genre ? searchSongs(`${def.genre} music`).catch(() => [] as TrackRef[]) : Promise.resolve([] as TrackRef[]);
+      const [res, res2] = await Promise.all([q1, q2]);
+      res.slice(0, 30).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: i, taste: t }));
+      res2.slice(0, 20).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: 30 + i, taste: t }));
+    })(),
+    (async () => {
+      if (!wantTags?.length) return;
+      // Artisti del profilo i cui tag collimano col tema → i loro top brani
+      // entrano come 'tilt' (scoring + dedup li mescolano nel ranking).
+      // Stazione di genere: servono ≥2 tag collimanti — un 'jazz' marginale su
+      // un'artista pop non basta, o entrano hit fuori tema (preferiti d'altro
+      // genere nella stazione jazz). Mood/decennio restano a 1 (larghezza voluta).
+      const needed = def.genre ? 2 : 1;
+      const prof = tasteProfile(u, 'artist').filter((r) => r.weight > 1).slice(0, 18).map((r) => r.value);
+      const matched: string[] = [];
+      await mapLimit(prof, 6, async (a) => {
+        const at = await artistGenreTags(a).catch(() => [] as string[]);
+        if (wantHits(at, wantTags) >= needed) matched.push(a);
+      });
+      await mapLimit(shuffle(matched).slice(0, 4), 3, async (a) => {
+        for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 2)) {
+          addCand(map, tr.title, tr.artist, 'tilt', { taste: t });
+        }
+      });
+    })(),
+  ]);
   let cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev), 18);
   // Pre-score economico (fonte+rank, niente rete): ordina CHI vale un lookup
   // — su pool gonfiati dal refill verificare tutti sforava i 45s del telefono.

@@ -125,6 +125,7 @@ interface AppState {
   cycleRepeat: () => void;
   toggleRadio: () => void;
   radioNext: () => Promise<void>;
+  radioPrefetch: () => Promise<void>;
   toggleCrossfade: () => void;
   startStation: (stationId: string) => Promise<void>;
   startRadio: (kind: 'artist' | 'genre', value: string) => Promise<void>;
@@ -202,6 +203,8 @@ let sleepIv: ReturnType<typeof setInterval> | null = null;
 // suonato prima, non all'indice precedente della coda (che è casuale).
 const shufflePlayed = new Set<string>();
 const playHist: string[] = [];
+// Una sola continuazione in volo alla volta: gli skip rapidi non si accodano.
+let radioContInflight = false;
 const newQueueContext = () => { shufflePlayed.clear(); };
 
 // Posizione del brano corrente (secondi), scritta da PlayerBar a ogni
@@ -369,6 +372,9 @@ export const useApp = create<AppState>((set, get) => ({
     // Offline: la scelta va in coda come gli altri segnali — non si perde.
     const ctx = get().searchCtx;
     if (ctx?.ids.has(current.videoId)) void api().yt.searchPick(ctx.query, current).catch(() => queueSearchPick(ctx.query, current));
+    // Radio accesa e coda quasi finita: la continuazione si genera ORA,
+    // mentre questo brano suona — a fine coda i brani freschi sono già lì.
+    void get().radioPrefetch();
   },
   playAt: (index) => {
     const q = get().player.queue;
@@ -531,6 +537,51 @@ export const useApp = create<AppState>((set, get) => ({
     set((s) => ({ player: { ...s.player, crossfade: !s.player.crossfade } }));
   },
   // Radio: la coda è finita → continua con brani simili a quello appena suonato
+  // Prefetch della continuazione: la generazione di rec:next può costare
+  // secondi — se scattasse a coda FINITA l'ascoltatore sentirebbe un buco di
+  // silenzio. Quando restano ≤3 brani la prossima infornata si genera mentre
+  // la musica suona ancora e si appende in coda: la radio non si ferma mai.
+  radioPrefetch: async () => {
+    if (radioContInflight) return;
+    const p = get().player;
+    if (!p.radio || !p.current) return;
+    // In shuffle il "resta da suonare" è il sacchetto non ancora estratto,
+    // non la distanza lineare dall'indice.
+    const remaining = p.shuffle && p.queue.length > 1
+      ? p.queue.length - shufflePlayed.size - 1
+      : p.queue.length - p.queueIndex - 1;
+    if (remaining > 3) return;
+    radioContInflight = true;
+    try {
+      const cur = p.current;
+      const ups = p.stationCtx
+        ? await api().rec.next(cur.videoId, cur.artist, p.stationCtx).catch(() => api().yt.upNext(cur.videoId))
+        : await api().yt.upNext(cur.videoId);
+      const p2 = get().player;
+      if (!p2.radio || !p2.current) return; // radio spenta nel frattempo
+      const seenKeys = new Set(p2.queue.map((x) => trackKey(x.artist, x.title)));
+      const fresh = ups.filter((u) => u.videoId && !p2.queue.some((x) => x.videoId === u.videoId) && !seenKeys.has(trackKey(u.artist, u.title))).slice(0, 15);
+      if (!fresh.length) return;
+      // Append in FONDO senza toccare l'indice (il brano corrente continua):
+      // la trim di cronologia di appendRadioFresh, mai però oltre il corrente.
+      const drop = Math.min(Math.max(0, p2.queue.length - 25), p2.queueIndex);
+      set((s2) => {
+        // Coda sostituita nel frattempo (nuovo play, clear, radioNext): la
+        // continuazione appartiene al contesto vecchio — si butta, non si
+        // deve mai sovrascrivere la musica che l'utente sta sentendo ora.
+        if (s2.player.queue !== p2.queue) return {};
+        return {
+          player: {
+            ...s2.player,
+            queue: drop ? [...p2.queue.slice(drop), ...fresh] : [...p2.queue, ...fresh],
+            queueIndex: s2.player.queueIndex - drop,
+          },
+        };
+      });
+    } catch { /* il fallback a fine coda resta radioNext */ }
+    finally { radioContInflight = false; }
+  },
+
   radioNext: async () => {
     const p = get().player;
     const cur = p.current;

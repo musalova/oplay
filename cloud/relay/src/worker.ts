@@ -13,6 +13,7 @@ export interface RelayEnv {
 }
 
 import { CLIENT_HEADER, CLIENT_VALUE, isYouTubeHost, targetAllowed } from './contract';
+import { DEFAULT_UPDATE_FEED } from '../../../src/shared/updateFeed';
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
@@ -140,10 +141,54 @@ async function limited(env: RelayEnv, key: string, media: boolean): Promise<bool
   }
 }
 
+// Redirect "branded" per i download pubblici condivisi dall'app. I byte NON
+// passano dal Worker: è un 302 verso GitHub Releases, quindi costo zero.
+// L'installer Windows ha la versione nel nome file (OPLAY-Setup-X.Y.Z.exe) e
+// l'URL diretto cambierebbe a ogni release: si risolve latest.yml lato server
+// (cache 10 min in memoria) e si rimanda all'asset corrente. Se GitHub non
+// risponde si ripiega sulla pagina release, che resta sempre valida.
+const RELEASES_PAGE = 'https://github.com/musalova/oplay/releases/latest';
+let exeCache: { url: string; at: number } | null = null;
+
+function redirect(target: string): Response {
+  return new Response(null, {
+    status: 302,
+    headers: { location: target, 'cache-control': 'no-store' },
+  });
+}
+
+async function windowsInstallerUrl(): Promise<string> {
+  if (exeCache && Date.now() - exeCache.at < 10 * 60_000) return exeCache.url;
+  try {
+    const res = await fetch(`${DEFAULT_UPDATE_FEED}/latest.yml`, {
+      headers: { 'user-agent': 'oplay-relay', accept: 'text/plain' },
+    });
+    if (!res.ok) throw new Error(`latest.yml ${res.status}`);
+    const yml = await res.text();
+    const file = /^path:\s*(\S+)\s*$/m.exec(yml)?.[1];
+    if (!file || !/^OPLAY-Setup-[\d.]+\.exe$/.test(file)) throw new Error('path non trovato in latest.yml');
+    const url = `${DEFAULT_UPDATE_FEED}/${encodeURIComponent(file)}`;
+    exeCache = { url, at: Date.now() };
+    return url;
+  } catch {
+    return RELEASES_PAGE;
+  }
+}
+
+async function downloadRedirect(pathname: string, request: Request): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'method_not_allowed' });
+  if (pathname === '/dl/android') return redirect(`${DEFAULT_UPDATE_FEED}/OPLAY-Android.apk`);
+  if (pathname === '/dl/windows') return redirect(await windowsInstallerUrl());
+  return json(404, { error: 'not_found' });
+}
+
 async function handle(request: Request, env: RelayEnv): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/health') {
     return json(200, { ok: true, service: 'oplay-relay' });
+  }
+  if (url.pathname === '/dl/android' || url.pathname === '/dl/windows') {
+    return downloadRedirect(url.pathname, request);
   }
   const media = url.pathname === '/media';
   if (!media && url.pathname !== '/proxy') return json(404, { error: 'not_found' });

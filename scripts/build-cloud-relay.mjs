@@ -16,6 +16,12 @@ if (!existsSync(join(src, 'index.html'))) {
 rmSync(dst, { recursive: true, force: true });
 cpSync(src, dst, { recursive: true });
 
+// Pagine statiche fuori dalla SPA: /download (hub con i bottoni per piattaforma)
+// e /guida (installazione illustrata). Vivono nel repo sotto cloud/relay/pages
+// e non dipendono dal build del renderer — niente invocazioni Worker, costo 0.
+const pages = join(root, 'cloud', 'relay', 'pages');
+if (existsSync(pages)) cpSync(pages, dst, { recursive: true });
+
 function count(dir) {
   let n = 0;
   for (const name of readdirSync(dir)) {

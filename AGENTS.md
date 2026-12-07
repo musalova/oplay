@@ -832,7 +832,19 @@
   standalone, SW, ricerca, playback, seek, PoToken):
   `node scripts/audit-cloud-relay-browser.mjs <url>`. La sorgente dell'URL
   cucito è `src/shared/cloud-relay.json`; su workers.dev il renderer si
-  auto-scopre same-origin anche con URL vuoto.
+  auto-scopre same-origin anche con URL vuoto — e ha precedenza sull'URL
+  cucito: una preview/staging testa il PROPRIO /proxy, non produzione.
+  Il Worker espone anche redirect branded `/dl/android` e `/dl/windows`
+  (302 verso GitHub Releases: quello Windows risolve latest.yml con cache
+  10min, fallback sulla pagina release) — sono i link stabili condivisi
+  dall'app. Pagine statiche fuori-SPA in `cloud/relay/pages/`: `/download`
+  (hub per-piattaforma con auto-rilevamento) e `/guida` (installazione
+  illustrata — screenshot REALI catturati dalla produzione con
+  `scripts/capture-guide-screens.mjs`, rigenerarli dopo cambi UI). Lo SW
+  deve bypassarle sempre: cacharle come index.html avvelena il boot offline.
+  Lato app: `src/shared/downloadLinks.ts` deriva i link dal relay base e
+  `components/ShareCard.tsx` (Impostazioni → Condividi OPLAY) li mostra con
+  copia/navigator.share/QR — test in tests/download-links.test.ts.
 - **Standalone**: `mh-standalone` in localStorage (remote.ts). `isStandalone()`
   = flag && nessuna conf — `isOnline()` è `online && !!conf` quindi in standalone
   è SEMPRE false → tutta la macchina offline esistente scatta da sola (ytCall→

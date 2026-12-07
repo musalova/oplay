@@ -39,6 +39,50 @@ describe('allowlist del relay cloud', () => {
   });
 });
 
+describe('redirect download pubblici', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("android: 302 diretto all'APK del feed senza toccare la rete", async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal('fetch', upstream);
+    const res = await worker.fetch(new Request(`${RELAY}/dl/android`), {});
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://github.com/musalova/oplay/releases/latest/download/OPLAY-Android.apk');
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("windows: risolve latest.yml e rimanda all'installer della release corrente", async () => {
+    const yml = [
+      'version: 9.9.9',
+      'files:',
+      '  - url: OPLAY-Setup-9.9.9.exe',
+      '    sha512: abc',
+      'path: OPLAY-Setup-9.9.9.exe',
+      '',
+    ].join('\n');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(yml, { status: 200 })));
+    const res = await worker.fetch(new Request(`${RELAY}/dl/windows`), {});
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://github.com/musalova/oplay/releases/latest/download/OPLAY-Setup-9.9.9.exe');
+  });
+
+  it('windows: se GitHub non risponde ripiega sulla pagina release', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 404 })));
+    // cache del modulo eventualmente popolata dal test precedente: il fallback
+    // si verifica solo a cache fredda — il test forza il modulo fresco.
+    vi.resetModules();
+    const fresh = (await import('../cloud/relay/src/worker')).default;
+    const res = await fresh.fetch(new Request(`${RELAY}/dl/windows`), {});
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://github.com/musalova/oplay/releases/latest');
+  });
+
+  it('rifiuta metodi diversi da GET/HEAD', async () => {
+    const res = await worker.fetch(new Request(`${RELAY}/dl/android`, { method: 'POST' }), {});
+    expect(res.status).toBe(405);
+  });
+});
+
 describe('worker relay', () => {
   afterEach(() => vi.unstubAllGlobals());
 

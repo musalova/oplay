@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guida OPLAY — installazione passo-passo</title>
+<meta name="description" content="Come installare e usare OPLAY gratis su Android, iPhone, iPad, browser e Windows PC — passo per passo, con immagini.">
+<link rel="icon" href="/icon-192.png">
+<style>
+  :root { --bg:#0c0a10; --panel:#16131c; --line:#2a2533; --txt:#f2f2f8; --dim:#9a93a8; --a1:#2dd4bf; --a2:#ff9e3d; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.55; }
+  .wrap { max-width:640px; margin:0 auto; padding:28px 16px 60px; }
+  .hero { text-align:center; margin-bottom:10px; }
+  .hero img { width:64px; height:64px; border-radius:16px; }
+  h1 { font-size:24px; margin:12px 0 4px; text-align:center; }
+  h1 em { font-style:normal; background:linear-gradient(90deg,var(--a1),var(--a2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { text-align:center; color:var(--dim); font-size:13.5px; margin-bottom:20px; }
+  .toc { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:30px; }
+  .toc a { color:var(--a1); text-decoration:none; font-size:13px; font-weight:600; border:1px solid var(--line); border-radius:99px; padding:7px 14px; background:var(--panel); }
+  .toc a:hover { border-color:var(--a1); }
+  h2 { font-size:20px; margin:38px 0 6px; padding-top:14px; border-top:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+  h2 .n { width:30px; height:30px; border-radius:9px; background:rgba(45,212,191,.14); display:inline-flex; align-items:center; justify-content:center; font-size:16px; }
+  .lede { color:var(--dim); font-size:13.5px; margin-bottom:14px; }
+  .step { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin:14px 0; }
+  .step h3 { font-size:15px; margin-bottom:8px; display:flex; gap:9px; align-items:baseline; }
+  .step h3 .k { color:var(--a2); font-weight:800; font-size:13px; flex-shrink:0; }
+  .step p { font-size:13.5px; color:var(--dim); }
+  .step p b, .step li b { color:var(--txt); font-weight:600; }
+  .step ul { margin:8px 0 0 18px; font-size:13.5px; color:var(--dim); }
+  .step li { margin-bottom:4px; }
+  .step img { display:block; width:100%; max-width:340px; margin:12px auto 2px; border-radius:14px; border:1px solid var(--line); }
+  .step img.wide { max-width:100%; }
+  .step .cap { text-align:center; font-size:11px; color:var(--dim); opacity:.75; margin-top:6px; }
+  .note { border-left:3px solid var(--a1); background:rgba(45,212,191,.07); border-radius:0 12px 12px 0; padding:12px 14px; margin:14px 0; font-size:13px; color:var(--dim); }
+  .note b { color:var(--txt); }
+  .warn { border-left:3px solid var(--a2); background:rgba(255,158,61,.07); border-radius:0 12px 12px 0; padding:12px 14px; margin:14px 0; font-size:13px; color:var(--dim); }
+  .warn b { color:var(--txt); }
+  .cta { display:inline-block; margin-top:10px; padding:11px 20px; border-radius:12px; font-weight:700; font-size:14px; background:linear-gradient(90deg,var(--a1),var(--a2)); color:#0c0a10; text-decoration:none; }
+  code { background:rgba(255,255,255,.07); border-radius:6px; padding:1px 7px; font-size:12.5px; word-break:break-all; }
+  .fine { text-align:center; color:var(--dim); font-size:12px; margin-top:44px; }
+  .fine a { color:var(--a1); text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero"><img src="/icon-512.png" alt="OPLAY"></div>
+  <h1>Guida <em>OPLAY</em></h1>
+  <div class="sub">Installazione e primo avvio, passo per passo — gratis, senza account, senza configurazione.</div>
+
+  <div class="toc">
+    <a href="#android">🤖 Android</a>
+    <a href="#iphone">🍎 iPhone e iPad</a>
+    <a href="#windows">🖥️ Windows</a>
+    <a href="#senzapc">☁️ Con o senza PC</a>
+  </div>
+
+  <!-- ==================== ANDROID ==================== -->
+  <h2 id="android"><span class="n">🤖</span> Android — l'app completa</h2>
+  <div class="lede">La versione più completa: download offline, radio, scoperte e musica anche senza PC. Si installa in un minuto.</div>
+
+  <div class="step">
+    <h3><span class="k">1</span> Scarica l'APK</h3>
+    <p>Dalla <a href="/download" style="color:var(--a1)">pagina di download</a> tocca <b>«Scarica l'app Android»</b>: il file <b>OPLAY-Android.apk</b> arriva dal rilascio ufficiale su GitHub.</p>
+    <img src="img/hub-mobile.png" alt="Pagina di download OPLAY con i tre bottoni per piattaforma">
+    <div class="cap">La pagina di download riconosce il tuo dispositivo e mette il suo bottone in cima</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">2</span> Installa il file</h3>
+    <p>Apri il file scaricato (tendina notifiche o app <b>File</b> → Download). Android chiederà il permesso <b>«installa app sconosciute»</b> per il browser: è la procedura normale per qualunque app installata fuori dal Play Store — vale solo per questa installazione.</p>
+    <ul>
+      <li>alla richiesta tocca <b>Impostazioni</b> → attiva <b>«Consenti da questa fonte»</b>;</li>
+      <li>torna indietro e tocca <b>Installa</b>.</li>
+    </ul>
+    <div class="note"><b>È sicuro?</b> OPLAY è open source: il codice è pubblico su GitHub e l'APK viene costruito e firmato dal progetto, non modificato da terzi.</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">3</span> Primo avvio: «Continua senza PC»</h3>
+    <p>Alla prima apertura scegli <b>«Continua senza PC»</b>: ricerca, streaming e download funzionano subito, direttamente sul telefono. Se in futuro vorrai collegare il PC di casa (libreria condivisa e masterizzazione CD) potrai farlo da Impostazioni.</p>
+    <img src="img/m-gate.png" alt="Schermata iniziale di OPLAY col bottone Continua senza PC">
+    <div class="cap">La prima schermata: il bottone grande in basso è la via senza PC</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">4</span> Scegli gli artisti che ami</h3>
+    <p>Al primo avvio l'app ti chiede almeno <b>3 artisti</b>: servono a stazioni, mix e suggerimenti. L'app impara da ogni ascolto e puoi cambiare idea quando vuoi.</p>
+    <img src="img/m-home.png" alt="Home di OPLAY con la scelta degli artisti preferiti">
+    <div class="cap">La home al primo avvio</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">5</span> Cerca, ascolta, scarica</h3>
+    <p>Tocca <b>Cerca</b> in basso e scrivi un brano o un artista: i risultati arrivano da YouTube Music. Tocca ▶ per ascoltare subito; dal menu ⋯ del brano puoi <b>scaricarlo sul telefono</b> per ascoltarlo offline, anche in aereo.</p>
+    <img src="img/m-search.png" alt="Ricerca in OPLAY con risultati da YouTube Music">
+    <div class="cap">La ricerca trova brani, album, artisti e playlist</div>
+    <img src="img/m-player.png" alt="Il player di OPLAY durante l'ascolto">
+    <div class="cap">Il player: copertina, coda, equalizzatore e download</div>
+  </div>
+
+  <!-- ==================== IPHONE ==================== -->
+  <h2 id="iphone"><span class="n">🍎</span> iPhone e iPad — gratis, senza App Store</h2>
+  <div class="lede">Niente store, niente account Apple: OPLAY si installa dalla web app in Safari e diventa un'icona a tutto schermo. Funziona anche senza PC.</div>
+
+  <div class="step">
+    <h3><span class="k">1</span> Apri il link in Safari</h3>
+    <p>Sul telefono apri <b>Safari</b> e vai a:</p>
+    <p style="text-align:center; margin:10px 0"><code>oplay-relay.oplay-music.workers.dev</code></p>
+    <p>o tocca <b>«Apri la web app»</b> dalla <a href="/download" style="color:var(--a1)">pagina di download</a>.</p>
+    <div class="warn"><b>Deve essere Safari.</b> La procedura «Aggiungi a schermata Home» esiste solo lì: se il link si apre in Chrome o dentro un'altra app, copialo e incollalo nella barra di Safari.</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">2</span> Tocca «Continua senza PC»</h3>
+    <p>Alla prima schermata scegli <b>«Continua senza PC»</b>: la musica passa dal cloud di OPLAY, non devi configurare nulla.</p>
+    <img src="img/m-gate.png" alt="Schermata iniziale col bottone Continua senza PC">
+    <div class="cap">Il bottone grande in basso</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">3</span> Aggiungi a schermata Home — subito, dalla stessa pagina</h3>
+    <p><b>Senza cambiare pagina</b>, tocca il tasto <b>Condividi</b> di Safari (il quadrato con la freccia in su) e poi <b>«Aggiungi a schermata Home»</b> → <b>Aggiungi</b>.</p>
+    <img src="img/m-home.png" alt="Il promemoria in-app che guida all'installazione su iPhone">
+    <div class="cap">L'app stessa te lo ricorda al primo avvio</div>
+    <div class="warn"><b>L'ordine conta.</b> iOS fotografa la pagina nel momento in cui crei l'icona: se installi l'icona prima di toccare «Continua senza PC», elimina l'icona e rifai questo passaggio dopo — altrimenti la scelta non viene ricordata.</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">4</span> Apri l'icona OPLAY</h3>
+    <p>L'icona sulla schermata Home apre OPLAY <b>a tutto schermo</b>, come un'app vera: ricerca, streaming e download dei brani funzionano subito. I brani scaricati restano sul telefono e suonano anche offline.</p>
+    <img src="img/m-player.png" alt="Il player della web app durante l'ascolto">
+    <div class="cap">Il player della web app è lo stesso dell'app Android</div>
+    <div class="note"><b>Limiti onesti di iOS:</b> la riproduzione in background dipende da Safari — tieni l'app in primo piano o usa le cuffie col telecomando; se la musica si interrompe bloccando lo schermo, riapri l'icona e riparti dal brano. Chi vuole l'esperienza completa può collegare il PC di casa (passo sotto) o usare Android.</div>
+  </div>
+
+  <!-- ==================== WINDOWS ==================== -->
+  <h2 id="windows"><span class="n">🖥️</span> Windows PC — il centro della tua musica</h2>
+  <div class="lede">La versione completa: libreria, importazione CD, masterizzazione, e il telefono che si collega al PC da tutto il mondo.</div>
+
+  <div class="step">
+    <h3><span class="k">1</span> Scarica l'installer</h3>
+    <p>Tocca <b>«Scarica per Windows»</b> dalla <a href="/download" style="color:var(--a1)">pagina di download</a>: arriva sempre l'ultima versione, anche se il link resta lo stesso.</p>
+    <p style="margin-top:8px"><a class="cta" href="/dl/windows">⬇ Scarica OPLAY per Windows</a></p>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">2</span> Se Windows avvisa: «Esegui comunque»</h3>
+    <p>All'apertura del file Windows SmartScreen può mostrare <b>«PC protetto»</b>: appare per le app gratuite senza certificato editoriale a pagamento — non è un problema del file.</p>
+    <ul>
+      <li>tocca <b>«Ulteriori informazioni»</b>;</li>
+      <li>poi <b>«Esegui comunque»</b>.</li>
+    </ul>
+    <div class="note"><b>Verifica tu stesso:</b> l'installer è pubblico su GitHub insieme al codice sorgente completo — chiunque può controllare cosa fa.</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">3</span> Completa l'installazione</h3>
+    <p>Scegli la cartella (il default va benissimo) e termina: OPLAY si apre da solo e resta disponibile nella tray di sistema — chiudendo la finestra <b>resta attivo in background</b>, così il telefono lo trova sempre. Per uscire davvero: tasto destro sull'icona in tray → <b>Esci</b>.</p>
+    <img class="wide" src="img/d-home.png" alt="OPLAY su Windows dopo l'installazione">
+    <div class="cap">L'app su PC: stessa interfaccia del telefono, più importazione e masterizzazione CD</div>
+  </div>
+
+  <div class="step">
+    <h3><span class="k">4</span> Collega il telefono (opzionale, due minuti)</h3>
+    <p>Col telefono sulla <b>stessa Wi-Fi</b> del PC:</p>
+    <ul>
+      <li>sul PC: <b>Impostazioni → Telefono → Accoppia telefono</b>;</li>
+      <li>nell'app del telefono: il PC appare da solo — tocca il suo nome (o inquadra il QR con la fotocamera);</li>
+      <li>scegli il tuo profilo: gusti, playlist e libreria sono gli stessi del PC.</li>
+    </ul>
+    <div class="note"><b>Anche fuori casa:</b> installa Tailscale gratis su PC e telefono — l'app trova il PC ovunque in automatico. E i brani scaricati sul telefono restano comunque ascoltabili offline.</div>
+  </div>
+
+  <!-- ==================== CON O SENZA PC ==================== -->
+  <h2 id="senzapc"><span class="n">☁️</span> Con PC o senza PC: cosa cambia</h2>
+  <div class="lede">OPLAY funziona in due modi — puoi iniziare senza PC e aggiungerlo quando vuoi, senza perdere nulla.</div>
+  <div class="step">
+    <h3><span class="k">☁️</span> Senza PC — subito, gratis</h3>
+    <p>Ricerca, streaming, radio, scoperte e download offline funzionano dal solo telefono o browser. La musica passa dal relay cloud del progetto: niente da configurare, niente account. I download restano sul dispositivo.</p>
+  </div>
+  <div class="step">
+    <h3><span class="k">🏠</span> Col PC di casa — tutto in più</h3>
+    <p>Libreria condivisa e illimitata, gusti sincronizzati tra tutti i tuoi dispositivi, importazione e <b>masterizzazione CD</b>, statistiche complete. Il PC fa da server: il telefono lo raggiunge in casa e, con Tailscale, ovunque.</p>
+  </div>
+  <div class="fine">
+    OPLAY è gratuito e open source · <a href="https://github.com/musalova/oplay">codice su GitHub</a> · <a href="/download">pagina di download</a>
+  </div>
+</div>
+</body>
+</html>

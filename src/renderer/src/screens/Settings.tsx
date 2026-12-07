@@ -11,6 +11,7 @@ import { useApp } from '../store';
 import { queueSettings, queuePlOp } from '../pendingSync';
 import { clearLocalAgg } from '../localAgg';
 import { SectionTitle, BackLink, Skeleton, LoadingState } from '../components/common';
+import ShareCard from '../components/ShareCard';
 import { usePersistedState } from '../persist';
 import { ACCENTS, ACCENT_KEY, MOTION_KEY, applyAppearance, type AccentId } from '../appearance';
 import { displayTag } from '../../../shared/taste';
@@ -1049,6 +1050,10 @@ export default function Settings() {
           </div>
         )}
       </div>
+
+      {/* Passa-parola: i link /dl/* del relay non scadono e la pagina
+          /download guida l'installazione per ogni piattaforma */}
+      <ShareCard />
 
       <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Fonti suggerimenti (opzionali, gratis)</div>

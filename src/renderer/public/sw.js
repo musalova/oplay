@@ -2,7 +2,7 @@
 // la shell dell'app. API e media vanno SEMPRE in rete (il PC è la fonte).
 // index.html è NETWORK-FIRST: se restasse cache-first un aggiornamento
 // dell'app servirebbe per sempre la vecchia shell con asset hashati spariti.
-const CACHE = 'mh-shell-v4';
+const CACHE = 'mh-shell-v5';
 
 // ---- Proxy /__pc/* verso il PC pairato ----
 // Media (<audio>/<img>) ed EventSource non possono portare header custom: il
@@ -153,13 +153,21 @@ self.addEventListener('fetch', (e) => {
   if (u.pathname.startsWith('/__phone/')) { e.respondWith(servePhoneAudio(u, e.request)); return; }
   // API, media e stream esterni: sempre live, mai in cache
   if (u.pathname.startsWith('/api/') || u.pathname === '/proxy' || u.pathname === '/media' || u.pathname.startsWith('/media/') || u.origin !== location.origin) return;
+  // Pagine statiche del relay (hub download, guida, redirect): NON sono la
+  // shell della SPA — mai intercettarle e MAI finire in cache come index.html
+  // (un giro su /download avvelenava il boot offline dell'app intera).
+  if (u.pathname.startsWith('/download') || u.pathname.startsWith('/guida') || u.pathname.startsWith('/dl')) return;
   if (e.request.method !== 'GET') return;
 
-  // Navigazioni: prima la rete (shell sempre fresca), poi la cache se offline
+  // Navigazioni: prima la rete (shell sempre fresca), poi la cache se offline.
+  // La cache come shell solo per la root vera: la fallback SPA risponde
+  // index.html su qualunque path, ma una pagina statica reale (es. /download)
+  // non deve MAI essere memorizzata come shell dell'app.
   if (e.request.mode === 'navigate' || u.pathname === '/' || u.pathname.endsWith('.html')) {
+    const isShell = u.pathname === '/' || u.pathname === '/index.html';
     e.respondWith(
       fetch(e.request).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/index.html', copy)); }
+        if (res.ok && isShell) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/index.html', copy)); }
         return res;
       }).catch(() => caches.match('/index.html')),
     );

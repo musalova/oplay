@@ -124,6 +124,17 @@ describe('asset statici e service worker del relay', () => {
     expect(sw).toContain("u.pathname === '/media'");
   });
 
+  it('il service worker bypassa le pagine statiche e non le cache come shell', () => {
+    const sw = readFileSync(new URL('../src/renderer/public/sw.js', import.meta.url), 'utf8');
+    // /download, /guida e /dl sono pagine/redirect del relay, NON la SPA:
+    // intercettarle le nasconderebbe e cacharle come index.html avvelenerebbe
+    // il boot offline dell'app (regressione trovata in audit browser reale).
+    expect(sw).toContain("u.pathname.startsWith('/download')");
+    expect(sw).toContain("u.pathname.startsWith('/guida')");
+    expect(sw).toContain("u.pathname.startsWith('/dl')");
+    expect(sw).toContain('res.ok && isShell');
+  });
+
   it('la configurazione pubblica del relay è un URL valido o vuoto in attesa del deploy', () => {
     const cfg = JSON.parse(readFileSync(new URL('../src/shared/cloud-relay.json', import.meta.url), 'utf8')) as { url?: unknown };
     expect(cfg.url === '' || normalizeCloudRelay(cfg.url)).toBeTruthy();

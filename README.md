@@ -33,6 +33,10 @@ tests/          vitest (parser, gusti, sync offline, auth remota, …)
 
 Il PC espone HTTP su `0.0.0.0:48484` **in chiaro per scelta** (LAN domestica): la confidenzialità vera fuori casa è affidata a Tailscale. Le mitigazioni deliberate sono token per-device revocabili, codice QR monouso e nessun token nelle URL.
 
+## Scaricare e condividere OPLAY
+
+La pagina pubblica di download è **`https://oplay-relay.oplay-music.workers.dev/download`**: riconosce il dispositivo di chi la apre e offre il bottone giusto — APK Android, web app per iPhone/iPad/browser, installer Windows (sempre l'ultima versione, i link non scadono). La **guida illustrata passo-passo** è su `…/guida`. Chi usa già l'app trova tutto in **Impostazioni → Condividi OPLAY**, con QR e link da copiare o condividere.
+
 ## Usare OPLAY su iPhone o iPad (gratis)
 
 Non serve un Mac, Xcode né un account Apple Developer. Ci sono due percorsi.

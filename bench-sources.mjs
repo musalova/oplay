@@ -10,7 +10,7 @@ for (const a of artists) {
   const t1 = Date.now();
   const r = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(a)}&entity=musicArtist&limit=3`,{signal:AbortSignal.timeout(10000)});
   const j = await r.json();
-  console.log(`itunes ${a}: ${((Date.now()-t1)/1000).toFixed(2)}s genre=${j.results?.[0]?.primaryGenreName ?? '-'}`);
+  console.log(`itunes ${a}: ${((Date.now()-t1)/1000).toFixed(2)}s genre=${j.results?.[0]?.primaryGenreName ?? '-'} — totale ${el()}s`);
 }
 // musicbrainz: costo singolo
 const t2 = Date.now();

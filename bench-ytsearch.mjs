@@ -12,6 +12,6 @@ for (const q of ['rock hits','rock music']) {
 // upNext — costo nel refill
 const t2 = Date.now();
 try {
-  const r = await yt.music.getUpNext('dQw4w9WgXcQ');
+  await yt.music.getUpNext('dQw4w9WgXcQ');
   console.log(`upNext: ${el(t2)}s`);
-} catch(e) { console.log(`upNext: ${el(t2)}s ERR`); }
+} catch(e) { console.log(`upNext: ${el(t2)}s ERR ${String(e).slice(0,60)}`); }

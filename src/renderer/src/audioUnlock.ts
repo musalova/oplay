@@ -17,6 +17,8 @@
 
 const els: HTMLAudioElement[] = [];
 const unlocked = new WeakSet<HTMLAudioElement>();
+const retryTokens = new WeakMap<HTMLAudioElement, number>();
+let retrySeq = 0;
 let silentSrc: string | null = null;
 
 function silentWav(): string {
@@ -41,7 +43,9 @@ function silentWav(): string {
 
 // PlayerBar registra i suoi due elementi (crossfade A/B) al mount.
 export function registerAudioElement(a: HTMLAudioElement): void {
-  if (!els.includes(a)) els.push(a);
+  if (els.includes(a)) return;
+  els.push(a);
+  a.addEventListener('playing', () => { unlocked.add(a); retryTokens.delete(a); });
 }
 
 // Chiamato SINCRONAMENTE dentro il gesto utente (tap su brano / play).
@@ -50,38 +54,52 @@ export function primeAudioUnlock(): void {
   for (const a of els) {
     if (unlocked.has(a)) continue;
     if (!a.paused) { unlocked.add(a); continue; } // sta suonando: già sbloccato per definizione
-    // Elemento con un brano in pausa: ha già suonato (sbloccato) oppure —
-    // caso raro — non ha mai suonato ma non possiamo sovrascrivere lo src
-    // senza perdere lo stato di pausa; lo copre resilientPlay al bisogno.
-    if (a.dataset.vid) { unlocked.add(a); continue; }
+    // Un brano già caricato in pausa non si può primare senza perdere src e
+    // posizione: il suo play() è sincrono col gesto e lo copre resilientPlay.
+    if (a.dataset.vid) continue;
     try {
       const sil = silentWav();
       a.src = sil;
-      a.volume = 0;
+      // Niente volume=0: il PCM è silenzio digitale esatto. Toccare volume qui
+      // poteva lasciare il brano vero a volume pieno (o muto) nella race con
+      // la risoluzione rapida dello stream.
       const p = a.play();
       void p.then(() => {
-        // Race col percorso veloce: se nel frattempo il brano VERO è stato
-        // assegnato all'elemento (risoluzione in cache, ~100ms su WiFi),
-        // non si tocca NIENTE — il reset ucciderebbe la riproduzione reale.
+        // Il silenzio è partito: l'elemento è sbloccato anche se nel frattempo
+        // il brano vero ha già sostituito lo src (race del percorso veloce).
+        unlocked.add(a);
+        // Se il brano vero è già stato assegnato non si tocca NIENTE — il
+        // reset ucciderebbe la riproduzione reale.
         if (a.src !== sil) return;
-        unlocked.add(a); // sbloccato davvero: il silenzio ha suonato nel gesto
         a.pause();
         a.removeAttribute('src');
         a.load(); // reset: niente clip muto appeso in memoria
-        a.volume = 1;
-      }).catch(() => { if (a.src === sil) a.volume = 1; });
+      }).catch(() => {});
     } catch { /* elemento non pronto: riprova al prossimo gesto */ }
   }
 }
 
 // play() con recupero del rifiuto autoplay: se il browser chiede un gesto,
 // il brano riparte al PRIMO tocco dell'utente ovunque nella pagina —
-// niente più "in riproduzione" muto e senza errori.
-export function resilientPlay(a: HTMLAudioElement | undefined | null): void {
+// niente più "in riproduzione" muto e senza errori. Il retry è legato allo
+// stream tentato (src/videoId) e a shouldRetry: una pausa o un cambio traccia
+// nel frattempo NON devono riaccendere l'audio (invariante ghost-play).
+export function resilientPlay(a: HTMLAudioElement | undefined | null, shouldRetry: () => boolean = () => true): void {
   if (!a) return;
   void a.play().catch((e) => {
     if ((e as DOMException | null)?.name !== 'NotAllowedError') return;
-    const retry = () => { void a.play().catch(() => {}); };
+    if (typeof document === 'undefined') return;
+    const token = ++retrySeq;
+    retryTokens.set(a, token);
+    const src = a.src;
+    const vid = a.dataset.vid ?? '';
+    const retry = () => {
+      if (retryTokens.get(a) !== token) return; // superato da un play più recente
+      retryTokens.delete(a);
+      if (!shouldRetry()) return;
+      if (a.src !== src || (a.dataset.vid ?? '') !== vid) return;
+      void a.play().catch(() => {});
+    };
     document.addEventListener('pointerdown', retry, { once: true, capture: true });
   });
 }

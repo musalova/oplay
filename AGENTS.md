@@ -1311,6 +1311,12 @@
   restituisce al `.then` di `srcOf`: il suo rifiuto ricadrebbe nel `.catch`
   contando due volte lo stesso errore — il canale unico è l'evento `error`
   dell'elemento. Audit: `node scripts/audit-ghost-play.mjs` (15 check CDP).
+- **Autoplay recovery senza ghost-play**: `primeAudioUnlock` non tocca mai
+  `audio.volume` (il WAV priming è silenzio digitale esatto; volume=0/reset a 1
+  poteva sovrascrivere il volume utente nella race WiFi veloce). `resilientPlay`
+  arma il retry solo col token dello stream tentato + `shouldRetry`: una pausa,
+  un cambio traccia o uno src/videoId diverso nel frattempo annullano il retry.
+  MAI tornare a un retry blind al primo pointerdown.
 - **`row-cv` = contain:paint**: `content-visibility:auto` su `.track-row`
   taglia OGNI figlio che eccede i 60px della riga — anche `position:fixed`
   (il containment crea il containing block). Il menu ⋮ di TrackRow vive in un

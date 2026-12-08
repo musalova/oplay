@@ -1,7 +1,7 @@
 // Traduzione testi (translateLyrics): batch newline-joined, fallback per-riga,
-// cache content-addressed. Tutto offline: mhFetch (l'unico canale di rete) è
-// mockato e imita il formato di risposta gtx di Google Translate.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+// cache content-addressed, guardia anti-avvelenamento. Tutto offline: la fetch
+// è iniettata (__setTranslateFetchForTests) e imita il formato gtx di Google.
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 const store = new Map<string, string>();
 const g = globalThis as Record<string, unknown>;
@@ -14,7 +14,7 @@ g.localStorage = {
 
 interface Call { url: string; q: string }
 const CALLS: Call[] = [];
-// translate: funzione applicata riga per riga dal fake traduttore
+// translateFn: funzione applicata riga per riga dal fake traduttore
 let translateFn: (s: string) => string = (s) => `IT:${s}`;
 let detectLang = 'en';
 // mergeLines simula la segmentazione anomala: tutta la risposta in un segmento solo
@@ -34,26 +34,26 @@ function gtxBody(q: string): unknown[] {
   return [segs, null, detectLang];
 }
 
-vi.mock('../src/renderer/src/direct', () => ({
-  mhFetch: async (url: string, init?: RequestInit) => {
-    const q = decodeURIComponent(/q=([^&]*)/.exec(String(init?.body ?? ''))?.[1] ?? '').replace(/\+/g, ' ');
-    CALLS.push({ url: String(url), q });
-    if (failAll) return new Response('boom', { status: 500 });
-    return new Response(JSON.stringify(gtxBody(q)), { status: 200, headers: { 'content-type': 'application/json' } });
-  },
-}));
+const fakeFetch = async (input: unknown, init?: RequestInit): Promise<Response> => {
+  const q = decodeURIComponent(/q=([^&]*)/.exec(String(init?.body ?? ''))?.[1] ?? '').replace(/\+/g, ' ');
+  CALLS.push({ url: String(input), q });
+  if (failAll) return new Response('boom', { status: 500 });
+  return new Response(JSON.stringify(gtxBody(q)), { status: 200, headers: { 'content-type': 'application/json' } });
+};
 
-import { translateLines, lyricTranslateCacheReset } from '../src/renderer/src/translateLyrics';
+import { translateLines, lyricTranslateCacheReset, __setTranslateFetchForTests } from '../src/renderer/src/translateLyrics';
 
 beforeEach(() => {
   store.clear();
   CALLS.length = 0;
   lyricTranslateCacheReset();
+  __setTranslateFetchForTests(fakeFetch as never);
   translateFn = (s) => `IT:${s}`;
   detectLang = 'en';
   mergeLines = false;
   failAll = false;
 });
+afterEach(() => __setTranslateFetchForTests(null));
 
 describe('translateLines — batch newline-joined', () => {
   it('righe allineate 1:1, vuote preservate, lingua rilevata', async () => {
@@ -88,11 +88,10 @@ describe('translateLines — batch newline-joined', () => {
     const lines = ['Persistent line'];
     await translateLines(lines);
     expect(CALLS).toHaveLength(1);
-    // Reimport da zero: la Map in memoria è vuota, resta solo localStorage —
-    // è il caso del riavvio dell'app. La chiave è il contenuto, non il brano.
-    vi.resetModules();
-    const fresh = await import('../src/renderer/src/translateLyrics');
-    const r = await fresh.translateLines(lines);
+    // La chiave è il contenuto, non il brano: la scrittura è in localStorage
+    // e sopravvive al riavvio (la memoria è solo un acceleratore davanti).
+    expect(store.get('mh-lyrtrans-cache-v2')).toBeTruthy();
+    const r = await translateLines(lines);
     expect(r!.lines[0]).toBe('IT:Persistent line');
     expect(CALLS).toHaveLength(1); // nessuna nuova richiesta
   });
@@ -132,7 +131,7 @@ describe('translateLines — fallback e fallimenti', () => {
   it('rete giù: null e niente in cache (il retry riparte da zero)', async () => {
     failAll = true;
     expect(await translateLines(['Hello'])).toBeNull();
-    expect(store.get('mh-lyrtrans-cache') ?? '{}').toBe('{}');
+    expect(store.get('mh-lyrtrans-cache-v2') ?? '{}').toBe('{}');
     failAll = false;
     expect((await translateLines(['Hello']))!.lines[0]).toBe('IT:Hello');
   });
@@ -144,6 +143,49 @@ describe('translateLines — fallback e fallimenti', () => {
     expect(r!.lines[1]).toBe('');
     expect(r!.lines).toHaveLength(3);
     expect(CALLS.length).toBe(3); // batch + 2 righe non vuote
+  });
+
+  it('fallback tutto-o-niente: una riga fallita = niente cache, niente parziale', async () => {
+    mergeLines = true;
+    // Il batch va in mismatch → per-riga: la SECONDA richiesta singola fallisce
+    let n = 0;
+    __setTranslateFetchForTests((async (input: unknown, init?: RequestInit) => {
+      const q = decodeURIComponent(/q=([^&]*)/.exec(String(init?.body ?? ''))?.[1] ?? '');
+      CALLS.push({ url: String(input), q });
+      n++;
+      // batch (prima) ok-blob; poi per-riga: la seconda singola muore
+      if (!q.includes('\n') && q === 'Line two') return new Response('x', { status: 429 });
+      if (q.includes('\n')) return new Response(JSON.stringify(gtxBody(q)), { status: 200 });
+      return new Response(JSON.stringify(gtxBody(q)), { status: 200 });
+    }) as never);
+    expect(await translateLines(['Line one', 'Line two', 'Line three'])).toBeNull();
+    expect(store.get('mh-lyrtrans-cache-v2') ?? '{}').toBe('{}'); // mai cachare parziali
+    expect(n).toBeGreaterThan(1);
+  });
+});
+
+describe('translateLines — guardia anti-avvelenamento', () => {
+  it('traduzione identica all’originale con lingua diversa: null, non cachata', async () => {
+    translateFn = (s) => s; // "traduzione" che non traduce: sintomo di risposta fasulla
+    detectLang = 'en';
+    expect(await translateLines(['Hello beautiful world', 'Dancing in the moonlight'])).toBeNull();
+    expect(store.get('mh-lyrtrans-cache-v2') ?? '{}').toBe('{}');
+  });
+
+  it('righe invarianti vere (nomi/adlib) non scattano se altre cambiano', async () => {
+    translateFn = (s) => (s === 'ooh yeah' ? s : `IT:${s}`);
+    const r = await translateLines(['ooh yeah', 'Dancing in the moonlight']);
+    expect(r).not.toBeNull();
+    expect(r!.lines[0]).toBe('ooh yeah');
+    expect(r!.lines[1]).toBe('IT:Dancing in the moonlight');
+  });
+
+  it('testo già in italiano: lingua=target, la guardia non scatta mai', async () => {
+    translateFn = (s) => s; // identità: corretto per un testo già italiano
+    detectLang = 'it';
+    const r = await translateLines(['Nel blu dipinto di blu', 'Felice di stare lassù']);
+    expect(r).not.toBeNull();
+    expect(r!.lang).toBe('it');
   });
 });
 

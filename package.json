@@ -1,6 +1,6 @@
 {
   "name": "oplay",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "description": "OPLAY - la tua musica, il tuo CD. Ricerca, suggerimenti e masterizzazione.",
   "main": "./out/main/index.js",
   "author": "OPLAY",

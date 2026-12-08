@@ -1263,16 +1263,27 @@
   vive TUTTA nel renderer (`translateLyrics.ts`): endpoint Google Translate
   gratuito `client=gtx` (ACAO *, CSP connect-src già aperta) — UN solo percorso
   per desktop/pairato/autonomo, niente canale IPC/HTTP dedicato, i PC vecchi
-  non c'entrano. Regole: righe unite con '\n' in un unico POST (Google preserva
-  le newline — verificato sul campo, contesto migliore della riga singola),
-  mismatch di conteggio → fallback per-riga (concorrenza 4), allineamento 1:1
-  SEMPRE (karaoke/click-to-seek intatti); cache content-addressed memoria +
-  localStorage `mh-lyrtrans-cache` (cap 80, mai namespacizzata per utente: è il
-  testo del brano, non un dato di profilo); traduzione lazy alla prima selezione
-  — mai scaricarla per chi non la usa; se la lingua rilevata è 'it' la UI mostra
-  la nota "già in italiano"; errore rete → messaggio inline con Riprova, mai
-  cachare i fallimenti. Test offline con mhFetch mockato:
-  tests/translate-lyrics.test.ts; audit rete vera: `node scripts/audit-lyr-translate.mjs`.
+  non c'entrano. **MAI mhFetch/CapacitorHttp per questo endpoint** (bug 0.6.8,
+  misurato su emulatore+telefono): Google fingerprinta il TLS/HTTP2 — le
+  richieste OkHttp native prendono 429 "unusual traffic" SEMPRE, la fetch
+  della WebView (Chromium) e dei browser passa; l'endpoint è CORS-aperto e la
+  fetch plain funziona ovunque compreso l'APK. Altre regole: righe unite con
+  '\n' in un unico POST (Google preserva le newline — verificato sul campo,
+  contesto migliore della riga singola), mismatch di conteggio → fallback
+  per-riga TUTTO-O-NIENTE (una riga fallita = blocco fallito: mezze traduzioni
+  cachate avvelenano per sempre, il contenuto è la chiave e non scade mai);
+  guardia anti-avvelenamento: traduzione identica all'originale con lingua
+  rilevata ≠ target → null, non cachata; allineamento 1:1 SEMPRE (karaoke/
+  click-to-seek intatti); cache content-addressed memoria + localStorage
+  `mh-lyrtrans-cache-v2` (cap 80, mai namespacizzata per utente — v1 invalidata
+  perché potenzialmente avvelenata sui device colpiti dal 429); traduzione lazy
+  alla prima selezione — mai scaricarla per chi non la usa; se la lingua
+  rilevata è 'it' la UI mostra la nota "già in italiano"; errore rete →
+  messaggio inline con Riprova, mai cachare i fallimenti. Test offline con
+  fetch iniettata (`__setTranslateFetchForTests`): tests/translate-lyrics.test.ts;
+  audit rete vera: `node scripts/audit-lyr-translate.mjs` — ma attenzione: su
+  desktop passa SEMPRE (fetch Chromium), il bug Android lo vede solo un test
+  su device/emulatore reale via CDP (scripts/debug-lyr-translate-apk.mjs).
 
 ## Layout responsive — trappola grid (febbraio 2026, NON reintrodurre)
 

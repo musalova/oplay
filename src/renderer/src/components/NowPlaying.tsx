@@ -8,6 +8,7 @@ import { pushBack } from '../backStack';
 import { useApp } from '../store';
 import { CoverImg } from './CoverImg';
 import { LoadingState } from './common';
+import { translateLines, type LyricTranslation } from '../translateLyrics';
 import type { LibraryTrack, LyricsResult, TrackRef } from '../../../shared/types';
 
 const fmtT = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
@@ -202,6 +203,14 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
 }) {
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
   const [lyrLoading, setLyrLoading] = useState(true);
+  // Testo tradotto in italiano: scelta del dispositivo (persistita), traduzione
+  // lazy alla prima richiesta — mai scaricarla per chi non la usa. La cache è
+  // content-addressed dentro translateLines: riaprire lo stesso brano non
+  // costa rete nemmeno a distanza di settimane.
+  const [lyrLang, setLyrLang] = usePersistedState<'orig' | 'it'>('mh-pref-lyr-lang', 'orig');
+  const [tr, setTr] = useState<LyricTranslation | null>(null);
+  const [trState, setTrState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [trRetry, setTrRetry] = useState(0);
   const [vSrc, setVSrc] = useState<string | null>(null);
   const [vFail, setVFail] = useState(false);
   const [vReady, setVReady] = useState(false);
@@ -261,6 +270,26 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
       .catch(() => { if (!dead) setLyrLoading(false); });
     return () => { dead = true; };
   }, [cur.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Traduzione: parte solo quando serve (scelta 'it' + testo trovato). Le righe
+  // sorgente sono quelle sincronizzate se esistono, altrimenti il plain splittato
+  // — l'allineamento 1:1 è garantito dal modulo, quindi karaoke e click-to-seek
+  // continuano a funzionare sui timestamp originali.
+  useEffect(() => {
+    if (lyrLang !== 'it' || !lyrics?.found) { setTr(null); setTrState('idle'); return; }
+    const src = lyrics.synced?.length ? lyrics.synced.map((l) => l.text)
+      : lyrics.plain ? lyrics.plain.split('\n') : null;
+    if (!src?.length) { setTr(null); setTrState('idle'); return; }
+    let dead = false;
+    // Azzera subito: col testo del brano nuovo già in cache la traduzione del
+    // brano precedente non deve mai apparire per qualche frame sulle righe nuove.
+    setTr(null);
+    setTrState('loading');
+    translateLines(src)
+      .then((r) => { if (!dead) { setTr(r); setTrState(r ? 'idle' : 'error'); } })
+      .catch(() => { if (!dead) { setTr(null); setTrState('error'); } });
+    return () => { dead = true; };
+  }, [lyrLang, lyrics, trRetry]);
 
   // Tasto indietro hardware (Android): la vista brano si chiude come con Esc.
   useEffect(() => pushBack(() => { onClose(); return true; }), [onClose]);
@@ -336,6 +365,11 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
   if (synced) for (let i = 0; i < synced.length; i++) { if (synced[i].t <= time + 0.4) actIdx = i; else break; }
   useEffect(() => { actRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [actIdx]);
 
+  // Riga da mostrare: traduzione quando selezionata e pronta, originale in
+  // ogni altro caso (caricamento incluso — il testo non sparisce mai)
+  const trOn = lyrLang === 'it' && tr != null;
+  const lyrLine = (i: number, orig: string) => (trOn ? tr.lines[i] ?? orig : orig);
+
   // Automazione: se il testo non c'è ma la coda sì, mostra direttamente la coda
   useEffect(() => {
     if (!lyrLoading && !lyrics?.found && useApp.getState().player.queue.length > 1) setTab('queue');
@@ -394,11 +428,12 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
           )}
         </div>
       )}
-      {/* Karaoke sovrimpresso in cinema: riga attuale grande + prossima */}
+      {/* Karaoke sovrimpresso in cinema: riga attuale grande + prossima
+          (tradotta se l'utente ha scelto l'italiano nel tab Testo) */}
       {cinema && synced && actIdx >= 0 && (
         <div className="absolute inset-x-0 bottom-[12%] flex flex-col items-center px-8 pointer-events-none">
-          <div key={actIdx} className="text-2xl md:text-4xl font-black text-white text-center leading-tight drop-shadow-[0_2px_18px_rgba(0,0,0,.9)] animate-[fadeUp_.35s_ease]">{synced[actIdx].text}</div>
-          {synced[actIdx + 1] && <div className="mt-2 text-base md:text-xl text-white/55 text-center drop-shadow-lg">{synced[actIdx + 1].text}</div>}
+          <div key={`${actIdx}-${trOn ? 'it' : 'orig'}`} className="text-2xl md:text-4xl font-black text-white text-center leading-tight drop-shadow-[0_2px_18px_rgba(0,0,0,.9)] animate-[fadeUp_.35s_ease]">{lyrLine(actIdx, synced[actIdx].text)}</div>
+          {synced[actIdx + 1] && <div className="mt-2 text-base md:text-xl text-white/55 text-center drop-shadow-lg">{lyrLine(actIdx + 1, synced[actIdx + 1].text)}</div>}
         </div>
       )}
     </motion.div>
@@ -497,11 +532,38 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
                   className={`text-[10px] font-bold uppercase tracking-[0.15em] px-2.5 py-1.5 rounded-md transition-colors
                     ${tab === k ? 'text-white bg-white/10' : 'text-white/50 hover:text-white'}`}>{label}</button>
               ))}
+              {/* Lingua del testo: la scelta resta sul dispositivo e vale anche
+                  per il karaoke in cinema. Visibile solo quando un testo c'è. */}
+              {tab === 'lyr' && lyrics?.found && (
+                <div className="ml-auto flex items-center rounded-md border border-white/10 overflow-hidden shrink-0" role="group" aria-label="Lingua del testo">
+                  {([['orig', 'Originale'], ['it', 'Italiano']] as const).map(([k, label]) => (
+                    <button key={k} onClick={() => setLyrLang(k)}
+                      aria-pressed={lyrLang === k}
+                      className={`text-[9px] font-bold uppercase tracking-wide px-2 py-1 transition-colors
+                        ${lyrLang === k ? 'bg-accent/80 text-white' : 'text-white/45 hover:text-white'}`}>{label}</button>
+                  ))}
+                </div>
+              )}
             </div>
             {tab === 'queue' ? <QueueList /> : (
               <div className="flex-1 overflow-y-auto px-6 pb-10">
                 {lyrLoading && <div className="py-6"><LoadingState label="Cerco il testo…" layout="inline" /></div>}
                 {!lyrLoading && !lyrics?.found && <div className="text-xs text-white/50 py-6 text-center">Testo non trovato per questo brano.</div>}
+                {lyrLang === 'it' && lyrics?.found && trState === 'loading' && (
+                  <div className="pt-3"><LoadingState label="Traduco in italiano…" layout="inline" /></div>
+                )}
+                {lyrLang === 'it' && trState === 'error' && (
+                  <div className="flex items-center gap-2 pt-3 text-[11px] text-white/55">
+                    Traduzione non disponibile — controlla la connessione.
+                    <button onClick={() => setTrRetry((n) => n + 1)}
+                      className="px-2 py-0.5 rounded-md border border-white/15 text-white/80 hover:bg-white/10 transition-colors">
+                      Riprova
+                    </button>
+                  </div>
+                )}
+                {trOn && tr.lang === 'it' && (
+                  <div className="text-[11px] text-white/45 pt-3">Questo testo sembra già in italiano.</div>
+                )}
                 {synced ? (
                   <div className="space-y-1.5 py-3">
                     {synced.map((l, i) => (
@@ -509,12 +571,14 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
                         className={`text-[17px] font-semibold leading-snug py-1 cursor-pointer transition-all duration-300 hover:text-white ${
                           i === actIdx ? 'text-white scale-[1.03] origin-left drop-shadow-[0_0_14px_rgba(255,255,255,.35)]'
                             : i < actIdx ? 'text-white/30' : 'text-white/55'}`}>
-                        {l.text}
+                        {lyrLine(i, l.text)}
                       </div>
                     ))}
                   </div>
                 ) : lyrics?.plain ? (
-                  <div className="text-[15px] leading-relaxed text-white/70 whitespace-pre-line py-3">{lyrics.plain}</div>
+                  <div className="text-[15px] leading-relaxed text-white/70 whitespace-pre-line py-3">
+                    {trOn ? tr.lines.join('\n') : lyrics.plain}
+                  </div>
                 ) : null}
               </div>
             )}

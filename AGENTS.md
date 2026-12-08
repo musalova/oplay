@@ -1257,6 +1257,22 @@
   `/chart/{id}/tracks`, zero-config). `sceneVeto` distingue junk universale
   (karaoke/kids/tribute) e scene REGIONALI calibrate su `settings.country`
   (in India Bollywood è tema, non leak).
+- **Traduzione testi in italiano (dicembre 2026, NON regredire)**: il tab Testo
+  di NowPlaying ha il selettore Originale/Italiano (pref dispositivo
+  `mh-pref-lyr-lang`; il karaoke cinema segue la stessa scelta). La traduzione
+  vive TUTTA nel renderer (`translateLyrics.ts`): endpoint Google Translate
+  gratuito `client=gtx` (ACAO *, CSP connect-src già aperta) — UN solo percorso
+  per desktop/pairato/autonomo, niente canale IPC/HTTP dedicato, i PC vecchi
+  non c'entrano. Regole: righe unite con '\n' in un unico POST (Google preserva
+  le newline — verificato sul campo, contesto migliore della riga singola),
+  mismatch di conteggio → fallback per-riga (concorrenza 4), allineamento 1:1
+  SEMPRE (karaoke/click-to-seek intatti); cache content-addressed memoria +
+  localStorage `mh-lyrtrans-cache` (cap 80, mai namespacizzata per utente: è il
+  testo del brano, non un dato di profilo); traduzione lazy alla prima selezione
+  — mai scaricarla per chi non la usa; se la lingua rilevata è 'it' la UI mostra
+  la nota "già in italiano"; errore rete → messaggio inline con Riprova, mai
+  cachare i fallimenti. Test offline con mhFetch mockato:
+  tests/translate-lyrics.test.ts; audit rete vera: `node scripts/audit-lyr-translate.mjs`.
 
 ## Layout responsive — trappola grid (febbraio 2026, NON reintrodurre)
 

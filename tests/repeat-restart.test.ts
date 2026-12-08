@@ -200,7 +200,7 @@ describe('contratto PlayerBar', () => {
     expect(hook).toBeGreaterThanOrEqual(0);
     const block = src.slice(Math.max(0, hook - 600), hook + 240);
     expect(block).toContain('a.currentTime = 0');
-    expect(block).toContain('resilientPlay(a)'); // play via helper: mai play() nudi (autoplay recovery)
+    expect(block).toContain('resilientPlay(a, playbackStillWanted)'); // play via helper: mai play() nudi (autoplay recovery)
     expect(block).toContain('setTime(0)');
   });
 });

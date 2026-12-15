@@ -263,6 +263,41 @@ async function formatUrl(yt: Yt, f: any): Promise<string | undefined> {
   return typeof u === 'string' && u.startsWith('http') ? u : undefined;
 }
 
+// Ordinamento dei formati solo-audio per il playback: AAC in MP4 (itag
+// 140/139) è compatibile al 100% con iOS Safari e Android WebView — Opus/WebM
+// non lo decodificano affatto (MEDIA_ELEMENT_SRC_NOT_SUPPORTED). canPlay filtra
+// ciò che il browser dichiara di non supportare; se il filtro svuotasse tutto
+// (ambiente sintetico/test) si tiene la lista intera.
+export function rankAudioFormats<T extends { has_audio?: boolean; has_video?: boolean; mime_type?: string; bitrate?: number }>(
+  fmts: T[], canPlay?: (mime: string) => string,
+): T[] {
+  const pool = fmts.filter((f) => f.has_audio && !f.has_video);
+  let filtered = pool;
+  if (canPlay) {
+    const ok = pool.filter((f) => !f.mime_type || canPlay(f.mime_type) !== '');
+    if (ok.length) filtered = ok;
+  }
+  const tier = (mime: string): number => {
+    if (!mime.includes('mp4')) return 2; // es. audio/webm; codecs="opus"
+    if (mime.includes('mp4a') || !mime.includes('codecs=')) return 0; // AAC puro
+    return 1; // mp4 con altri codec (ec-3, opus-in-mp4…)
+  };
+  return [...filtered].sort((a, b) =>
+    tier(String(a.mime_type ?? '')) - tier(String(b.mime_type ?? ''))
+    || (b.bitrate ?? 0) - (a.bitrate ?? 0));
+}
+
+// canPlayType del browser su UN elemento cachato. In Node/test (nessun DOM)
+// risponde 'maybe': nessun formato viene filtrato.
+let canPlayEl: HTMLAudioElement | null = null;
+function browserCanPlayAudio(mime: string): string {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return 'maybe';
+  try {
+    canPlayEl ??= document.createElement('audio');
+    return canPlayEl.canPlayType(mime) || '';
+  } catch { return 'maybe'; }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function formatPool(info: any, wantVideo: boolean, maxH?: number): any[] {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -276,16 +311,7 @@ function formatPool(info: any, wantVideo: boolean, maxH?: number): any[] {
     const capped = maxH ? prog.filter((f: any) => (f.height ?? 0) <= maxH) : prog;
     return capped.length ? capped : prog;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return fmts.filter((f: any) => f.has_audio && !f.has_video)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .sort((a: any, b: any) => {
-      // AAC/M4A prima di Opus/WebM: alcune WebView Android non decodificano
-      // Opus (MEDIA_ELEMENT_SRC_NOT_SUPPORTED sul blob scaricato).
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mp4 = (f: any) => (String(f.mime_type ?? '').includes('mp4') ? 0 : 1);
-      return mp4(a) - mp4(b) || (b.bitrate ?? 0) - (a.bitrate ?? 0);
-    });
+  return rankAudioFormats(fmts, browserCanPlayAudio);
 }
 
 // Il client WEB ormai esige il PoToken su molte richieste: cascata di client

@@ -19,6 +19,7 @@ import { openPairingWindow, pairingOpenLeft, tryPair, mintPairCode, PAIR_CODE_TT
 import { startDiscovery, stopDiscovery } from './discovery';
 import { IPC } from '../shared/types';
 import { gsDecode } from '../shared/eqRelay';
+import { audioMimeForPath } from './mediaMime';
 import { Readable } from 'node:stream';
 
 // Server LAN: rende MasterHype disponibile su telefono/tablet nella stessa
@@ -235,7 +236,8 @@ function serveMedia(req: IncomingMessage, res: ServerResponse, kind: string, id:
   const fp = kind === 'audio' ? t?.filePath : t?.coverPath;
   if (!fp || !existsSync(fp)) { res.writeHead(404); res.end(); return; }
   const size = statSync(fp).size;
-  const type = kind === 'audio' ? 'audio/mpeg' : 'image/jpeg';
+  const type = kind === 'audio' ? audioMimeForPath(fp) : 'image/jpeg';
+  const head = req.method === 'HEAD';
   const pipe = (start?: number, end?: number) => {
     const stream = createReadStream(fp, start != null ? { start, end } : undefined);
     // Il client abortisce lo stream a OGNI seek: senza destroy il file handle
@@ -258,10 +260,12 @@ function serveMedia(req: IncomingMessage, res: ServerResponse, kind: string, id:
       'Content-Type': type, 'Content-Length': end - start + 1,
       'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes',
     });
+    if (head) { res.end(); return; } // Safari su iOS sonda con HEAD prima dello stream
     pipe(start, end);
     return;
   }
   res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes' });
+  if (head) { res.end(); return; }
   pipe();
 }
 

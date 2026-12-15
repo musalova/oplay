@@ -1344,6 +1344,55 @@
   arma il retry solo col token dello stream tentato + `shouldRetry`: una pausa,
   un cambio traccia o uno src/videoId diverso nel frattempo annullano il retry.
   MAI tornare a un retry blind al primo pointerdown.
+
+## Audio su iPhone/iPad (0.7.0+) — invarianti, NON regredire
+
+iOS Safari/WebKit ha regole proprie misurate sul campo; ogni regressione qui
+lascia la web app (Safari o PWA Home-screen) muta o bloccata:
+
+- **UN solo <audio> attivo alla volta**: il play() di un secondo elemento
+  interrompe il primo. Su `isAppleMobile()` `primeAudioUnlock` prima SOLO
+  `els[0]` e `xfAllowed()` è false — il crossfade a due elementi è vietato:
+  tutta la riproduzione resta sull'elemento sbloccato (cambi automatici,
+  radio infinita, lockscreen inclusi). Inoltre `HTMLAudioElement.volume` è
+  READ-ONLY su iOS: i ramp di volume non farebbero nulla e il muto passa
+  SOLO da `element.muted` (mai `volume = 0`).
+- **Gesti validi ≠ pointerdown**: su iOS Safari la user activation per
+  `<audio>.play()` arriva da touchend/click/keydown — un `pointerdown`
+  restituisce ancora NotAllowedError. `resilientPlay` ascolta TUTTI e 4 gli
+  eventi in capture SENZA `{ once: true }`: se pointerdown fallisce i listener
+  restano armati e il touchend/click dello stesso tap avvia la musica.
+  `{ once: true }` sul pointerdown era il bug "muto per sempre".
+- **Resume nel gesto, non nel useEffect**: in ripresa da pausa il `play()`
+  deve partire SINCRONO nel tap (`primeAudioUnlock({ resume: true })` in
+  store.toggle/next) — React post-paint perde la user activation.
+  `targetVid` permette di primare anche un elemento con vid diverso
+  (coda ripristinata al boot, cambio traccia): la vecchia guardia
+  `if (a.dataset.vid) continue` saltava lo sblocco in quei casi.
+- **Clip silenzioso isolato**: `isPrimingAudio()` marca il WAV da 60ms di
+  sblocco; TUTTI gli handler di PlayerBar (time/ended/error/stalled/
+  loadedmetadata + la guardia "già caricato" del load) lo ignorano — i suoi
+  eventi non sono il brano vero (durata 0.06s falsava la seekbar, l'ended
+  saltava tracce, la guardia vid+src lasciava muto il primo brano).
+- **AudioContext suspended/interrupted = silenzio totale con EQ**: su iOS
+  un AudioContext creato in useEffect parte suspended (e va in interrupted
+  dopo lockscreen/chiamata); MediaElementAudioSourceNode dirotta l'audio nel
+  grafo muto PER SEMPRE. `eqResume()` va chiamato dentro ogni gesto utente
+  (primeAudioUnlock/resilientPlay); `eqDisarm()` se eqCanRoute() è false.
+- **Codec: AAC in MP4 sempre prima**: `rankAudioFormats` (direct.ts) filtra
+  via `canPlayType` (webm/opus NON esiste su iOS) e mette `mp4a` davanti a
+  ec-3/opus-in-mp4 anche a bitrate più basso. La probe anti-gating poi
+  valida l'URL — ma il formato scelto deve essere decodificabile.
+- **MIME esatti, mai octet-stream**: AVFoundation rifiuta
+  `application/octet-stream` anche se i byte sono MP3/MP4 validi e con
+  `X-Content-Type-Options: nosniff` un `.m4a` servito `audio/mpeg` viene
+  scartato. sw.js `servePhoneAudio` sniffa i magic bytes quando blob.type è
+  vuoto/octet-stream; `/media/audio/N` del PC usa `audioMimeForPath`
+  (mediaMime.ts) per estensione. Entrambi gestiscono HEAD (corpo nullo,
+  stessi header 200/206 — Safari sonda così prima dello stream).
+- Regressioni coperte: `tests/audio-unlock.test.ts` (gesti, priming, single
+  element, resume) + `tests/iphone-audio.test.ts` (rank formati, eqResume/
+  Disarm, MIME, sniffing sw).
 - **`row-cv` = contain:paint**: `content-visibility:auto` su `.track-row`
   taglia OGNI figlio che eccede i 60px della riga — anche `position:fixed`
   (il containment crea il containing block). Il menu ⋮ di TrackRow vive in un

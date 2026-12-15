@@ -352,7 +352,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   player: { playing: false, queue: [], queueIndex: -1, volume: savedVolume(), ...savedPrefs(), crossfade: savedXf() },
   play: (t, queue, index, radio) => {
-    primeAudioUnlock(); // gesto utente: sblocca l'autoplay PRIMA della risoluzione asincrona
+    primeAudioUnlock({ targetVid: t.videoId }); // gesto utente: sblocca l'autoplay PRIMA della risoluzione asincrona
     // Una lista diversa dalla coda attuale = nuovo contesto: lo shuffle
     // riparte da un giro pulito (playAt/next passano la coda corrente).
     const sameQueue = queue === get().player.queue;
@@ -476,7 +476,9 @@ export const useApp = create<AppState>((set, get) => ({
     }, 5000);
   },
   toggle: () => {
-    primeAudioUnlock(); // il tasto play/pausa è un gesto: finestra di sblocco autoplay
+    // Solo in ripresa/avvio: in pausa non c'è nulla da sbloccare e il play()
+    // inline del resume su iOS deve partire nel gesto, non dopo il repaint.
+    if (!get().player.playing) primeAudioUnlock({ resume: true });
     set((s) => ({ player: { ...s.player, playing: !s.player.playing } }));
   },
   stop: () => set((s) => ({ player: { ...s.player, playing: false, current: undefined } })),
@@ -493,6 +495,7 @@ export const useApp = create<AppState>((set, get) => ({
     // stream fermo in fondo): si riavvolge e si riavvia l'elemento attivo.
     // Vale anche per lo skip manuale da pausa: next resta un comando play.
     if (ni === p.queueIndex && p.queue[ni]?.videoId === p.current?.videoId) {
+      primeAudioUnlock({ resume: true }); // la ripartenza è un play a tutti gli effetti (iOS)
       if (!p.playing) set((s) => ({ player: { ...s.player, playing: true } }));
       restartCurrentTrack();
     } else get().play(p.queue[ni], p.queue, ni);

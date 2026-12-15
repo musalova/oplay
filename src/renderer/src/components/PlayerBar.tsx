@@ -16,9 +16,10 @@ import NowPlaying, { prefetchLyrics } from './NowPlaying';
 import QueuePanel from './QueuePanel';
 import EqPanel from './EqPanel';
 import SleepTimer from './SleepTimer';
-import { eqAttach, eqApply, eqArm, eqSrc, eqCanRoute, eqNeedsWrap, EQ_KEY, type EqState } from '../equalizer';
+import { eqAttach, eqApply, eqArm, eqDisarm, eqSrc, eqCanRoute, eqNeedsWrap, EQ_KEY, type EqState } from '../equalizer';
 import { srcOf } from '../playerSrc';
-import { registerAudioElement, resilientPlay } from '../audioUnlock';
+import { registerAudioElement, resilientPlay, isPrimingAudio } from '../audioUnlock';
+import { isAppleMobile } from '../platform';
 import type { LibraryTrack, TrackRef } from '../../../shared/types';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -27,7 +28,11 @@ const XF_SECONDS = 6; // durata della dissolvenza incrociata in coda al brano
 // sincronizzata PC↔telefono: attivato su desktop resterebbe attivo sul telefono
 // senza modo di spegnerlo. Stesso breakpoint del CSS → il pref vale solo dove
 // il controllo esiste.
-const xfAllowed = () => true; // la preferenza vale anche sul telefono (auto/cuffie)
+// Su iPhone/iPad il crossfade è vietato: HTMLAudioElement.volume è read-only
+// (i ramp non farebbero nulla) e iOS permette UN solo <audio> attivo alla
+// volta — il play() del secondo elemento interromperebbe il primo. Restare
+// sempre sull'elemento els[0] sbloccato copre cambi automatici, radio e lockscreen.
+const xfAllowed = () => !isAppleMobile();
 
 // Normalizzazione volume in anteprima: il main misura i LUFS dello stream con
 // ffmpeg (target -14, lo stesso loudnorm dei download) e qui applichiamo il
@@ -163,7 +168,7 @@ export default function PlayerBar() {
     void eqCanRoute().then((ok) => {
       if (dead) return;
       setEqOk(ok);
-      if (!ok) return;
+      if (!ok) { eqDisarm(); return; }
       for (const a of elsRef.current) {
         if (!a) continue;
         try { eqAttach(a); rewrapTainted(a); } catch { setEqOk(false); }
@@ -276,8 +281,8 @@ export default function PlayerBar() {
     xfGen.current++;
     const gen = xfGen.current;
     // Già caricato sull'elemento attivo (es. dopo auto-riparazione): non ricaricare
-    if (a.dataset.vid === vid && a.src) { clearLoading(); return; }
-    if (o.dataset.vid === vid && o.src) {
+    if (a.dataset.vid === vid && a.src && !isPrimingAudio(a)) { clearLoading(); return; }
+    if (o.dataset.vid === vid && o.src && !isPrimingAudio(o)) {
       // Il crossfade a fine brano ha già caricato questo brano sull'altro elemento: basta scambiarli
       clearLoading();
       fadeOut(a);
@@ -416,7 +421,9 @@ export default function PlayerBar() {
         loadFailedVid.current = '';
         if (a.dataset.vid === cur.videoId) a.dataset.vid = ''; // sblocca la guardia "già caricato" del load
         setRetry((k) => k + 1);
-      } else resilientPlay(a, playbackStillWanted);
+      } else if (!isPrimingAudio(a)) resilientPlay(a, playbackStillWanted);
+      // Se l'elemento sta ancora suonando il clip silenzioso il play() va
+      // ignorato: srcOf sta risolvendo lo stream reale e ci penserà lui.
     }
     else { a.pause(); o?.pause(); } // in pausa si ferma anche il brano in crossfade
   }, [player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -448,6 +455,9 @@ export default function PlayerBar() {
   useEffect(() => {
     const a = el();
     if (a) a.volume = targetVol(a.dataset.vid);
+    // Su iOS a.volume = 0 è IGNORATO (proprietà read-only): il muto vero
+    // passa solo da HTMLMediaElement.muted, su entrambi gli elementi.
+    for (const x of elsRef.current) { if (x) x.muted = muted; }
   }, [player.volume, muted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Espone il buffering a tutto lo store: righe e poster mostrano lo spinner
@@ -581,6 +591,7 @@ export default function PlayerBar() {
   // Timeupdate: guida la seek bar e, negli ultimi secondi, innesca il crossfade
   const onTime = (e: React.SyntheticEvent<HTMLAudioElement>) => {
     const a = e.currentTarget;
+    if (isPrimingAudio(a)) return; // tick del clip silenzioso di priming
     if (a !== el()) return; // aggiorna la UI solo l'elemento attivo
     notePlaybackPos(a.currentTime); // store.prev: "indietro" dopo 3s ricomincia il brano
     clearStall(); // il tempo avanza: lo stream è vivo
@@ -626,6 +637,7 @@ export default function PlayerBar() {
 
   const onEnded = (e: React.SyntheticEvent<HTMLAudioElement>) => {
     const a = e.currentTarget;
+    if (isPrimingAudio(a)) return; // fine del clip silenzioso: NON è fine brano
     if (a !== el()) return; // l'elemento in fade-out non comanda
     if (manXf.current >= 0) return; // il brano nuovo sta già entrando: non riavviare il vecchio
     failStreak.current = 0; // brano finito: la catena di errori è spezzata
@@ -725,6 +737,7 @@ export default function PlayerBar() {
   };
 
   const onErr = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+    if (isPrimingAudio(e.currentTarget)) return; // errore sul clip silenzioso: non è lo stream vero
     if (e.currentTarget !== el()) return;
     setLoading(false);
     const t = useApp.getState().player.current;
@@ -741,6 +754,7 @@ export default function PlayerBar() {
   const clearStall = () => { if (stallTimer.current) { clearTimeout(stallTimer.current); stallTimer.current = null; } };
   const onStall = (e: React.SyntheticEvent<HTMLAudioElement>) => {
     const a = e.currentTarget;
+    if (isPrimingAudio(a)) return;
     if (a !== el() || a.paused || !a.src) return; // solo l'elemento attivo che sta suonando
     if (stallTimer.current) return;
     stallTimer.current = setTimeout(() => {
@@ -760,7 +774,7 @@ export default function PlayerBar() {
   useEffect(() => {
     const f = () => {
       const a = el();
-      if (!a?.src) return;
+      if (!a?.src || isPrimingAudio(a)) return;
       clearStall();
       a.currentTime = 0;
       setTime(0);
@@ -822,8 +836,10 @@ export default function PlayerBar() {
       {/* Due elementi audio: [0] e [1] si alternano a ogni crossfade */}
       {[0, 1].map((i) => (
         <audio key={i} ref={(r) => { elsRef.current[i] = r; if (r) registerAudioElement(r); }}
+          preload="auto"
           onTimeUpdate={onTime}
           onLoadedMetadata={(e) => {
+            if (isPrimingAudio(e.currentTarget)) return; // metadati del clip silenzioso: durata fasulla
             if (e.currentTarget === el()) {
               setDur(e.currentTarget.duration); setLoading(false);
               if (pendingSeek.current > 0) { e.currentTarget.currentTime = pendingSeek.current; pendingSeek.current = 0; }

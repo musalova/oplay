@@ -75,6 +75,20 @@ let armed = false; // EQ abilitato dall'utente (anche prima dell'attach async)
 // PRIMA dell'attach resterebbe tainted e il grafo lo silenzierebbe.
 export function eqArm(): void { armed = true; }
 
+// iOS Safari: un AudioContext creato in useEffect parte 'suspended' (o entra
+// in 'interrupted' dopo lockscreen/chiamata) e l'<audio> instradato nel grafo
+// via MediaElementAudioSourceNode diventa completamente muto. Da chiamare
+// dentro un gesto utente: resume() fuori gesto viene ignorato da Safari.
+export function eqResume(): void {
+  if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
+}
+
+// eqCanRoute() ha risolto false: armed non deve restare acceso senza catene —
+// eqSrc wrapperebbe gli src verso un relay che non può funzionare.
+export function eqDisarm(): void {
+  if (!chains.size) armed = false;
+}
+
 function audioCtx(): AudioContext {
   if (!ctx) {
     const AC: typeof AudioContext | undefined =

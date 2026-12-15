@@ -104,13 +104,35 @@ async function phoneEntry(id) {
   }
   return e;
 }
+// MIME dai primi 12 byte del blob: i download arrivano spesso come
+// application/octet-stream (o type vuoto) e AVFoundation su iOS RIFIUTA di
+// riprodurre un octet-stream anche se i byte sono un MP3/MP4 valido.
+async function sniffAudioMime(blob) {
+  try {
+    const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    if (b.length >= 3 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) return 'audio/mpeg'; // ID3
+    if (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'audio/mpeg'; // frame sync MP3
+    if (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return 'audio/mp4'; // ftyp
+    if (b.length >= 4 && b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) return 'audio/ogg'; // OggS
+    if (b.length >= 4 && b[0] === 0x66 && b[1] === 0x4c && b[2] === 0x61 && b[3] === 0x43) return 'audio/flac'; // fLaC
+    if (b.length >= 4 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return 'audio/wav'; // RIFF
+    if (b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'audio/webm'; // EBML
+  } catch { /* fallthrough */ }
+  return 'audio/mpeg';
+}
+
 async function servePhoneAudio(u, req) {
   const id = Number(u.pathname.slice('/__phone/'.length));
   try {
     const en = await phoneEntry(id);
     const blob = en && en.blob;
     if (!blob || !blob.size) return new Response('not found', { status: 404 });
-    const type = blob.type || 'application/octet-stream';
+    const type = (!blob.type || blob.type === 'application/octet-stream')
+      ? await sniffAudioMime(blob)
+      : blob.type;
+    // HEAD: stessi header 200/206 ma corpo nullo — Safari lo usa per sondare
+    // il tipo prima di aprire lo stream.
+    const head = req.method === 'HEAD';
     const range = req.headers.get('range');
     if (range) {
       const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
@@ -119,7 +141,7 @@ async function servePhoneAudio(u, req) {
       if (!m[1] && m[2]) { start = Math.max(0, blob.size - parseInt(m[2], 10)); end = blob.size - 1; }
       if (start >= blob.size || start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${blob.size}` } });
       const part = blob.slice(start, end + 1);
-      return new Response(part, {
+      return new Response(head ? null : part, {
         status: 206,
         headers: {
           'Content-Type': type,
@@ -129,7 +151,7 @@ async function servePhoneAudio(u, req) {
         },
       });
     }
-    return new Response(blob, {
+    return new Response(head ? null : blob, {
       status: 200,
       headers: { 'Content-Type': type, 'Content-Length': String(blob.size), 'Accept-Ranges': 'bytes' },
     });

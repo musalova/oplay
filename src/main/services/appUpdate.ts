@@ -21,10 +21,12 @@ import { report } from './telemetry';
 import { DEFAULT_UPDATE_FEED, normalizeFeed } from '../../shared/updateFeed';
 import { IPC } from '../../shared/types';
 import type { AppUpdateState } from '../../shared/types';
+import { verifySelfSigned } from './selfSignedVerify';
 
 type NotifyFn = (channel: string, payload: unknown) => void;
 let notify: NotifyFn = () => {};
 let beforeQuit: () => void = () => {};
+let lastReportedUpdateError = '';
 
 // In dev (electron .) app.getVersion() legge la package.json di Electron
 // ("45.x"), non la nostra: la versione vera sta nella package.json della root.
@@ -72,6 +74,11 @@ function wire(): void {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowDowngrade = false;
   autoUpdater.logger = null;
+  // Verifica firma self-signed aware: il verifier stock accetta solo catene
+  // fidate dal sistema — impossibile per un cert autofirmato → scartava OGNI
+  // update dopo averlo scaricato (v. selfSignedVerify.ts). SENZA questo
+  // override gli aggiornamenti PC non si installano mai.
+  (autoUpdater as unknown as { verifyUpdateCodeSignature: typeof verifySelfSigned }).verifyUpdateCodeSignature = verifySelfSigned;
   autoUpdater.on('checking-for-update', () => setState({ phase: 'checking', msg: undefined }));
   autoUpdater.on('update-available', (i) => setState({ phase: 'downloading', version: i.version, pct: 0, notes: typeof i.releaseNotes === 'string' ? i.releaseNotes : undefined }));
   autoUpdater.on('update-not-available', () => setState({ phase: 'uptodate', version: undefined, pct: undefined }));
@@ -81,7 +88,15 @@ function wire(): void {
     report('generic', { message: `aggiornamento ${i.version} scaricato — si installa al riavvio` });
   });
   autoUpdater.on('error', (e) => {
-    setState({ phase: 'error', msg: e?.message?.split('\n')[0]?.slice(0, 200) ?? String(e) });
+    const msg = e?.message?.split('\n')[0]?.slice(0, 200) ?? String(e);
+    setState({ phase: 'error', msg });
+    // Senza questa riga gli errori di update erano invisibili (solo UI
+    // transitoria): il rifiuto della firma self-signed è rimasto muto per una
+    // settimana. Dedup per messaggio: il check ogni 6h non deve inondare.
+    if (msg && msg !== lastReportedUpdateError) {
+      lastReportedUpdateError = msg;
+      report('update', { message: msg });
+    }
   });
 }
 

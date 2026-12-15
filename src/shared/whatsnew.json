@@ -1,4 +1,7 @@
 {
+  "0.7.1": [
+    "Il computer ora si aggiorna davvero da solo: prima scaricava la nuova versione ma la scartava sempre per un controllo troppo rigido della firma, e restava fermo alla vecchia"
+  ],
   "0.7.0": [
     "Su iPhone e iPad la musica ora si sente davvero: parte al primo tocco e i brani continuano da soli uno dopo l'altro, anche a schermo spento",
     "Fuori casa, senza il computer acceso, la musica su iPhone non resta più bloccata sul caricamento",

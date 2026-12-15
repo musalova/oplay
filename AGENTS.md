@@ -219,6 +219,27 @@
   dal running (caso reale: CN=MasterHype → CN=OPLAY ha rotto il ponte di
   aggiornamento 0.5.x→0.6.x; unica via = reinstallazione manuale una tantum).
   productName "OPLAY" non deve MAI più cambiare, pena lo stesso disastro.
+  INVARIANTE verifica firma self-signed (0.7.1+, misurato end-to-end sul feed
+  reale, NON regredire): il verifier stock di electron-updater accetta solo
+  Get-AuthenticodeSignature Status=Valid — impossibile per un cert self-signed
+  che non è nel Trusted Root di nessuna macchina (e non deve esserlo):
+  Status è sempre UnknownError(1) → ogni update scaricato (270MB), scartato,
+  riscaricato all'infinito; gli update PC non si sono MAI installati da soli.
+  ERR_UPDATER_INVALID_SIGNATURE non lascia tracce altrove: senza la telemetria
+  aggiunta in appUpdate error→report('update') il disastro è invisibile.
+  `verifySelfSigned` (services/selfSignedVerify.ts) è l'override obbligatorio
+  in wire(): accetta SOLO status con firma crittograficamente valida
+  (Valid/UnknownError/NotTrusted — HashMismatch/NotSigned sempre rifiutati),
+  richiede CN ∈ publisherNames e thumbprint ∈ PINNED_SIGNER_THUMBPRINTS.
+  La chain validation con self-signed è teatro (chiunque emette "CN=OPLAY"):
+  l'ancora vera è sha512 in latest.yml via HTTPS + il pin del thumbprint.
+  ROTAZIONE CERT: se il cert CN=OPLAY (Cert:\CurrentUser\My della macchina
+  di build, scade 07/12/2031) viene rigenerato, il thumbprint NUOVO va in
+  PINNED_SIGNER_THUMBPRINTS nella STESSA release firmata col cert nuovo —
+  altrimenti ogni client scarta ogni update. Backup del pfx FUORI dal repo.
+  CATCH-22 strutturale: la verifica gira nel codice della versione VECCHIA —
+  nessun fix shipped può auto-redimersi: chi è su ≤0.7.0 deve reinstallare
+  manualmente UNA volta (in-place, i dati restano), poi tutto funziona.
   INVARIANTE playback telefono in pairing (misurato: yt-dlp a freddo = 2.5-5.5s
   per brano spawnando il processo; risoluzione diretta ~1s): il telefono
   risolve SEMPRE diretto (directPlayStream) anche in pairing LAN, col PC solo

@@ -7,6 +7,7 @@ import { api } from '../api';
 import { pushBack } from '../backStack';
 import { useApp } from '../store';
 import { CoverImg } from './CoverImg';
+import { gsThumbAt } from '../coverChain';
 import { LoadingState } from './common';
 import { translateLines, type LyricTranslation } from '../translateLyrics';
 import type { LibraryTrack, LyricsResult, TrackRef } from '../../../shared/types';
@@ -256,7 +257,9 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
 
   const hasVid = VID_RE.test(cur.videoId);
   const isLocal = !!(cur as LibraryTrack).filePath;
-  const cover = cur.thumbnail?.replace(/w\d+-h\d+/, 'w544-h544');
+  // w1080: il riquadro arriva a 320px CSS ×3x DPI ≈ 960 device-px — w544 era
+  // appena sufficiente al desktop e sfocato su ogni telefono ad alta densità.
+  const cover = cur.thumbnail && /w\d+-h\d+/.test(cur.thumbnail) ? gsThumbAt(cur.thumbnail, 1080) : cur.thumbnail;
   const rgb = useAmbient(cover, vEl, !!vSrc);
 
   // Testo: match esatto per artista/titolo/durata, poi ricerca libera (cache per videoId)
@@ -413,7 +416,7 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
           <div className={`relative w-64 h-64 md:w-80 md:h-80 rounded-3xl bg-panel2 overflow-hidden flex items-center justify-center ring-1 ring-white/15 transition-transform duration-700 ${playing ? '' : 'scale-[.97]'}`}
             style={{ boxShadow: `0 30px 90px -20px rgba(0,0,0,.9), 0 0 140px -30px rgba(${rgb},.6)` }}>
             {cover
-              ? <CoverImg src={cover} trackId={cur.id} videoId={cur.videoId} eager
+              ? <CoverImg src={cover} trackId={cur.id} videoId={cur.videoId} eager large
                   className={`w-full h-full object-cover ${playing ? '' : 'grayscale-[.3]'}`}
                   icon={<Disc3 size={80} className={`text-dim ${playing ? 'spin-slow text-accent' : ''}`} />} />
               : <Disc3 size={80} className={`text-dim ${playing ? 'spin-slow text-accent' : ''}`} />}

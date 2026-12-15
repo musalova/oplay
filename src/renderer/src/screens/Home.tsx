@@ -326,15 +326,17 @@ export default function Home() {
   const [heroBgReady, setHeroBgReady] = useState('');
   useEffect(() => {
     if (!heroBg) { setHeroBgReady(''); return; }
-    const img = new Image();
-    img.onload = () => setHeroBgReady(heroBg);
-    img.onerror = () => {
-      if (!heroBgFallback) return;
-      const fb = new Image();
-      fb.onload = () => setHeroBgReady(heroBgFallback);
-      fb.src = heroBgFallback;
+    // YouTube serve il placeholder grigio 120×90 (200 OK!) per i maxres
+    // mancanti: lo riconosciamo dalle dimensioni e passiamo al fallback.
+    const bad = (im: HTMLImageElement) => im.naturalWidth === 120 && im.naturalHeight === 90;
+    const tryLoad = (url: string | undefined, next?: string) => {
+      if (!url) return;
+      const im = new Image();
+      im.onload = () => { if (!bad(im)) setHeroBgReady(url); else if (next) tryLoad(next); };
+      im.onerror = () => { if (next) tryLoad(next); };
+      im.src = url;
     };
-    img.src = heroBg;
+    tryLoad(heroBg, heroBgFallback);
   }, [heroBg, heroBgFallback]);
 
   // Cold start: profilo senza gusti → onboarding "scegli gli artisti che ami"

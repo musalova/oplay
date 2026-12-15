@@ -104,12 +104,15 @@ export function writeHeroMemory(vid: string, slot: number): string {
 //     il parametro w/h è server-side → chiediamo 1080 quadrata
 //   · i.ytimg.com/vi/<id>/<qualita>.jpg (thumbnails video): niente parametri
 //     dimensionali nell'URL — si sale a maxresdefault (il preload in Home
-//     gestisce il fallback se il video non ce l'ha)
+//     gestisce il fallback se il video non ce l'ha — attenzione: YouTube
+//     risponde 200 col placeholder grigio 120×90, il preload lo riconosce
+//     dalle dimensioni naturali, non dal 404). Fallback mq: hq è 4:3
+//     letterboxato e le bande nere finirebbero nel backdrop.
 // Ritorna anche il fallback da usare se il primo URL fallisce il caricamento.
 export function heroThumbUrl(thumbnail: string | undefined): { url: string; fallback?: string } {
   if (!thumbnail) return { url: '' };
   if (/w\d+-h\d+/.test(thumbnail)) return { url: thumbnail.replace(/w\d+-h\d+/, 'w1080-h1080') };
   const m = /^(https?:\/\/i\.ytimg\.com\/vi\/[^/]+)\/(?:maxres|sd|hq|mq)default\.jpg/.exec(thumbnail);
-  if (m) return { url: `${m[1]}/maxresdefault.jpg`, fallback: `${m[1]}/hqdefault.jpg` };
+  if (m) return { url: `${m[1]}/maxresdefault.jpg`, fallback: `${m[1]}/mqdefault.jpg` };
   return { url: thumbnail };
 }

@@ -17,6 +17,7 @@ import { statsLogAppend } from './localStatsLog';
 import { markStrongSignal } from './skipGuard';
 import { cachedAuto, cacheAuto, offlineStation, offlineRadio, refilterCached } from './offlineRec';
 import { applyPendingLibOps } from './localData';
+import { resolveLargeArt } from './coverProbe';
 import { phoneReconcile, phoneIndex, phoneIndexPut, phoneIndexDel, phonePut, phoneDel, phoneInvalidate, phoneVidId, phoneMigrateId, phoneEvictOldest, phoneFreeMB } from './phoneLocal';
 import { trackKey } from '../../shared/taste';
 import { nextShuffleIndex, shuffleKey } from './shuffle';
@@ -1069,9 +1070,11 @@ export const useApp = create<AppState>((set, get) => ({
         if (blob.size < 1024) throw new Error('file audio non valido');
       }
       // Copertina best-effort (PC o thumbnail YouTube): non blocca il download.
-      // /media/cover esiste solo per id reali (>0): sintetici → thumbnail.
+      // /media/cover esiste solo per id reali (>0): sintetici → thumbnail,
+      // escalata hi-res via sonda cachata — resta in IndexedDB per sempre.
       let cover: Blob | undefined;
-      const coverUrl = lib.id != null && lib.id > 0 && isOnline() ? mediaUrl('cover', lib.id) : t.thumbnail;
+      let coverUrl = lib.id != null && lib.id > 0 && isOnline() ? mediaUrl('cover', lib.id) : undefined;
+      coverUrl ??= await resolveLargeArt(t.thumbnail, t.videoId).catch(() => t.thumbnail);
       if (coverUrl) {
         try { const c = await fetch(coverUrl); if (c.ok) cover = await c.blob(); } catch { /* */ }
       }

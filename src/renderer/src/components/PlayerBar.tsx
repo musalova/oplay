@@ -12,6 +12,7 @@ import { pushBack } from '../backStack';
 import { ScreenErrorBoundary } from './common';
 import { CoverImg } from './CoverImg';
 import { phoneCoverUrl, phoneVidId, phoneInvalidate } from '../phoneLocal';
+import { cachedLargeArt, resolveLargeArt } from '../coverProbe';
 import NowPlaying, { prefetchLyrics } from './NowPlaying';
 import QueuePanel from './QueuePanel';
 import EqPanel from './EqPanel';
@@ -489,7 +490,9 @@ export default function PlayerBar() {
       // (gli '/__pc/…' relativi del SW sono convertiti in nativeMedia) o
       // data: URI — mai blob:. Righe "solo telefono" (id sintetico negativo):
       // /media/cover/-id non esiste sul PC → thumbnail YouTube.
-      artUrl: lib.id && lib.id > 0 ? mediaUrl('cover', lib.id) : c.thumbnail,
+      // Copertina hi-res già verificata in sessione (maxres/w1080 sondati):
+      // lockscreen e autoradio mostrano il brano in streaming nitido.
+      artUrl: lib.id && lib.id > 0 ? mediaUrl('cover', lib.id) : (cachedLargeArt(c.thumbnail, c.videoId) ?? c.thumbnail),
       // …ma se la copertina è scaricata sul telefono vince lei (data: URI):
       // lockscreen/autoradio coperti anche a PC spento o offline.
       artPhoneId: (() => { const pid = lib.id && lib.id > 0 ? lib.id : (c.videoId ? phoneVidId(c.videoId) : 0); return pid && useApp.getState().phoneIds.has(pid) ? pid : undefined; })(),
@@ -501,6 +504,18 @@ export default function PlayerBar() {
   useEffect(() => {
     api().player.updateState({ title: cur?.title, artist: cur?.artist, playing: player.playing });
     if (cur) pushMs(); else stopMediaSession(); // brano sparito → la notifica deve sparire con lui
+    // Escalation hi-res dell'artwork per lockscreen/auto/notifica: la prima
+    // push usa la thumbnail base, la sonda (dedup+cache per videoId) ripusha
+    // col maxres verificato — solo brani in streaming senza cover locale.
+    const libNow = cur as LibraryTrack | undefined;
+    if (cur && !(libNow?.id && libNow.id > 0) && cur.thumbnail && /^https?:/.test(cur.thumbnail)) {
+      const vid = cur.videoId;
+      const base = cur.thumbnail;
+      void resolveLargeArt(base, vid).then((art) => {
+        const now = useApp.getState().player.current;
+        if (art && art !== base && now?.videoId === vid) pushMs();
+      }).catch(() => {});
+    }
   }, [cur?.videoId, player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Seek da notifica/lockscreen Android: il plugin nativo inoltra l'evento,
@@ -556,7 +571,10 @@ export default function PlayerBar() {
       if (isRemote() && lib.id && useApp.getState().phoneIds.has(lib.id)) {
         art = (await phoneCoverUrl(lib.id)) ?? undefined; // copertina locale: va anche offline
       }
-      art ??= lib.id && lib.id > 0 ? mediaUrl('cover', lib.id) : cur.thumbnail;
+      // Brano in streaming: escalation hi-res sondati (cache per videoId) —
+      // l'overlay multimediale di Windows e il lockscreen iOS mostrano la
+      // copertina nitida invece del mq 320×180.
+      art ??= lib.id && lib.id > 0 ? mediaUrl('cover', lib.id) : await resolveLargeArt(cur.thumbnail, cur.videoId);
       // MediaImage.src accetta solo http/https/data/blob: su desktop
       // 'media://cover/<id>' veniva rifiutato da Chromium (errore in console,
       // overlay multimediale di Windows senza copertina) → il main restituisce

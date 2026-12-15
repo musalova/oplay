@@ -1,0 +1,71 @@
+// Download copertina ad alta risoluzione per l'embed negli MP3 (main process).
+// La thumbnail passata dal renderer è tipicamente mqdefault 320×180: il crop
+// quadrato effettivo è 180² e resta nella copertina del file PER SEMPRE —
+// lockscreen, autoradio, CD importerati ereditano la sfocatura. Il maxres
+// (1280×720, crop effettivo 720²) esiste sulla quasi totalità dei video
+// musicali, ma YouTube risponde 200 col placeholder grigio 120×90 quando
+// manca: si validano le dimensioni reali del JPEG, non lo status HTTP.
+
+export interface CoverResult {
+  data: Buffer;
+  width: number;
+  height: number;
+}
+
+// Dimensioni di un JPEG dal flusso di marker (SOF0-SOF15, esclusi DHT/DAC/RST).
+// Puro e testabile: niente dipendenze, niente sharp per un header di 20 byte.
+export function jpegSize(buf: Buffer): { width: number; height: number } | null {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null; // SOI
+  let off = 2;
+  while (off + 9 < buf.length) {
+    if (buf[off] !== 0xff) { off++; continue; } // padding/scan data: riallinea
+    const marker = buf[off + 1];
+    // SOF0..SOF15 tranne DHT(0xC4) DAC(0xCC) e RST(0xD0-0xD7): portano le dimensioni
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: buf.readUInt16BE(off + 5), width: buf.readUInt16BE(off + 7) };
+    }
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { off += 2; continue; }
+    const len = buf.readUInt16BE(off + 2);
+    if (len < 2) return null;
+    off += 2 + len;
+  }
+  return null;
+}
+
+const YT_PLACEHOLDER = { w: 120, h: 90 };
+
+function ytVidOf(src: string | undefined, videoId: string | undefined): string | undefined {
+  return /i\.ytimg\.com\/vi(?:_webp)?\/([^/?]+)\//.exec(src ?? '')?.[1]
+    ?? (videoId && !videoId.includes(':') ? videoId : undefined);
+}
+
+// Candidati in ordine di preferenza (stessa escalation del renderer):
+// ytimg → maxres prima di src; googleusercontent → w1080 prima di src.
+export function coverCandidates(src: string | undefined, videoId?: string): string[] {
+  const out: string[] = [];
+  const push = (u: string | undefined) => { if (u && !out.includes(u)) out.push(u); };
+  const vid = ytVidOf(src, videoId);
+  if (src && /w\d+-h\d+/.test(src)) push(src.replace(/w\d+-h\d+/, 'w1080-h1080'));
+  else if (vid) push(`https://i.ytimg.com/vi/${vid}/maxresdefault.jpg`);
+  push(src);
+  if (vid) push(`https://i.ytimg.com/vi/${vid}/mqdefault.jpg`);
+  return out;
+}
+
+// Scarica la migliore copertina valida: primo candidato JPEG le cui dimensioni
+// non sono il placeholder YouTube. Ritorna undefined se nessuno va bene —
+// l'embed è opzionale, l'mp3 si scrive lo stesso.
+export async function fetchBestCover(src: string | undefined, videoId?: string, fetchImpl: typeof fetch = fetch): Promise<CoverResult | undefined> {
+  for (const url of coverCandidates(src, videoId)) {
+    try {
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) continue;
+      const data = Buffer.from(await res.arrayBuffer());
+      const dim = jpegSize(data);
+      if (!dim) continue;
+      if (dim.width === YT_PLACEHOLDER.w && dim.height === YT_PLACEHOLDER.h) continue;
+      return { data, width: dim.width, height: dim.height };
+    } catch { /* timeout/rete: prossimo candidato */ }
+  }
+  return undefined;
+}

@@ -13,6 +13,7 @@ import { audiusMatch } from '../../shared/ytparse';
 import { mapLimit } from './util';
 import { report, markBadStream, isBadStream } from './telemetry';
 import { searchSongs } from './ytmusic';
+import { fetchBestCover } from './coverFetch';
 import { getDb } from '../db';
 import { writeFileAtomic } from '../fsAtomic';
 
@@ -228,12 +229,14 @@ async function runJob(job: DownloadJob): Promise<void> {
     rawFile = findOutput(tmp, job.id);
     if (!rawFile) throw new Error('Download non riuscito: file non trovato');
 
-    // 2) Copertina
+    // 2) Copertina — escalation hi-res (maxres 1280×720 quando esiste, con
+    // validazione dimensionale anti-placeholder): resta embeddata nell'MP3 per
+    // sempre, lockscreen/autoradio/CD importerati ereditano la risoluzione.
     if (track.thumbnail) {
       coverFile = join(tmp, `${job.id}.jpg`);
       try {
-        const res = await fetch(track.thumbnail, { signal: AbortSignal.timeout(15000) });
-        if (res.ok) writeFileSync(coverFile, Buffer.from(await res.arrayBuffer()));
+        const cover = await fetchBestCover(track.thumbnail, track.videoId);
+        if (cover) writeFileSync(coverFile, cover.data);
         else coverFile = undefined;
       } catch {
         coverFile = undefined;

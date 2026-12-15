@@ -71,7 +71,7 @@ export function TrackPoster({ t, queue, i = 0, rank, fill }: {
           </span>
         )}
         <div className={`poster-img bg-panel2 ${fill ? 'w-full aspect-square' : 'w-40 h-40'} ${isCurrent ? 'ring-2 ring-accent/70 shadow-[0_10px_28px_-10px_color-mix(in_srgb,var(--color-accent)_55%,transparent)]' : ''}`}>
-          <CoverImg src={hi} trackId={(t as LibraryTrack).id} videoId={t.videoId} className="w-full h-full object-cover"
+          <CoverImg src={hi} trackId={(t as LibraryTrack).id} videoId={t.videoId} large className="w-full h-full object-cover"
             icon={<span className="text-3xl text-dim/40">♪</span>} />
         </div>
         <div className={`poster-veil ${isCurrent && buffering ? 'opacity-100' : ''}`}>

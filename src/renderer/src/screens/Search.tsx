@@ -45,7 +45,7 @@ function AlbumCard({ a, onOpen, i = 0 }: { a: AlbumRef; onOpen: () => void; i?: 
       className="poster text-left w-36 shrink-0 group/alb">
       <div className="relative">
         <div className="poster-img w-36 h-36 bg-panel2">
-          <CoverImg src={a.thumbnail} className="w-full h-full object-cover" icon={<Disc3 size={28} className="text-accent/60" />} />
+          <CoverImg src={a.thumbnail} large className="w-full h-full object-cover" icon={<Disc3 size={28} className="text-accent/60" />} />
         </div>
         <div className="poster-veil">
           <span className="w-10 h-10 rounded-full bg-accent text-ink flex items-center justify-center shadow-xl transition-transform group-hover/alb:scale-105">
@@ -70,7 +70,7 @@ function ArtistCard({ a, onOpen, known, i = 0 }: { a: ArtistRef; onOpen: () => v
       className="poster text-center w-32 shrink-0 group/art">
       <div className="relative">
         <div className="w-28 h-28 mx-auto rounded-full bg-panel2 overflow-hidden ring-1 ring-white/10 shadow-lg transition-transform duration-200 group-hover/art:scale-[1.04]">
-          <CoverImg src={a.thumbnail} className="w-full h-full object-cover" icon={<User size={26} className="text-accent/60" />} />
+          <CoverImg src={a.thumbnail} large className="w-full h-full object-cover" icon={<User size={26} className="text-accent/60" />} />
         </div>
         {known && (
           <div className="absolute top-0 right-1 w-6 h-6 rounded-full bg-accent text-ink flex items-center justify-center shadow-md ring-2 ring-bg" title="Nei tuoi gusti">
@@ -95,7 +95,7 @@ function PlaylistCard({ p, onOpen, i = 0 }: { p: PlaylistRef; onOpen: () => void
       className="poster text-left w-36 shrink-0 group/plc">
       <div className="relative">
         <div className="poster-img w-36 h-36 bg-panel2">
-          <CoverImg src={p.thumbnail} className="w-full h-full object-cover" icon={<ListMusic size={28} className="text-accent/60" />} />
+          <CoverImg src={p.thumbnail} large className="w-full h-full object-cover" icon={<ListMusic size={28} className="text-accent/60" />} />
         </div>
         <div className="poster-veil">
           <span className="w-10 h-10 rounded-full bg-accent text-ink flex items-center justify-center shadow-xl transition-transform group-hover/plc:scale-105">
@@ -493,7 +493,7 @@ export default function Search() {
               <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/55 to-transparent" />
               <div className="relative px-5 md:px-8 pt-8 pb-6 flex items-end gap-5 min-h-[190px]">
                 <div className="w-28 h-28 md:w-36 md:h-36 rounded-full bg-panel2 overflow-hidden shrink-0 shadow-2xl shadow-black/60 ring-2 ring-white/20 flex items-center justify-center">
-                  <CoverImg src={artist.thumbnail?.replace(/w\d+-h\d+/, 'w544-h544')} className="w-full h-full object-cover" icon={<User size={44} className="text-accent/60" />} />
+                  <CoverImg src={artist.thumbnail?.replace(/w\d+-h\d+/, 'w544-h544')} large className="w-full h-full object-cover" icon={<User size={44} className="text-accent/60" />} />
                 </div>
                 <div className="min-w-0 flex-1 pb-1">
                   <div className="flex items-center gap-2 flex-wrap">

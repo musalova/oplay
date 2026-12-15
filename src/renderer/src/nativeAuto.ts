@@ -4,6 +4,7 @@ import { api } from './api';
 import { STATIONS } from '../../shared/types';
 import type { TrackRef, LibraryTrack } from '../../shared/types';
 import { cachedAuto, cacheAuto, offlineStation } from './offlineRec';
+import { cachedLargeArt } from './coverProbe';
 
 // Bridge Android Auto (AutoBrowseService nativo): la WebView spinge l'albero
 // sfogliabile in AutoCache (stazioni/preferiti/playlist) e riceve le
@@ -23,9 +24,13 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 // Copertina per l'auto: solo http(s) caricabili fuori dalla WebView —
 // media:// e data: non esistono per AutoBrowseService → fallback YouTube.
-const artOf = (t: TrackRef): string | undefined =>
-  t.thumbnail && /^https?:/.test(t.thumbnail) ? t.thumbnail
+// Se la sonda hi-res ha già verificato il maxres per questo video la usa:
+// lo schermo now-playing dell'auto merita la copertina nitida.
+const artOf = (t: TrackRef): string | undefined => {
+  const base = t.thumbnail && /^https?:/.test(t.thumbnail) ? t.thumbnail
     : t.videoId ? `https://i.ytimg.com/vi/${t.videoId}/mqdefault.jpg` : undefined;
+  return cachedLargeArt(base, t.videoId) ?? base;
+};
 
 async function pushAutoTree(): Promise<void> {
   const s = useApp.getState();

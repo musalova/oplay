@@ -67,10 +67,10 @@ describe('heroThumbUrl — massima risoluzione per host', () => {
     const { url } = heroThumbUrl('https://lh3.googleusercontent.com/abc=w120-h120-l90-rj');
     expect(url).toBe('https://lh3.googleusercontent.com/abc=w1080-h1080-l90-rj');
   });
-  it('i.ytimg.com: sale a maxresdefault con fallback hqdefault', () => {
+  it('i.ytimg.com: sale a maxresdefault con fallback mqdefault (hq è 4:3 letterboxato: bande nere nel backdrop)', () => {
     const { url, fallback } = heroThumbUrl('https://i.ytimg.com/vi/ABC123/hqdefault.jpg');
     expect(url).toBe('https://i.ytimg.com/vi/ABC123/maxresdefault.jpg');
-    expect(fallback).toBe('https://i.ytimg.com/vi/ABC123/hqdefault.jpg');
+    expect(fallback).toBe('https://i.ytimg.com/vi/ABC123/mqdefault.jpg');
   });
   it('thumbnail assente o host ignoto: niente crash', () => {
     expect(heroThumbUrl(undefined).url).toBe('');

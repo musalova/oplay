@@ -1470,6 +1470,41 @@ lascia la web app (Safari o PWA Home-screen) muta o bloccata:
 - `npm run build:android -- --local` verifica una build firmata senza bump versione e senza copiare APK/feed nella cartella dell’app installata: output separati `release/design-preview/` e `build/apk-preview/` (ignorati da Git). Sono build di verifica, non una nuova release; non attivano aggiornamenti automatici. Il percorso di release normale resta invariato.
 - Installer di anteprima: usare l’API `electron-builder.build` con `publish: 'never'`, output `release/design-preview` e hook `beforePack` che cambia SOLO `extraResources.find(r => r.to === 'apk').from` in `build/apk-preview`. Passare un nuovo array `extraResources` nell’override lo concatena al file YAML: doppie copie concorrenti dei binari causano `EBUSY`. L’override CLI `.extraResources.2.from` invece non supera la validazione dello schema.
 
+## Copertine — invarianti risoluzione (0.7.2+, NON regredire)
+
+- **Il placeholder YouTube 120×90 (misurato live, NON regredire)**: per le qualità
+  mancanti (`maxresdefault` assente) YouTube NON risponde 404 ma 200 col placeholder
+  grigio **sempre 120×90** — lo status HTTP non prova nulla, le dimensioni naturali sì.
+  Ogni consumatore hi-res deve riconoscerlo: `CoverImg` (onLoad/cache-hit), il preload
+  hero in Home, `coverProbe.probeImage` e `coverFetch.jpegSize` lato main.
+- **Escalation centralizzata in `src/renderer/src/coverChain.ts` (`buildChain`)**:
+  la catena ordinata è maxres → mq → hq → default per ytimg, w1080 → src per
+  googleusercontent (parametro `w###-h###` server-side). Ordine qualità misurato:
+  mq 16:9 pulito SEMPRE prima di hq/sd che sono 4:3 **letterboxati** — le bande nere
+  finirebbero nel crop quadrato `object-cover`. MAI invertire mq/hq, MAI usare
+  sddefault come fallback (stesso problema bande). `large=false` (righe ≤64px):
+  niente escalation, mq basta (180² crop ≥ 3x DPI) e le liste restano veloci.
+  `large=true` solo su superfici ≥112px CSS: NowPlaying, poster Shelf/Search,
+  avatar artista, hero.
+- **Cover telefono sempre prima di tutto** nella catena (IndexedDB: offline e PC
+  spento); videoId con prefisso sorgente (`local:`/`audius:`) MAI escalati — l'arte
+  importata dall'utente vince su qualsiasi thumbnail YouTube.
+- **`coverProbe.resolveLargeArt`** per le superfici non-DOM (MediaSession
+  lockscreen/overlay Windows, notifica nativa Android, albero Android Auto): sonda
+  Image con cache+dedup in-flight per videoId (la disponibilità del maxres è una
+  proprietà stabile del video). `cachedLargeArt` è la lettura sincrona per i
+  contesti non-awaitabili (pushMs, artOf). Anche la cache negativa (placeholder)
+  va conservata — mai ri-sondare lo stesso videoId.
+- **Downloader PC (`coverFetch.fetchBestCover`)**: l'embed MP3 usa la stessa
+  escalation con validazione `jpegSize` (parser SOF puro) — scarta placeholder e
+  payload non-JPEG. La copertina embeddata resta nel file per sempre: lockscreen,
+  autoradio e import CD ereditano la risoluzione. I download telefono (store.ts)
+  riusano `resolveLargeArt`: la sonda è cachata, costo zero se il brano è già stato
+  in riproduzione.
+- Verifica: `node scripts/audit-covers.mjs` — misura URL e dimensioni naturali
+  reali delle copertine renderizzate (maxres ≥640px sulle grandi, mq sulle righe)
+  + screenshot. Test: `tests/cover-chain|cover-fetch|cover-probe.test.ts`.
+
 ## Hardening pass (ottobre 2026) — vincoli da non regredire
 
 - **webPreferences**: `will-navigate` in index.ts blocca la navigazione

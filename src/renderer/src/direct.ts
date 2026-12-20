@@ -97,10 +97,33 @@ async function fetchThroughCloudRelay(input: string | Request | URL, init?: Requ
 // Gli URL googlevideo risolti dal relay sono IP-bound verso Cloudflare: anche
 // la riproduzione media passa quindi dallo stesso relay, con i byte in streaming.
 
+// Desktop Electron (finestra dell'app PC): il preload espone window.masterhype.
+// Lì la fetch verso YouTube funziona DIRETTA (misurato: youtubei risponde 200
+// con CORS permissivo) e DEVE uscire dall'IP dell'utente — gli URL googlevideo
+// sono IP-bound, e solo così l'<audio> li suona senza passare dal relay.
+export function desktopElectron(): boolean {
+  try {
+    return !Capacitor.isNativePlatform()
+      && typeof window !== 'undefined'
+      && !!(window as unknown as { masterhype?: unknown }).masterhype;
+  } catch { return false; }
+}
+
 export async function mhFetch(input: string | Request | URL, init?: RequestInit): Promise<Response> {
   // IMPORTANTE: youtubei.js passa un Request (o URL) e mette `body` in init
   // SENZA method — il metodo vive nel Request. Serve estrarre tutto.
   if (!Capacitor.isNativePlatform()) {
+    if (desktopElectron()) {
+      // Diretta prima — IP-binding corretto per il playback. Il relay resta
+      // come ripiego se la diretta viene bloccata (TypeError: CORS/rete).
+      try {
+        return await fetch(input as RequestInfo, init);
+      } catch (e) {
+        const relayed = await fetchThroughCloudRelay(input, init);
+        if (relayed) return relayed;
+        throw e;
+      }
+    }
     const relayed = await fetchThroughCloudRelay(input, init);
     if (relayed) return relayed;
     return fetch(input as RequestInfo, init);
@@ -390,7 +413,11 @@ async function streamUrl(videoId: string, wantVideo = false, maxH?: number, dead
           noteClientSample(c, performance.now() - tc, true);
           cascadeOk();
           const directUrl = stamp(u);
-          return Capacitor.isNativePlatform() ? directUrl : cloudRelayMediaUrl(directUrl);
+          // Nativo e desktop Electron: la risoluzione è uscita dall'IP del
+          // dispositivo — l'URL è suonabile DIRETTO. Solo i browser veri
+          // (Safari iPhone, web app) risolvono via relay e devono quindi
+          // riprodurre via relay (IP-bound a Cloudflare).
+          return (Capacitor.isNativePlatform() || desktopElectron()) ? directUrl : cloudRelayMediaUrl(directUrl);
         }
       }
       ydbg(c, `fmts:${pool.length} [${mimes}] probed:${probed}`);
@@ -476,8 +503,11 @@ const audiusStreamUrl = (id: string) => `${AUDIUS}/tracks/${id}/stream?app_name=
 // restare servibile senza login. La pertinenza resta filtrata artista+titolo.
 export function healCandidateList(music: TrackRef[], generic: TrackRef[], artist: string, title: string, excludeId: string, limit = 5): TrackRef[] {
   const all = dedupe([...generic, ...music]).filter((c) => c.videoId && c.videoId !== excludeId);
-  const relevant = all.filter((c) => audiusMatch(c.artist, c.title, artist, title));
-  return (relevant.length ? relevant : all).slice(0, limit);
+  // Pertinenza SEMPRE obbligatoria: se nessun candidato corrisponde al brano
+  // la riparazione fallisce e si passa oltre — suonare un video a caso (il
+  // vecchio fallback su `all`) è molto peggio di uno skip: l'utente sente
+  // musica che non ha scelto e non capisce cosa sta succedendo.
+  return all.filter((c) => audiusMatch(c.artist, c.title, artist, title)).slice(0, limit);
 }
 
 async function genericVideoSearch(query: string): Promise<TrackRef[]> {

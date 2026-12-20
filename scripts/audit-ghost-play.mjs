@@ -104,6 +104,10 @@ try {
   ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
   await send('Page.enable');
   await waitFor(`!!window.__app`);
+  // Il desktop risolve in direct-first (PoToken) da 0.7.4: per stubbare gli
+  // stream serve il kill-switch che forza la risoluzione via PC (yt:playStream
+  // è stubbato qui sopra). In produzione vale come escape hatch operativo.
+  await ev(`localStorage.setItem('mh-stream-via-pc', '1')`);
 
   // ---- Fase A: boot con coda in pausa, primo brano file morto (percorso onErr) ----
   await seedQueue([

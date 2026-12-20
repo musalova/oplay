@@ -453,10 +453,9 @@ export default function PlayerBar() {
     if (lib.id != null && s.phoneIds.has(lib.id)) return; // già sul telefono
     if (nxt.videoId && s.phoneIds.has(phoneVidId(nxt.videoId))) return;
     const t = setTimeout(() => {
-      // Telefono: la riproduzione è direct-first (vedi playerSrc) — il prefetch
-      // deve scaldare la STESSA cache che il play userà, non quella del PC.
-      if (isRemote()) void import('../direct').then((m) => m.prefetchDirectStream(nxt.videoId)).catch(() => {});
-      else void api().yt.streamUrl(nxt.videoId).catch(() => {});
+      // Telefono E desktop: la riproduzione è direct-first ovunque (vedi
+      // playerSrc) — il prefetch scalda la STESSA cache che il play userà.
+      void import('../direct').then((m) => m.prefetchDirectStream(nxt.videoId)).catch(() => {});
     }, 1200);
     return () => clearTimeout(t);
   }, [player.current?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -750,13 +749,41 @@ export default function PlayerBar() {
   // Conta un fallimento di riproduzione; al 3° consecutivo (nessun brano ha
   // suonato ≥30s nel frattempo) ferma il cascade: pausa + messaggio chiaro.
   // Ritorna true se il freno è scattato (il caller non deve chiamare next()).
+  // Auto-ripresa dal freno: la pausa di protezione non deve essere la fine
+  // della musica ("si ferma da sola e non riparte"). Ogni freno arma UN retry
+  // a 45s: se la raffica era transitoria (throttle YouTube, rete a singhiozzo)
+  // la musica torna da sola; se il problema persiste il freno scatta di nuovo
+  // dopo altri 3 fallimenti — backoff naturale senza loop di skip.
+  const brakeGen = useRef(0);
+  const armBrakeResume = () => {
+    brakeGen.current += 1;
+    const gen = brakeGen.current;
+    setTimeout(() => {
+      if (brakeGen.current !== gen) return; // un freno più recente ha il suo retry
+      const s = useApp.getState();
+      if (s.player.playing || !s.player.current) return; // ripresa già in corso o coda chiusa
+      if (offlineNow()) { armOnlineResume(); return; } // rete assente: vale il canale online
+      // Rilancio completo della pipeline (srcOf → heal → cascata), non play()
+      // sull'elemento errorato: marco il load come fallito così l'effetto
+      // playing fa lo stesso percorso del Play manuale dopo un errore.
+      loadFailedVid.current = s.player.current.videoId;
+      s.toast('Riprovo la riproduzione…', 'info');
+      s.toggle();
+    }, 45_000);
+  };
+
   const notePlayFailure = (): boolean => {
-    failStreak.current += 1;
+    // Morte a metà brano (stream gated che smette di servire dopo secondi di
+    // riproduzione vera) ≠ brano che non parte: la pipeline è dimostrata sana,
+    // contarlo nel freno puniva la sfortuna invece del guasto sistemico.
+    const midStream = listen.current.played >= 10;
+    if (!midStream) failStreak.current += 1;
     if (failStreak.current < 3) return false;
     failStreak.current = 0;
     const s = useApp.getState();
     if (s.player.playing) s.toggle();
-    s.toast('Riproduzione in pausa — connessione o stream in difficoltà, riprova tra poco', 'err');
+    s.toast('Riproduzione in pausa — connessione o stream in difficoltà, riprovo da solo tra poco', 'err');
+    armBrakeResume();
     return true;
   };
 

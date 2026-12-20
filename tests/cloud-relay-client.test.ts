@@ -105,6 +105,40 @@ describe('mhFetch attraverso il relay cloud', () => {
     expect((fetchMock.mock.calls[1] as unknown as [string])[0])
       .toBe('https://github.com/musalova/oplay/releases/latest/download/app-update.json');
   });
+
+  it('su desktop Electron (window.masterhype) va DIRETTA: niente relay — gli URL googlevideo restano IP-bound al PC', async () => {
+    const storage = setupBrowser();
+    storage.setItem(CLOUD_RELAY_KEY, 'https://relay.example');
+    (window as unknown as { masterhype?: object }).masterhype = { fakePreload: true };
+    const fetchMock = vi.fn(async () => new Response('ok', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { mhFetch, desktopElectron } = await import('../src/renderer/src/direct');
+    expect(desktopElectron()).toBe(true);
+    const yt = 'https://www.youtube.com/youtubei/v1/search';
+    await mhFetch(yt, { method: 'POST', body: '{}' });
+    // URL originale, nessun passaggio dal relay: la risoluzione esce dall'IP
+    // dell'utente e lo stream googlevideo è suonabile diretto dall'<audio>.
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe(yt);
+  });
+
+  it('su desktop ripiega sul relay solo se la diretta viene bloccata (TypeError CORS/rete)', async () => {
+    const storage = setupBrowser();
+    storage.setItem(CLOUD_RELAY_KEY, 'https://relay.example');
+    (window as unknown as { masterhype?: object }).masterhype = { fakePreload: true };
+    let calls = 0;
+    const fetchMock = vi.fn(async (url: unknown) => {
+      calls++;
+      if (calls === 1) throw new TypeError('Failed to fetch');
+      return new Response('ok', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { mhFetch } = await import('../src/renderer/src/direct');
+    const yt = 'https://www.youtube.com/youtubei/v1/search';
+    const r = await mhFetch(yt, { method: 'POST', body: '{}' });
+    expect(r.status).toBe(200);
+    expect((fetchMock.mock.calls[1] as unknown as [string])[0])
+      .toBe(`https://relay.example/proxy?url=${encodeURIComponent(yt)}`);
+  });
 });
 
 describe('asset statici e service worker del relay', () => {

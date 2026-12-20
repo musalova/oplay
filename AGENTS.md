@@ -45,6 +45,14 @@
   `Music/MasterHype` → `Music/OPLAY` SOLO per chi non ha mai personalizzato
   il path; riscrive i prefissi `tracks.file_path` nel DB dopo il rename.
   Planner puro testato in tests/identity-migration.test.ts.
+  ATTENZIONE (0.7.4, caso reale): il legacy materializzato in settings.json
+  (qualsiasi salvataggio impostazioni pre-rebrand scriveva il libraryDir
+  effettivo come chiave esplicita) NON è una personalizzazione — il gate
+  copre `libraryDir === legacy` e la riparazione boot-time
+  `repairLibraryPaths()` (index.ts) riallinea settings+DB quando i file
+  esistono già nella cartella nuova (misurato: 112/112 tracce disallineate
+  in produzione — la libreria suonava tutta in streaming invece che da
+  disco). NON rimuoverla: idempotente, solo path verificati su disco.
 - **Protocollo discovery LAN**: i PC nuovi si annunciano `name:'OPLAY'`, ma il
   renderer accetta ENTRAMBI (`isOurServer` in remote.ts: 'OPLAY' || 'MasterHype')
   — i PC vecchi pre-rebrand si annunciano ancora MasterHype. MAI rimuovere il
@@ -261,11 +269,27 @@
   tema spacciate per quelle del PC. (3) Stations.tsx: l'approssimazione
   offline è SOLO per PC davvero spento (!isOnline); a PC vivo un timeout è
   lentezza → si tiene la cache e si riprova, MAI sostituire il motore.
-  Nota aperta: la risoluzione stream sul PC resta yt-dlp-spawn (2-8s/brano a
-  freddo) — il fast-path Innertube richiede la macchina PoToken/BotGuard del
-  renderer ed è un progetto a sé; il prefetch (1.2s dopo l'avvio del brano)
-  scalda in anticipo l'intera catena validata, quindi la latenza percepita in
-  coda/stazioni è coperta dal prefetch, non dalla risoluzione a freddo.
+  STREAMING DESKTOP = DIRECT-FIRST (0.7.4+, NON regredire): anche il renderer
+  desktop risolve via directPlayStream (youtubei.js + PoToken/BotGuard in
+  po.html) — misurato ~1s vs 2.5-5.5s di yt-dlp e soprattutto URL NON
+  bot-gated (il gating YouTube 12/2026 uccideva gli stream a ~1MB o a metà
+  brano: "la musica si ferma da sola"; verificato end-to-end: brano intero
+  211/213s, zero stalli). Funziona perché file:// → youtubei.googleapis.com
+  risponde con CORS permissivo (misurato 200) e l'iframe po.html valuta.
+  Regole: (a) su desktop mhFetch va DIRETTO (mai via relay cloud — gli URL
+  googlevideo sono IP-bound e devono uscire dall'IP utente per essere
+  suonabili dall'<audio>); (b) streamUrl su desktop ritorna l'URL diretto,
+  non relay-wrapped; (c) `desktopElectron()` = window.masterhype presente;
+  (d) la cascata yt-dlp del PC resta come FALLBACK in playerSrc (e per i
+  download) — non rimuoverla; (e) kill-switch operativo
+  localStorage 'mh-stream-via-pc'='1' forza la via PC senza release — lo
+  usano gli audit CDP per stubbare yt:playStream. Pertinenza heal SEMPRE
+  obbligatoria (audiusMatch) sia nel direct che nel server-side: mai suonare
+  un video non corrispondente al posto del brano morto — peggio di uno skip.
+  Freno anti-cascata (PlayerBar.notePlayFailure): conta solo errori con
+  <10s di riproduzione reale (le morti a metà brano non sono guasti di
+  pipeline) e la pausa arma UN auto-retry a 45s via percorso loadFailedVid —
+  la musica deve tornare da sola, non aspettare l'utente.
 - `src/main/services/` — `ytmusic.ts` (youtubei.js), `downloader.ts` (yt-dlp+ffmpeg), `library.ts`,
   `sources.ts` (Deezer/Last.fm/Spotify), `recommend.ts` (scoring+assistente), `trends.ts`, `burner.ts`.
   **Invariante `taste_profile`**: `weight` è il peso "a `updated_at`" — OGNI

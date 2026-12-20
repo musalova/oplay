@@ -656,8 +656,12 @@ type StreamResolver = (vid: string, art?: string, tit?: string) => Promise<strin
 
 async function healStream(videoId: string, artist: string, title: string, cause: string | undefined,
   resolve: StreamResolver, deadline: number): Promise<{ url: string; videoId: string }> {
+  // Pertinenza obbligatoria anche sui candidati YouTube (non solo Audius):
+  // gli stream sani (PoToken) ora superano la probe — senza il filtro un brano
+  // morto verrebbe "riparato" col primo video a caso della ricerca, e l'utente
+  // sentirebbe musica che non ha scelto. Meglio fallire che il brano sbagliato.
   const alts = (await searchSongs(`${artist} ${title}`.trim()).catch(() => []))
-    .filter((t) => t.videoId !== videoId && !isBadStream(t.videoId))
+    .filter((t) => t.videoId !== videoId && !isBadStream(t.videoId) && audiusMatch(t.artist, t.title, artist, title))
     .slice(0, HEAL_CANDIDATES);
   for (const alt of alts) {
     if (Date.now() >= deadline) break;

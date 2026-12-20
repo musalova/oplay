@@ -61,6 +61,22 @@ export const srcOf = async (t: TrackRef & { local?: boolean }, skipPc = false): 
       return api().yt.playStream(t.videoId, t.artist, t.title).catch(() => { throw e; });
     }
   }
-  // Desktop: passa dal server locale (auto-riparazione, cache condivisa).
-  return api().yt.playStream(t.videoId, t.artist, t.title);
+  // Desktop: catena diretta con PoToken (stessa del telefono) — misurato
+  // ~1s a risolvere contro i 2.5-5.5s del processo yt-dlp spawnato, e soprattutto
+  // gli URL non sono bot-gated: il gating YouTube (stream che muore dopo ~1MB
+  // o a metà brano) colpisce i client senza token, cioè TUTTA la cascata
+  // yt-dlp. Il server locale resta come ripiego (auto-riparazione server-side,
+  // cache condivisa) se la diretta fallisce del tutto.
+  // Kill-switch operativo 'mh-stream-via-pc': se Google rompesse la catena
+  // diretta si torna alla risoluzione del PC senza aspettare una release
+  // (lo usano anche gli audit CDP per stubbare gli stream via IPC).
+  let viaPc = false;
+  try { viaPc = localStorage.getItem('mh-stream-via-pc') === '1'; } catch { /* storage off */ }
+  if (viaPc) return api().yt.playStream(t.videoId, t.artist, t.title);
+  try {
+    const { directPlayStream } = await import('./direct');
+    return await directPlayStream(t.videoId, t.artist, t.title);
+  } catch (e) {
+    return api().yt.playStream(t.videoId, t.artist, t.title).catch(() => { throw e; });
+  }
 };

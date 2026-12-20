@@ -1,4 +1,11 @@
 {
+  "0.7.4": [
+    "La musica non si interrompe più a metà brano: YouTube bloccava i brani dopo pochi secondi o a metà — ora il lettore si presenta correttamente e i brani arrivano alla fine, come già succedeva sul telefono",
+    "I brani partono molto più in fretta: circa un secondo invece di cinque, perché il lettore non deve più aspettare il programma esterno del computer",
+    "Se qualcosa interrompe davvero la musica, ora il lettore riprova da solo dopo poco invece di restare fermo in attesa che tu prema play",
+    "La tua musica scaricata torna a suonare dai file sul computer invece che da internet: alcuni collegamenti ai file si erano persi dopo il cambio di nome dell’app e ora vengono ritrovati da soli",
+    "Se un video non è più disponibile, la riparazione automatica non rischia più di suonare un brano completamente diverso al suo posto"
+  ],
   "0.7.3": [
     "Le stazioni ora cambiano davvero a ogni rigenerazione: prima restavano quasi sempre uguali perché il computer era troppo lento a prepararne di nuove — ora ci riesce in pochi secondi",
     "Nelle stazioni non entrano più artisti fuori tema: un errore nelle classifiche usate dal computer metteva rap italiano perfino nella stazione techno",
@@ -299,5 +306,6 @@
     "Le stazioni si aprono all'istante: la scaletta è già pronta perché il PC la prepara in anticipo",
     "Rigenerare una stazione è ora quasi immediato — una scaletta nuova è sempre pronta ad aspettarti",
     "Anche la primissima generazione di una stazione è molto più veloce"
-  ]
+  ],
+  "version": "0.7.4"
 }

@@ -142,9 +142,10 @@ export default function App() {
     }).catch(() => {});
     void useApp.getState().phoneInit(); // brani scaricati sul telefono (offline)
     void useApp.getState().loadRemoteLikes();
-    // Prepara il client YouTube diretto in idle: se il PC cade, il primo play
-    // è già veloce invece di aspettare download del player JS + decifratore
-    if (isRemote()) void import('./direct').then((m) => m.warmup());
+    // Prepara il client YouTube diretto in idle: la riproduzione è direct-first
+    // ovunque (telefono E desktop — PoToken batte il bot-gating) e il primo
+    // play non deve aspettare download del player JS + decifratore + sessione.
+    void import('./direct').then((m) => m.warmup());
     // APK: media session nativa (notifica/lockscreen/BT) + servizio foreground
     // che tiene viva la WebView audio a schermo spento — no-op fuori dall'app
     initNativeMedia();

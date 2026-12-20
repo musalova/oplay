@@ -90,7 +90,12 @@ export function initSettings(): Settings {
   const musicDir = musicBaseDir();
   const legacyLib = join(musicDir, 'MasterHype');
   const freshLib = join(musicDir, 'OPLAY');
-  if (settings.libraryDir === freshLib) {
+  // Il gate copre anche il legacy materializzato: qualsiasi salvataggio di
+  // impostazioni nell'era MasterHype scriveva il libraryDir EFFETTIVO nel
+  // file — non è una personalizzazione, è lo stesso default di allora
+  // congelato. Senza questo la migrazione non scattava MAI per chiunque
+  // avesse toccato una qualsiasi impostazione prima del rebrand (caso reale).
+  if (settings.libraryDir === freshLib || settings.libraryDir === legacyLib) {
     try {
       const freshThere = existsSync(freshLib);
       const plan = planLibraryMigration(
@@ -107,6 +112,10 @@ export function initSettings(): Settings {
           if (plan.action === 'migrate-clean-fresh') rmdirSync(freshLib);
           renameSync(legacyLib, freshLib);
           pendingLibRewrite = { from: legacyLib, to: freshLib };
+          if (settings.libraryDir === legacyLib) {
+            settings.libraryDir = freshLib; // legacy materializzato: ripunta alla cartella nuova
+            writeFileAtomic(file, JSON.stringify(settings, null, 2));
+          }
         } catch {
           settings.libraryDir = legacyLib; // rename impossibile: si resta dove la musica c'è
           writeFileAtomic(file, JSON.stringify(settings, null, 2));

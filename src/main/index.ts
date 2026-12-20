@@ -2,7 +2,7 @@ import { app, BrowserWindow, protocol, shell, dialog, globalShortcut, net, Tray,
 import { join, dirname } from 'path';
 import { pathToFileURL } from 'url';
 import { initDb, getDb } from './db';
-import { initSettings, getSettings, setSettings, consumeLibRewrite, setSettingsChangedHook } from './settings';
+import { initSettings, getSettings, setSettings, consumeLibRewrite, setSettingsChangedHook, musicBaseDir } from './settings';
 import { registerIpc } from './ipc';
 import { setNotifier } from './services/downloader';
 import { setBurnNotifier, isBurning } from './services/burner';
@@ -246,6 +246,46 @@ function runLibraryPathMigration(): void {
   }
 }
 
+// Riparazione self-healing boot-time del disallineamento cartella musica.
+// Caso reale misurato: la migrazione di cartella non era mai scattata perché
+// il libraryDir legacy era materializzato in settings.json (qualsiasi salvataggio
+// impostazioni nell'era MasterHype congelava il default di allora in chiave
+// esplicita) — risultato: 112/112 file esistenti in Musica\OPLAY ma file_path
+// nel DB fermi a Musica\MasterHype, e OGNI brano di libreria suonava in
+// streaming invece che da disco (banda sprecata, offline rotto, esposizione
+// al bot-gating anche per la musica posseduta). Qui: 1) se le impostazioni
+// puntano alla cartella legacy ma la musica è nella nuova, corregge il
+// puntatore; 2) ogni file_path mancante che esiste col prefisso riscritto
+// viene allineato nel DB. Idempotente, mai distruttiva: solo path verificati
+// esistenti su disco.
+function repairLibraryPaths(): void {
+  try {
+    const legacyLib = join(musicBaseDir(), 'MasterHype');
+    const freshLib = join(musicBaseDir(), 'OPLAY');
+    const s = getSettings();
+    if (s.libraryDir === legacyLib && legacyLib !== freshLib) {
+      const legacyEmpty = !existsSync(legacyLib) || readdirSync(legacyLib).length === 0;
+      const freshPopulated = existsSync(freshLib) && readdirSync(freshLib).length > 0;
+      if (legacyEmpty && freshPopulated) {
+        setSettings({ libraryDir: freshLib });
+        console.log(`[oplay] libraryDir riallineata: ${legacyLib} → ${freshLib} (la musica era già lì)`);
+      }
+    }
+    const cur = getSettings().libraryDir;
+    if (cur === legacyLib) return; // niente di meglio verso cui riscrivere
+    const db = getDb();
+    const rows = db.prepare('SELECT id, file_path FROM tracks WHERE file_path IS NOT NULL').all() as { id: number; file_path: string }[];
+    const upd = db.prepare('UPDATE tracks SET file_path = ? WHERE id = ?');
+    let n = 0;
+    for (const r of rows) {
+      if (!r.file_path || existsSync(r.file_path)) continue;
+      const rw = rewritePathUnder(r.file_path, legacyLib, cur);
+      if (rw && rw !== r.file_path && existsSync(rw)) { upd.run(rw, r.id); n++; }
+    }
+    if (n) console.log(`[oplay] riparati ${n} file_path di libreria → ${cur}`);
+  } catch (e) { console.error('[oplay] repairLibraryPaths:', e); }
+}
+
 // Evita doppie istanze: la seconda porta in primo piano la prima
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -263,6 +303,7 @@ app.whenReady().then(() => {
   initSettings();
   initDb();
   runLibraryPathMigration();
+  repairLibraryPaths();
   // Il renderer desktop non richiede permessi web (camera/mic/notifiche/geo/
   // USB): il gate di pairing con scanner QR gira solo sul telefono. Negare
   // tutto — superficie in meno se mai caricasse contenuto non previsto.

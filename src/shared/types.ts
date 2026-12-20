@@ -303,6 +303,7 @@ export interface StationDef {
   desc: string;
   group: 'per-te' | 'mood' | 'genere' | 'sottogenere' | 'decennio' | 'news';
   query?: string;       // stazioni generiche: risolte con ricerca YT Music
+  altQueries?: string[]; // formulazioni alternative sullo stesso tema: allargano il pool (una query sola restituisce sempre lo stesso scaglione di risultati)
   genre?: string;       // tag Last.fm del tema: seeda il catalogo (top artisti/tracce) oltre la query
   grad: string;         // gradiente tailwind della card
 }
@@ -314,12 +315,12 @@ export const STATIONS: StationDef[] = [
   { id: 'novita-te', name: 'Novità per te', desc: 'Uscite recenti vicine ai tuoi gusti', group: 'per-te', grad: 'from-emerald-500 to-teal-700' },
   { id: 'scoperte', name: 'Scoperte', desc: 'Brani nuovi scelti dal motore dei gusti', group: 'per-te', grad: 'from-amber-400 to-rose-700' },
   // Mood
-  { id: 'energia', name: 'Energia', desc: 'Carica massima: rock, edm, pump up', group: 'mood', query: 'workout pump up energetic hits', grad: 'from-orange-500 to-red-700' },
-  { id: 'chill', name: 'Chill', desc: 'Acustica, relax e atmosfera', group: 'mood', query: 'chill acoustic relaxing songs', grad: 'from-teal-300 to-emerald-700' },
-  { id: 'festa', name: 'Festa', desc: 'Dance e hit da cantare a squarciagola', group: 'mood', query: 'party dance hits', grad: 'from-yellow-400 to-pink-700' },
-  { id: 'viaggio', name: 'Viaggio', desc: 'La colonna sonora della strada', group: 'mood', query: 'road trip driving rock classics', grad: 'from-amber-500 to-orange-700' },
-  { id: 'romantico', name: 'Romantico', desc: 'Ballad e canzoni d\'amore', group: 'mood', query: 'love songs romantic ballads', grad: 'from-pink-400 to-rose-700' },
-  { id: 'sera', name: 'Sera', desc: 'Lounge, jazz e ritmi lenti', group: 'mood', query: 'evening lounge jazz downtempo', grad: 'from-amber-700 to-stone-900' },
+  { id: 'energia', name: 'Energia', desc: 'Carica massima: rock, edm, pump up', group: 'mood', query: 'workout pump up energetic hits', altQueries: ['gym motivation music', 'power workout rock edm'], grad: 'from-orange-500 to-red-700' },
+  { id: 'chill', name: 'Chill', desc: 'Acustica, relax e atmosfera', group: 'mood', query: 'chill acoustic relaxing songs', altQueries: ['acoustic covers chill', 'relaxing soft music'], grad: 'from-teal-300 to-emerald-700' },
+  { id: 'festa', name: 'Festa', desc: 'Dance e hit da cantare a squarciagola', group: 'mood', query: 'party dance hits', altQueries: ['party classics singalong', 'dance party music'], grad: 'from-yellow-400 to-pink-700' },
+  { id: 'viaggio', name: 'Viaggio', desc: 'La colonna sonora della strada', group: 'mood', query: 'road trip driving rock classics', altQueries: ['driving songs highway', 'road trip music'], grad: 'from-amber-500 to-orange-700' },
+  { id: 'romantico', name: 'Romantico', desc: 'Ballad e canzoni d\'amore', group: 'mood', query: 'love songs romantic ballads', altQueries: ['romantic love ballads', 'canzoni d amore'], grad: 'from-pink-400 to-rose-700' },
+  { id: 'sera', name: 'Sera', desc: 'Lounge, jazz e ritmi lenti', group: 'mood', query: 'evening lounge jazz downtempo', altQueries: ['lounge bar music', 'evening jazz relax'], grad: 'from-amber-700 to-stone-900' },
   // Generi
   { id: 'italiana', name: 'Italiana', desc: 'Cantautori e pop italiano', group: 'genere', query: 'canzoni italiane belle cantautori', genre: 'italian', grad: 'from-green-500 to-emerald-800' },
   { id: 'rap-it', name: 'Rap italiano', desc: 'La scena rap e trap di casa nostra', group: 'genere', query: 'rap italiano hits', genre: 'italian hip hop', grad: 'from-zinc-500 to-neutral-800' },
@@ -377,12 +378,12 @@ export const STATIONS: StationDef[] = [
   { id: 'salsa', name: 'Salsa', desc: 'Cuba, Porto Rico e la pista caliente', group: 'sottogenere', query: 'salsa hits classics', genre: 'salsa', grad: 'from-red-500 to-orange-700' },
   { id: 'ambient', name: 'Ambient', desc: 'Paesaggi sonori senza tempo', group: 'sottogenere', query: 'ambient music', genre: 'ambient', grad: 'from-sky-400 to-cyan-700' },
   // Decenni
-  { id: 'anni60', name: 'Anni \'60', desc: 'Beat, motivi e la rivoluzione pop', group: 'decennio', query: 'anni 60 hits 60s classics', grad: 'from-orange-500 to-amber-700' },
-  { id: 'anni70', name: 'Anni \'70', desc: 'I classici che non muoiono mai', group: 'decennio', query: 'anni 70 hits 70s classics', grad: 'from-amber-600 to-yellow-800' },
-  { id: 'anni80', name: 'Anni \'80', desc: 'Synth, pop e spalline', group: 'decennio', query: 'anni 80 hits 80s', grad: 'from-pink-500 to-rose-800' },
-  { id: 'anni90', name: 'Anni \'90', desc: 'Eurodance e pop della decade', group: 'decennio', query: 'anni 90 dance hits 90s', grad: 'from-teal-500 to-green-800' },
-  { id: 'anni2000', name: 'Anni 2000', desc: 'Le hit del nuovo millennio', group: 'decennio', query: 'hits anni 2000 2000s', grad: 'from-slate-400 to-teal-800' },
-  { id: 'anni2010', name: 'Anni 2010', desc: 'Il decennio dello streaming', group: 'decennio', query: '2010s hits', grad: 'from-slate-500 to-gray-800' },
+  { id: 'anni60', name: 'Anni \'60', desc: 'Beat, motivi e la rivoluzione pop', group: 'decennio', query: 'anni 60 hits 60s classics', altQueries: ['60s music greatest hits', 'best songs of the 60s', 'anni 60 musica italiana'], grad: 'from-orange-500 to-amber-700' },
+  { id: 'anni70', name: 'Anni \'70', desc: 'I classici che non muoiono mai', group: 'decennio', query: 'anni 70 hits 70s classics', altQueries: ['70s music greatest hits', 'best songs of the 70s', 'anni 70 musica italiana'], grad: 'from-amber-600 to-yellow-800' },
+  { id: 'anni80', name: 'Anni \'80', desc: 'Synth, pop e spalline', group: 'decennio', query: 'anni 80 hits 80s', altQueries: ['80s music greatest hits', 'best of the 80s', 'anni 80 musica dance', '80s rock pop classics'], grad: 'from-pink-500 to-rose-800' },
+  { id: 'anni90', name: 'Anni \'90', desc: 'Eurodance e pop della decade', group: 'decennio', query: 'anni 90 dance hits 90s', altQueries: ['90s music greatest hits', 'best of the 90s', 'anni 90 musica', '90s pop rock hits'], grad: 'from-teal-500 to-green-800' },
+  { id: 'anni2000', name: 'Anni 2000', desc: 'Le hit del nuovo millennio', group: 'decennio', query: 'hits anni 2000 2000s', altQueries: ['2000s music hits', 'best songs of the 2000s', 'anni 2000 musica pop'], grad: 'from-slate-400 to-teal-800' },
+  { id: 'anni2010', name: 'Anni 2010', desc: 'Il decennio dello streaming', group: 'decennio', query: '2010s hits', altQueries: ['2010s music hits', 'best songs of the 2010s', 'hits 2010 2015'], grad: 'from-slate-500 to-gray-800' },
   // News
   { id: 'classifiche', name: 'In classifica ora', desc: 'Le hit del momento in Italia', group: 'news', grad: 'from-accent2 to-accent' },
 ];

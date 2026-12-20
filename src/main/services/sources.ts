@@ -148,24 +148,35 @@ async function deezerGenreId(tag: string): Promise<number | null> {
 }
 interface DzTagCatalog { artists: string[]; tracks: { title: string; artist: string }[] }
 const dzTagCache = new Map<string, DzTagCatalog>();
+// Cache per ID genere oltre che per tag: tag diversi mappano spesso sullo
+// stesso genere Deezer (techno/electronic/house → electro/dance) e senza
+// questa la stessa chart veniva ri-scaricata per ogni seme — costo doppio e
+// il secondo fetch esposto al rate-limit tornava vuoto (semi persi misurati).
+const dzChartByGenre = new Map<number, DzTagCatalog>();
 export async function deezerTagCatalog(tag: string): Promise<DzTagCatalog> {
   const k = normTag(tag);
   const hit = dzTagCache.get(k);
   if (hit) return hit;
   const id = await deezerGenreId(tag);
-  const out: DzTagCatalog = { artists: [], tracks: [] };
+  let out: DzTagCatalog = { artists: [], tracks: [] };
   if (id != null) {
-    // /genre/{id}/artists è ROTTO (misurato in produzione): regionalizzato,
-    // restituisce i top-streamed del paese a prescindere dal genere — Sfera
-    // Ebbasta e Michael Bublé come artisti "electro". I loro top sarebbero
-    // entrati come semi 'tag' nella stazione techno: l'incoerenza osservata.
-    // Gli artisti veri del genere si derivano dalle tracce della chart
-    // (endpoint sano, verificato), in ordine di presenza/classifica.
-    const tr = await j<{ data?: DeezerTrack[] }>(`${DEEZER}/chart/${id}/tracks?limit=40`);
-    out.tracks = (tr?.data ?? []).map((x) => ({ title: x.title, artist: x.artist?.name ?? '' })).filter((x) => x.title && x.artist);
-    const freq = new Map<string, number>();
-    for (const x of out.tracks) freq.set(x.artist, (freq.get(x.artist) ?? 0) + 1);
-    out.artists = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+    const shared = dzChartByGenre.get(id);
+    if (shared) {
+      out = shared;
+    } else {
+      // /genre/{id}/artists è ROTTO (misurato in produzione): regionalizzato,
+      // restituisce i top-streamed del paese a prescindere dal genere — Sfera
+      // Ebbasta e Michael Bublé come artisti "electro". I loro top sarebbero
+      // entrati come semi 'tag' nella stazione techno: l'incoerenza osservata.
+      // Gli artisti veri del genere si derivano dalle tracce della chart
+      // (endpoint sano, verificato), in ordine di presenza/classifica.
+      const tr = await j<{ data?: DeezerTrack[] }>(`${DEEZER}/chart/${id}/tracks?limit=40`);
+      out.tracks = (tr?.data ?? []).map((x) => ({ title: x.title, artist: x.artist?.name ?? '' })).filter((x) => x.title && x.artist);
+      const freq = new Map<string, number>();
+      for (const x of out.tracks) freq.set(x.artist, (freq.get(x.artist) ?? 0) + 1);
+      out.artists = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+      dzChartByGenre.set(id, out);
+    }
   }
   dzTagCache.set(k, out);
   return out;

@@ -1,4 +1,10 @@
 {
+  "0.7.5": [
+    "Stazioni: rigenerare ora propone davvero brani nuovi — prima il serbatoio di idee era più piccolo della scaletta e le stesse canzoni tornavano sempre, solo in ordine diverso",
+    "Nelle stazioni dei decenni non entrano più hit moderne spacciate per classici: la stazione Anni 80 pescava per errore dalle classifiche pop di oggi",
+    "Le scalette non sono più corte: se mancano brani per riempirla, il motore ne cerca altri invece di arrendersi",
+    "Filtro anti-compilation più preciso: niente album interi mascherati da canzone"
+  ],
   "0.7.4": [
     "La musica non si interrompe più a metà brano: YouTube bloccava i brani dopo pochi secondi o a metà — ora il lettore si presenta correttamente e i brani arrivano alla fine, come già succedeva sul telefono",
     "I brani partono molto più in fretta: circa un secondo invece di cinque, perché il lettore non deve più aspettare il programma esterno del computer",
@@ -306,6 +312,5 @@
     "Le stazioni si aprono all'istante: la scaletta è già pronta perché il PC la prepara in anticipo",
     "Rigenerare una stazione è ora quasi immediato — una scaletta nuova è sempre pronta ad aspettarti",
     "Anche la primissima generazione di una stazione è molto più veloce"
-  ],
-  "version": "0.7.4"
+  ]
 }

@@ -666,16 +666,17 @@ const applyPrev = <T extends { videoId?: string; artist: string; title: string }
   const fresh = pool.filter((c) => (prevSeen(ex, c) ? (seen.push(c), false) : true));
   return fresh.length >= min ? fresh : [...fresh, ...seen];
 };
-// Versione per candidati: i già visti rientrano MARCATI (seen) quando i
-// freschi non bastano a riempire la scaletta, e i punti di scoring li
-// partizionano in coda — mai sopra un fresco, solo a riempire gli slot che
-// restano. La soglia segue il TARGET della scaletta: con min=8 e 13 freschi
-// i visti sparivano comunque e "Rigenera" su nicchia tirata tornava vuota.
-const applyPrevCands = (cands: Candidate[], ex: PrevSeen | null, min = 8): Candidate[] => {
+// Versione per candidati: i già visti restano SEMPRE in coda MARCATI (seen) —
+// mai sopra un fresco (la partizione freshFirst lo garantisce), ma disponibili
+// a riempire gli slot che restano. Buttarli via quando i freschi "bastavano"
+// era il bug delle scalette corte: le perdite di risoluzione/dedup/filtro
+// durate riducono i freschi utili sotto i 20 posti e non restava nessuno a
+// riempire — scalette da 12-15 misurate su pool pieni. Una ripetizione
+// occasionale in coda batte una stazione mezza vuota.
+const applyPrevCands = (cands: Candidate[], ex: PrevSeen | null): Candidate[] => {
   if (!ex) return cands;
   const seen: Candidate[] = [];
   const fresh = cands.filter((c) => (prevSeen(ex, c) ? (seen.push(c), false) : true));
-  if (fresh.length >= min) return fresh;
   for (const c of seen) c.seen = true;
   return [...fresh, ...seen];
 };
@@ -796,7 +797,7 @@ async function stationForYou(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
       }
     });
   });
-  const cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev), 20);
+  const cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev));
   const tags = await artistTagsOf(cands.map((c) => c.artist));
   const scored = cands.map((c) => {
     const a = norm(c.artist);
@@ -872,7 +873,7 @@ async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
   ytChart.forEach((tr, i) => addCand(map, tr.title, tr.artist, 'chart-yt', { videoId: tr.videoId, thumbnail: tr.thumbnail, durationS: tr.durationS, rank: i, taste: t }));
   dzChart.forEach((tr) => addCand(map, tr.title, tr.artist, 'chart', { rank: tr.rank, taste: t }));
   spNew.forEach((tr, i) => addCand(map, tr.title, tr.artist, 'new', { rank: i, taste: t }));
-  let cands = applyPrevCands([...map.values()].filter((c) => !artistBlocked(t, c.artist) && !t.negKeys.has(baseKey(c.artist, c.title))), prevOf(prev), 20);
+  let cands = applyPrevCands([...map.values()].filter((c) => !artistBlocked(t, c.artist) && !t.negKeys.has(baseKey(c.artist, c.title))), prevOf(prev));
   // Rete di co-ascolto dei top artisti: affinità "tua" senza bisogno di Last.fm
   const coNet = new Set<string>();
   for (const a of [...t.known].slice(0, 10)) for (const o of cooccurring(u, a, 4)) coNet.add(o);
@@ -1162,7 +1163,13 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   // come 'tag' e concorrono allo scoring coi risultati della query.
   // Primo tag extra di STATION_TAGS come secondo seme: più varietà dentro il
   // tema ("soundtrack" da sola monopolizzava Bollywood → + 'score').
-  const seedTags = def.genre
+  // DECENNI: niente semi da catalogo — i tag era ('80s', '90s'…) non esistono
+  // come generi Deezer e l'alias ripiega sulla chart POP ATTUALE: misurato in
+  // produzione, la stazione Anni '80 si riempiva di Tate McRae e Mariah Carey
+  // natalizia spacciata per semi '80s' — e i correlati del refill espandevano
+  // il pop moderno, non la decade. I decenni vivono di query (era-corrette
+  // per costruzione) + espansione sui sopravvissuti.
+  const seedTags = def.group === 'decennio' ? [] : def.genre
     ? [def.genre, ...(wantTags ?? []).filter((x) => x !== def.genre)].slice(0, 2)
     : (wantTags ?? []).slice(0, 2);
   // Le tre fasi di raccolta sono indipendenti e scrivono tutte nello stesso
@@ -1176,26 +1183,40 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
           tagTopArtists(stag).catch(() => [] as string[]),
           tagTopTracks(stag).catch(() => [] as { title: string; artist: string }[]),
         ]);
-        tagTracks.slice(0, seedTags.length > 1 ? 7 : 12).forEach((tr, i) => addCand(map, tr.title, tr.artist, 'tagtracks', { rank: i, taste: t }));
+        if (process.env.MH_AUDIT_TAGS) console.log(`[station:${def.id}] seed-tag "${stag}": artisti=${tagArtists.length} tracce=${tagTracks.length}`);
+        // La chart del tag è la fonte di qualità migliore (tracce classificate,
+        // niente canali-junk): prima la tagliavamo a 7-10 su 40 disponibili e
+        // il pool restava più piccolo della scaletta — riciclo matematico.
+        tagTracks.slice(0, seedTags.length > 1 ? 16 : 20).forEach((tr, i) => addCand(map, tr.title, tr.artist, 'tagtracks', { rank: i, taste: t }));
         const ranked = tagArtists.slice(0, 16)
           .map((a, i) => ({ a, s: 1 / (1 + i) + Math.max(0, (t.artistW.get(norm(a)) ?? 0) / t.maxA) }))
-          .sort((x, y) => y.s - x.s).slice(0, seedTags.length > 1 ? 5 : 8);
+          .sort((x, y) => y.s - x.s).slice(0, seedTags.length > 1 ? 6 : 9);
+        // 3 top per artista: deezerArtistTop ne restituisce 15 in una sola
+        // chiamata — prenderne 2 buttava via profondità gratuita e il pool
+        // restava più piccolo della scaletta (riciclo matematico osservato).
         await mapLimit(ranked, 4, async ({ a, s }) => {
-          for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 2)) {
+          for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 3)) {
             addCand(map, tr.title, tr.artist, 'tag', { sim: s, taste: t });
           }
         });
       }
     })(),
     (async () => {
-      // Le due query corrono in parallelo: '<genere> music' attinge risultati
+      // Le query corrono in parallelo: '<genere> music' attinge risultati
       // diversi da '<genere> hits' — i pool di nicchia si allargano (e 'music'
-      // attrae tracce, 'hits' attrae compilation).
-      const q1 = searchSongs(def.query ?? `${def.genre} hits`).catch(() => [] as TrackRef[]);
-      const q2 = def.genre ? searchSongs(`${def.genre} music`).catch(() => [] as TrackRef[]) : Promise.resolve([] as TrackRef[]);
-      const [res, res2] = await Promise.all([q1, q2]);
-      res.slice(0, 30).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: i, taste: t }));
-      res2.slice(0, 20).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: 30 + i, taste: t }));
+      // attrae tracce, 'hits' attrae compilation). Le stazioni senza genere
+      // (mood/decenni) avevano UNA sola query: stesso scaglione di risultati
+      // a ogni generazione — pool deterministico minore della scaletta e
+      // riciclo matematico misurato (anni80: 20/20 ripetizioni al 4° rigenera).
+      // Le altQueries coprono scaglioni diversi dello stesso tema.
+      const queries = [def.query ?? `${def.genre} hits`];
+      if (def.genre) queries.push(`${def.genre} music`);
+      else for (const q of def.altQueries ?? []) queries.push(q);
+      const results = await Promise.all(queries.map((q) => searchSongs(q).catch(() => [] as TrackRef[])));
+      results[0].slice(0, 30).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: i, taste: t }));
+      results.slice(1).forEach((res, qi) => {
+        res.slice(0, 20).forEach((r, i) => addCand(map, r.title, r.artist, 'query', { videoId: r.videoId, thumbnail: r.thumbnail, durationS: r.durationS, rank: 30 + qi * 20 + i, taste: t }));
+      });
     })(),
     (async () => {
       if (!wantTags?.length) return;
@@ -1212,14 +1233,20 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
         if (wantHits(at, wantTags) >= needed) matched.push(a);
       });
       await mapLimit(shuffle(matched).slice(0, 4), 3, async (a) => {
-        for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 2)) {
+        for (const tr of (await deezerArtistTop(a).catch(() => [])).slice(0, 3)) {
           addCand(map, tr.title, tr.artist, 'tilt', { taste: t });
         }
       });
     })(),
   ]);
   prof('collect-done');
-  let cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev), 18);
+  if (process.env.MH_AUDIT_TAGS) {
+    const bySrc = new Map<string, number>();
+    for (const c of map.values()) for (const s of c.sources) bySrc.set(s, (bySrc.get(s) ?? 0) + 1);
+    const junked = [...map.values()].filter((c) => !candOk(t, c)).length;
+    console.log(`[station:${def.id}] pool-grezzo=${map.size} fonti=${[...bySrc.entries()].map(([s, n]) => `${s}:${n}`).join(',')} junk/filtro=${junked}`);
+  }
+  let cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev));
   // Pre-score economico (fonte+rank, niente rete): ordina CHI vale un lookup
   // — su pool gonfiati dal refill verificare tutti sforava i 45s del telefono.
   const preScore = (c: Candidate) =>
@@ -1295,18 +1322,30 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
         // di musica natalizia e la stazione Rock si riempiva di 'Happy Xmas'
         // (osservato in audit reale). Malus forte, non filtro: restano ultima
         // spiaggia se il pool non ha altro.
-        + (isSeasonalTitle(c.title) ? -2.5 : 0);
+        + (isSeasonalTitle(c.title) ? -2.5 : 0)
+        // Jitter di selezione: il pool è deterministico (stesse fonti, stessi
+        // pesi) — senza rumore la classifica è IDENTICA a ogni generazione e,
+        // quando la memoria dei serviti riammette i già-visti, rientra sempre
+        // lo stesso ordine di testa ("stesse canzoni, scaletta diversa").
+        // 0.55 rimescola DENTRO le bande di qualità (invertiti solo i pari
+        // merito, mai un ottimo candidato con uno scarso): la rotazione pesca
+        // sottoinsiemi diversi dello stesso pool a tema.
+        + Math.random() * 0.55;
       return { c, s };
     }).sort((a, b) => b.s - a.s));
   };
   let scored = await rankAndScore();
   prof(`score-done scored=${scored.length}`);
-  // Ricarica via upNext se il pool filtrato è scarso (senza chiave Last.fm i
-  // semi tag mancano e la query ripulita dai canali-junk lascia poco): i
-  // correlati dei migliori brani risolti portano canzoni reali dello stesso tema.
-  // Un giro basta: il gate corre PRIMA del refill, quindi i correlati ereditano
-  // il tema dei sopravvissuti (e un secondo giro sforava il timeout del client).
-  if (scored.length < 14) {
+  // Espansione di ampiezza via correlati: la scaletta serve 20 posti e la
+  // rotazione tra rigenerazioni ne consuma altri — un pool raccolto di 14-17
+  // candidati (misurato sulla stazione techno senza chiave Last.fm) è PIÙ
+  // PICCOLO della scaletta: il riciclo degli stessi brani è matematico, non
+  // un difetto di memoria. Soglia 40 (non 14): a 14-39 candidati il refill
+  // prima non scattava affatto e la rotazione moriva al secondo rigenera —
+  // il bug di confine osservato in produzione. Un giro basta: il gate corre
+  // PRIMA del refill, quindi i correlati ereditano il tema dei sopravvissuti
+  // (e un secondo giro sforava il timeout del client).
+  if (scored.length < 40) {
     const early = scored.slice(0, 10);
     await resolveVideoIds(early.map((x) => x.c), 10, 8000);
     const seen = new Set(cands.map((c) => c.key));
@@ -1316,7 +1355,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     // · artisti Deezer affini → loro top — correlati di ARTISTA: su nicchie
     //   tirate è il canale che porta techno vera (l'upNext di un dance-pop
     //   seed deriva al pop, il related di HUGEL resta house/electro)
-    await mapLimit(early.filter((x) => x.c.videoId).slice(0, 3), 2, async (x) => {
+    await mapLimit(early.filter((x) => x.c.videoId).slice(0, 4), 2, async (x) => {
       for (const u of await upNext(x.c.videoId!).catch(() => [] as TrackRef[])) {
         const k = key(u.artist, u.title);
         if (!seen.has(k)) {
@@ -1326,16 +1365,16 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
         }
       }
     });
-    await mapLimit(early.filter((x) => !x.c.artist.includes(',')).slice(0, 3), 2, async (x) => {
-      for (const rel of (await deezerRelatedArtists(x.c.artist).catch(() => [] as string[])).slice(0, 4)) {
-        for (const tr of (await deezerArtistTop(rel).catch(() => [])).slice(0, 2)) {
+    await mapLimit(early.filter((x) => !x.c.artist.includes(',')).slice(0, 4), 2, async (x) => {
+      for (const rel of (await deezerRelatedArtists(x.c.artist).catch(() => [] as string[])).slice(0, 5)) {
+        for (const tr of (await deezerArtistTop(rel).catch(() => [])).slice(0, 3)) {
           const k = key(tr.artist, tr.title);
           if (!seen.has(k)) { seen.add(k); addCand(map, tr.title, tr.artist, 'rel', { taste: t }); added++; }
         }
       }
     });
     if (added) {
-      cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev), 18);
+      cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev));
       scored = await rankAndScore();
     }
   }
@@ -1370,16 +1409,27 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     });
   }
   prof('veto-done');
-  const best = scored.slice(0, 30);
-  await resolveVideoIds(best.map((x) => x.c), 30, 12000);
-  prof(`resolve-done resolved=${best.filter((x) => x.c.videoId).length}`);
+  // Risoluzione a ondate con backfill: una sola infornata da 30 perdeva
+  // troppi pezzi tra risoluzioni fallite, dedup lasco e re-filtro durate —
+  // la scaletta usciva corta (12-13 misurati) pur con un pool pieno.
+  // La seconda ondata si paga solo quando serve e viaggia sullo stesso
+  // budget: meglio 5s in più una volta che una scaletta monca sempre.
+  const junkOk = (c: Candidate) => !junkTrack(c.artist, c.title, c.durationS, junkOptsFor(t, c.artist, c.title, candVerified(c)));
+  const usable: Candidate[] = [];
+  let cursor = 0;
+  for (let wave = 0; wave < 2 && usable.length < 24 && cursor < scored.length; wave++) {
+    const batch = scored.slice(cursor, cursor + 30);
+    cursor += batch.length;
+    await resolveVideoIds(batch.map((x) => x.c), 30, 12000);
+    if (wave === 0) prof(`resolve-done resolved=${batch.filter((x) => x.c.videoId).length}`);
+    for (const x of batch) if (x.c.videoId && junkOk(x.c)) usable.push(x.c);
+  }
   // Re-filtro junk con la durata ORA nota: i semi Deezer/Last.fm entrano
   // senza durationS e il filtro iniziale non poteva valutarli — risolti in
   // video lunghi (DJ set, compilation, live interi) ora la prova c'è.
   // Osservato nella cache reale: scaletta techno con 3 mix da un'ora dentro.
-  const stillOk = best.filter((x) => !junkTrack(x.c.artist, x.c.title, x.c.durationS, junkOptsFor(t, x.c.artist, x.c.title, candVerified(x.c))));
   const byArtist = new Map<string, Candidate[]>();
-  for (const { c } of stillOk.filter((x) => x.c.videoId)) {
+  for (const c of usable) {
     const a = norm(c.artist);
     const l = byArtist.get(a) ?? [];
     if (l.length < 2) { l.push(c); byArtist.set(a, l); }
@@ -1508,7 +1558,7 @@ async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?
   const dbg = process.env.MH_AUDIT_TAGS ? (s: string) => console.log(`[radio] ${s} @${((Date.now() - t0) / 1000).toFixed(1)}s`) : () => {};
   const t0 = Date.now();
   const t = taste ?? tasteCtx(u);
-  let cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev), 26);
+  let cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev));
   dbg(`cands=${cands.length} → artistTagsOf`);
   const tags = await artistTagsOf(cands.map((c) => c.artist), 24);
   dbg(`tags ok (${tags.size}) → score`);
@@ -1581,7 +1631,7 @@ async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?
         }
       }
     });
-    cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev), 26);
+    cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev));
     await applyGate();
     // I nuovi arrivati non hanno tag (artistTagsOf non gira due volte): il
     // gate li valuta via primario; chi resta non classificato paga il malus.

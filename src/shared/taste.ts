@@ -453,6 +453,7 @@ const JUNK_TITLE_HARD_RES = [
   /\bmedley\b/i,
   /\bmashup\b/i,
   /\bfull\s+album\b/i,
+  /\balbum\s+compl[eè]t[oaie]?\b/i,  // "Album Complet/Complète/Completo/Completa" — upload integrali FR/IT (niente "full mix": è una versione legittima dei singoli dance)
   /\bcollection\b/i,
   /\bmost\s+famous\b/i,
   /\bmasterpieces?\b/i,

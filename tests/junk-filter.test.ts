@@ -35,6 +35,7 @@ describe('junkTitle — compilation/megamix riconosciuti', () => {
     'The Best Bossa Nova Songs | Brazilian Music', 'Mix Reggaeton 2025', 'Chill Lofi Beats',
     'Workout Music 2025 💪', 'le più belle canzoni italiane', 'Party Songs Mix Reggaeton 🎶',
     '50 Most Famous Classical Music Masterpieces', 'Relax Getaway - Acoustic Guitar',
+    'Full Mix Bonus : Nostalgie 80 (Album Complet)', 'Gigi D\'Agostino Album Completo',
     'Romantic Songs That Touch the Heart 💖 Best Love Songs 2026'];
   for (const t of junk) it(t, () => expect(junkTitle(t)).toBe(true));
 });

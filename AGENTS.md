@@ -1153,6 +1153,30 @@
   (`stationHist.ts`: la storia delle scalette servite guida le rigenerazioni);
   rigenera = cache-swap istantaneo se diversa ≥50%, altrimenti live con deadline.
   Verificato end-to-end: rotazione 100% quando il background completa.
+- **Profondità pool stazioni (0.7.5, NON regredire)**: il pool raccolto DEVE
+  restare molto più grande della scaletta (20 posti), altrimenti il riciclo
+  degli stessi brani è matematico a prescindere dalla memoria — misurato: pool
+  14-17 → gen3 già 16/16 ripetizioni ("stesse canzoni in scaletta diversa").
+  Leve misurate: refill correlati scatta a scored<40 (a <14 non scattava MAI
+  su pool 14-17 — bug di confine); 3 top per artista seme (deezerArtistTop ne
+  rende 15 in una chiamata — prenderne 2 buttava profondità gratis); tagtracks
+  16-20 su 40 chart; catalogo Deezer cachato PER ID GENERE (techno+electronic
+  → stessa chart: il secondo fetch al rate-limit tornava vuoto e i semi
+  sparivano); risoluzione a ondate con backfill (una sola infornata da 30
+  perdeva pezzi tra risoluzioni fallite/dedup/filtro durate → scalette 12-15);
+  jitter 0.55 sullo score finale (pool deterministico → stessa classifica a
+  ogni generazione: il rimescolo dentro le bande di qualità varia i
+  sottoinsiemi senza invertire merito); i candidati seen restano SEMPRE in
+  coda marcati (mai sopra i freschi) — buttarli via quando i freschi
+  "bastavano" lasciava le scalette corte dopo le perdite di risoluzione.
+  **Decenni: MAI semi da catalogo** — i tag era non esistono come generi
+  Deezer e l'alias ripiega sulla chart pop attuale (misurato: Tate McRae e
+  Mariah Carey natalizia semi della stazione Anni 80, e il refill espandeva
+  pop moderno); i decenni vivono di query era-corrette + altQueries.
+  **altQueries** (types.ts): le stazioni senza genere avevano UNA query —
+  stesso scaglione deterministico di risultati a ogni generazione.
+  Regressione coperta da `node scripts/audit-station-recycle.mjs <id>`:
+  5 rigenerazioni consecutive, FAIL se il riutilizzo cumulativo supera 50%.
 - **Re-filtro junk post-risoluzione**: i semi Deezer/Last.fm entrano senza durata —
   solo dopo resolveVideoIds la durata è nota e junkTrack può valutare DJ set/
   compilation/mixtape (>25min + cue testuali). Senza il re-filtro le scalette

@@ -126,7 +126,7 @@ describe('mhFetch attraverso il relay cloud', () => {
     storage.setItem(CLOUD_RELAY_KEY, 'https://relay.example');
     (window as unknown as { masterhype?: object }).masterhype = { fakePreload: true };
     let calls = 0;
-    const fetchMock = vi.fn(async (url: unknown) => {
+    const fetchMock = vi.fn(async () => {
       calls++;
       if (calls === 1) throw new TypeError('Failed to fetch');
       return new Response('ok', { status: 200 });

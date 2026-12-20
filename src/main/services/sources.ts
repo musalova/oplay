@@ -13,9 +13,24 @@ const SPOTIFY = 'https://api.spotify.com/v1';
 async function j<T>(url: string, headers?: Record<string, string>): Promise<T | null> {
   try {
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(12000) });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
+    if (!res.ok) {
+      if (process.env.MH_AUDIT_TAGS) console.log(`[net] ${url.split('?')[0]} → HTTP ${res.status}`);
+      return null;
+    }
+    const parsed = await res.json() as T & { error?: unknown; data?: unknown };
+    // Deezer risponde HTTP 200 ANCHE agli errori di quota/parmi con corpo
+    // {"error":{...}} e niente data: trattarlo come successo rendeva i
+    // fallimenti invisibili — cataloghi "vuoti" cachati e semi morti a
+    // intermittenza (misurato: "Quota limit exceeded" sulle generazioni in
+    // burst, mentre curl singoli passavano). Null = fallimento: le protezioni
+    // anti cache-negativa a valle già sanno cosa fare.
+    if (parsed != null && typeof parsed === 'object' && parsed.error && !parsed.data) {
+      if (process.env.MH_AUDIT_TAGS) console.log(`[net] ${url.split('?')[0]} → errore nel corpo: ${JSON.stringify(parsed.error).slice(0, 90)}`);
+      return null;
+    }
+    return parsed as T;
+  } catch (e) {
+    if (process.env.MH_AUDIT_TAGS) console.log(`[net] ${url.split('?')[0]} → ${e instanceof Error ? e.message : String(e)}`);
     return null;
   }
 }
@@ -95,10 +110,22 @@ export async function deezerArtistTop(name: string): Promise<{ title: string; ar
 let dzGenresP: Promise<Map<string, number>> | null = null;
 function deezerGenreMap(): Promise<Map<string, number>> {
   dzGenresP ??= (async () => {
-    const r = await j<{ data?: { id: number; name: string }[] }>(`${DEEZER}/genre`);
-    const m = new Map<string, number>();
-    for (const g of r?.data ?? []) if (g.id > 0) m.set(normTag(g.name), g.id);
-    return m;
+    try {
+      const r = await j<{ data?: { id: number; name: string }[] }>(`${DEEZER}/genre`);
+      const m = new Map<string, number>();
+      for (const g of r?.data ?? []) if (g.id > 0) m.set(normTag(g.name), g.id);
+      if (process.env.MH_AUDIT_TAGS) console.log(`[catalogo] mappa generi: ${m.size} voci, raw=${r?.data?.length ?? 'null'} esempi=${(r?.data ?? []).slice(1, 5).map((g) => g.name).join('|')}`);
+      // Mappa vuota = fetch fallito o rate-limit transitorio: NON tenerla —
+      // la promise è cache di sessione e un boot sotto rete zoppa (o una
+      // rejection di rete al primo colpo) uccideva TUTTI i semi di genere
+      // per l'intera sessione — misurato in audit: seed-tag rock/jazz/
+      // classic-rock sistematicamente a zero. Si butta e si riscarica.
+      if (!m.size) dzGenresP = null;
+      return m;
+    } catch (e) {
+      dzGenresP = null;
+      throw e;
+    }
   })();
   return dzGenresP;
 }
@@ -158,6 +185,7 @@ export async function deezerTagCatalog(tag: string): Promise<DzTagCatalog> {
   const hit = dzTagCache.get(k);
   if (hit) return hit;
   const id = await deezerGenreId(tag);
+  if (process.env.MH_AUDIT_TAGS) console.log(`[catalogo] "${tag}" → genere-id=${id}`);
   let out: DzTagCatalog = { artists: [], tracks: [] };
   if (id != null) {
     const shared = dzChartByGenre.get(id);
@@ -175,10 +203,20 @@ export async function deezerTagCatalog(tag: string): Promise<DzTagCatalog> {
       const freq = new Map<string, number>();
       for (const x of out.tracks) freq.set(x.artist, (freq.get(x.artist) ?? 0) + 1);
       out.artists = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
-      dzChartByGenre.set(id, out);
+      // Niente cache negativa: una chart vuota per un genere reale è SEMPRE
+      // un fallimento transitorio (rate-limit nei burst di espansione, rete
+      // zoppa) — cacharla azzerava i semi tag per il resto della sessione
+      // (misurato: seed-tag rock/jazz a zero in ogni generazione dopo la
+      // prima caduta). La generazione corrente degrada e basta, la prossima
+      // riprova la rete.
+      if (out.tracks.length) dzChartByGenre.set(id, out);
     }
   }
-  dzTagCache.set(k, out);
+  // Stessa cura della cache per-id: vuoto per tag SENZA genere Deezer è
+  // legittimo (sottogeneri/mood) ma costa una ricerca id a generazione —
+  // prezzo accettato; vuoto per tag CON genere è il fallimento transitorio
+  // di sopra e non deve avvelenare la sessione.
+  if (out.tracks.length || id == null) dzTagCache.set(k, out);
   return out;
 }
 // Top artisti/tracce di un tag di catalogo: Last.fm se la chiave c'è,

@@ -50,6 +50,7 @@ const station = process.argv[2] ?? 'techno';
 const key = (t) => `${t.artist}|${t.title}`.toLowerCase();
 const gens = [];
 for (let round = 0; round < 5; round++) {
+  if (round > 0) await sleep(6000); // l'utente ascolta: il refresh in background completa
   const prev = gens.length ? gens[gens.length - 1].map((t) => ({ videoId: t.videoId, artist: t.artist, title: t.title })) : undefined;
   const t0 = Date.now();
   const g = await ev(`window.__mhApi().rec.station('${station}', ${JSON.stringify(prev ?? null)})`);
@@ -71,7 +72,7 @@ for (let round = 0; round < 5; round++) {
 }
 console.log('\nscaletta finale campione:', (gens[3] ?? []).slice(0, 8).map((t) => `${t.artist} — ${t.title}`).join(' · '));
 // pool size dai log main
-const poolLines = mainLog.split('\n').filter((l) => l.includes('cands=') || l.includes('resolve-done') || l.includes('pool-grezzo') || l.includes('seed-tag'));
+const poolLines = mainLog.split('\n').filter((l) => l.includes('cands=') || l.includes('resolve-done') || l.includes('pool-grezzo') || l.includes('seed-tag') || l.includes('wave') || l.includes('[prev]') || l.includes('[bg-gen]') || l.includes('[cache-write]'));
 console.log('\npool (da log main):');
 for (const l of poolLines.slice(-12)) console.log(' ', l.trim().slice(0, 140));
 // Verdetto: nelle ultime due rigenerazioni i brani già visti devono essere

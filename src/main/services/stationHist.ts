@@ -8,7 +8,15 @@
 // riammette i già-visti in coda (meglio una ripetizione di una scaletta vuota).
 import type { TrackRef } from '../../shared/types';
 
-export const STATION_HIST_CAP = 80;
+// 160 = 8 scalette piene: a 80 (4 scalette) i brani della prima generazione
+// cadevano fuori memoria già al quarto rigenera rapido e — essendo spesso i
+// migliori del pool deterministico — rientravano in testa dominanti: il
+// riciclo misurato su jazz (overlap 13-17/20 da gen4 in poi) era la memoria
+// troppo corta, non la rotazione rotta. Su nicchie finite il riciclo resta
+// possibile per costruzione, ma la distanza di ritorno si allunga oltre l'uso
+// reale (nessuno rigenera 8 volte in una sitting — e nel frattempo chart e
+// gusti evolvono).
+export const STATION_HIST_CAP = 160;
 
 export interface StationHistEntry { a: string; t: string }
 

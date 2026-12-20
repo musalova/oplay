@@ -1177,6 +1177,38 @@
   stesso scaglione deterministico di risultati a ogni generazione.
   Regressione coperta da `node scripts/audit-station-recycle.mjs <id>`:
   5 rigenerazioni consecutive, FAIL se il riutilizzo cumulativo supera 50%.
+- **Rotazione rigenera — invarianti 0.7.6 (NON regredire)**: quattro pezzi
+  cooperano e toglierne uno riapre il riciclo misurato (jazz: overlap 13-17/20
+  tra rigenerazioni consecutive).
+  1. **Confronto cache-swap per baseKey, MAI per videoId**: la stessa canzone
+     ririsolta da un upload diverso NON è un cambiamento — col confronto esatto
+     una generazione rinata dagli stessi brani ma ririsolta superava la soglia
+     "metà cambiati" e l'utente riceveva canzoni identiche. È stato il pezzo
+     decisivo: con epoca+memoria già in piedi il riciclo restava proprio per
+     questo buco.
+  2. **Epoca anti-race** (handlers.ts): la generazione in background fotografa
+     l'epoca della stazione alla partenza; se al termine è cambiata (una servita
+     è avvenuta nel frattempo) la scaletta è nata da esclusioni vecchie e va
+     BUTTATA, non scritta — riscriverla ricicla brani garantito. Il rilancio
+     converge perché fotografa la memoria aggiornata.
+  3. **STATION_HIST_CAP 160**: a 80 i brani della prima scaletta cadevano fuori
+     memoria al 4° rigenera rapido e — essendo spesso i migliori del pool
+     deterministico — rientravano in testa dominanti. Su cataloghi di nicchia
+     finiti il riciclo resta possibile per costruzione, ma la distanza di
+     ritorno deve superare l'uso reale.
+  4. **Mai cache negativa sulle fonti Deezer** (sources.ts): Deezer risponde
+     HTTP 200 ANCHE agli errori con corpo `{"error":{"message":"Quota limit
+     exceeded",...}}` — `j()` riconosce il corpo errore e torna null (senza
+     questo i fallimenti erano invisibili). Un fetch fallito NON si cacha: né
+     la mappa generi (promise di sessione auto-invalidante), né le chart per
+     genere — un singolo rate-limit transitorio altrimenti azzera TUTTI i
+     semi tag per l'intera sessione (misurato: seed-tag rock/jazz a zero in
+     ogni generazione dopo la prima caduta). Effetto collaterale positivo:
+     le chiavi Last.fm invalide ora falliscono correttamente il test
+     (prima il corpo errore truthy le faceva passare).
+  Diagnostica permanente dietro `MH_AUDIT_TAGS=1`: `[serve]`/`[bg-gen]`/
+  `[cache-write]` in handlers, funnel `[station:*]`/`[prev]`/`[net]`/
+  `[catalogo]` nel motore — audit futuri non devono re-instrumentare.
 - **Re-filtro junk post-risoluzione**: i semi Deezer/Last.fm entrano senza durata —
   solo dopo resolveVideoIds la durata è nota e junkTrack può valutare DJ set/
   compilation/mixtape (>25min + cue testuali). Senza il re-filtro le scalette

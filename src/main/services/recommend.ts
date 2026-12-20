@@ -677,6 +677,7 @@ const applyPrevCands = (cands: Candidate[], ex: PrevSeen | null): Candidate[] =>
   if (!ex) return cands;
   const seen: Candidate[] = [];
   const fresh = cands.filter((c) => (prevSeen(ex, c) ? (seen.push(c), false) : true));
+  if (process.env.MH_AUDIT_TAGS) console.log(`[prev] esclusi=${seen.length} freschi=${fresh.length} exKeys=${ex.keys.size} exVids=${ex.vids.size}`);
   for (const c of seen) c.seen = true;
   return [...fresh, ...seen];
 };
@@ -1340,14 +1341,21 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   // rotazione tra rigenerazioni ne consuma altri — un pool raccolto di 14-17
   // candidati (misurato sulla stazione techno senza chiave Last.fm) è PIÙ
   // PICCOLO della scaletta: il riciclo degli stessi brani è matematico, non
-  // un difetto di memoria. Soglia 40 (non 14): a 14-39 candidati il refill
-  // prima non scattava affatto e la rotazione moriva al secondo rigenera —
-  // il bug di confine osservato in produzione. Un giro basta: il gate corre
-  // PRIMA del refill, quindi i correlati ereditano il tema dei sopravvissuti
-  // (e un secondo giro sforava il timeout del client).
-  if (scored.length < 40) {
-    const early = scored.slice(0, 10);
-    await resolveVideoIds(early.map((x) => x.c), 10, 8000);
+  // un difetto di memoria. La soglia conta i soli FRESCHI, non il totale:
+  // coi semi tag funzionanti il pool si concentra sulla chart del genere
+  // (~44 candidati jazz) e la storia dei serviti ne esclude la maggioranza —
+  // misurato: 43 totali di cui 9 freschi, il totale sopra 40 taceva il
+  // refill e la scaletta si riempiva di già-visti dalla partizione seen
+  // (riciclo 95-100% osservato a semi riparati). 34 freschi = scaletta
+  // piena + margine per le perdite di risoluzione. Un giro basta: il gate
+  // corre PRIMA del refill, quindi i correlati ereditano il tema dei
+  // sopravvissuti (e un secondo giro sforava il timeout del client).
+  if (scored.filter((x) => !x.c.seen).length < 34) {
+    // Finestra semi allargata a 15: con lo jitter di score la cinquina che
+    // espande cambia a ogni generazione invece di essere sempre la stessa —
+    // il grafo dei correlati coperto cresce invece di ripetersi identico.
+    const early = scored.slice(0, 15);
+    await resolveVideoIds(early.map((x) => x.c), 15, 8000);
     const seen = new Set(cands.map((c) => c.key));
     let added = 0;
     // Due canali di correlato sui SOPRAVVISSUTI al gate (a tema per costruzione):
@@ -1355,7 +1363,22 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     // · artisti Deezer affini → loro top — correlati di ARTISTA: su nicchie
     //   tirate è il canale che porta techno vera (l'upNext di un dance-pop
     //   seed deriva al pop, il related di HUGEL resta house/electro)
-    await mapLimit(early.filter((x) => x.c.videoId).slice(0, 4), 2, async (x) => {
+    // Ampiezza dei semi di espansione: 5+5 sopravvissuti, pescati col ranking
+    // jitterato — semi sempre identici = stessi correlati a ogni generazione =
+    // pool long-tail deterministico che la memoria esaurisce in 3-4 rigenerazioni
+    // (jazz misurato: 62% di riutilizzo cumulativo). Lo jitter sullo score varia
+    // CHI espande a ogni giro: il grafo coperto cresce invece di ripetersi.
+    // Semi di espansione deduplicati PER ARTISTA: la top per score spesso
+    // ripete lo stesso artista (3 brani di Miles Davis su 5 semi) e il grafo
+    // dei correlati collassa su un solo ceppo — la nicchia resta corta anche
+    // se il catalogo è profondo. Artisti distinti = ceppi distinti.
+    const seedByArtist = new Map<string, { c: Candidate }>();
+    for (const x of early) {
+      const a = norm(x.c.artist);
+      if (!seedByArtist.has(a)) seedByArtist.set(a, x);
+    }
+    const seedsVar = [...seedByArtist.values()];
+    await mapLimit(seedsVar.filter((x) => x.c.videoId).slice(0, 5), 2, async (x) => {
       for (const u of await upNext(x.c.videoId!).catch(() => [] as TrackRef[])) {
         const k = key(u.artist, u.title);
         if (!seen.has(k)) {
@@ -1365,9 +1388,12 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
         }
       }
     });
-    await mapLimit(early.filter((x) => !x.c.artist.includes(',')).slice(0, 4), 2, async (x) => {
+    await mapLimit(seedsVar.filter((x) => !x.c.artist.includes(',')).slice(0, 5), 2, async (x) => {
       for (const rel of (await deezerRelatedArtists(x.c.artist).catch(() => [] as string[])).slice(0, 5)) {
-        for (const tr of (await deezerArtistTop(rel).catch(() => [])).slice(0, 3)) {
+        // 6 delle 15 top che Deezer rende in UNA chiamata: profondità gratuita —
+        // i candidati extra non costano risoluzione finché non servono, ma sono
+        // lì quando i freschi si esauriscono tra una rigenerazione e l'altra.
+        for (const tr of (await deezerArtistTop(rel).catch(() => [])).slice(0, 6)) {
           const k = key(tr.artist, tr.title);
           if (!seen.has(k)) { seen.add(k); addCand(map, tr.title, tr.artist, 'rel', { taste: t }); added++; }
         }
@@ -1422,7 +1448,13 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     cursor += batch.length;
     await resolveVideoIds(batch.map((x) => x.c), 30, 12000);
     if (wave === 0) prof(`resolve-done resolved=${batch.filter((x) => x.c.videoId).length}`);
-    for (const x of batch) if (x.c.videoId && junkOk(x.c)) usable.push(x.c);
+    let junked = 0, unresolved = 0;
+    for (const x of batch) {
+      if (!x.c.videoId) { unresolved++; continue; }
+      if (!junkOk(x.c)) { junked++; continue; }
+      usable.push(x.c);
+    }
+    if (process.env.MH_AUDIT_TAGS) console.log(`[station:${def.id}] wave${wave}: batch=${batch.length} risolti-no=${unresolved} junk=${junked} usable-tot=${usable.length} seen-in-batch=${batch.filter((x) => x.c.seen).length}`);
   }
   // Re-filtro junk con la durata ORA nota: i semi Deezer/Last.fm entrano
   // senza durationS e il filtro iniziale non poteva valutarli — risolti in
@@ -1432,7 +1464,12 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   for (const c of usable) {
     const a = norm(c.artist);
     const l = byArtist.get(a) ?? [];
-    if (l.length < 2) { l.push(c); byArtist.set(a, l); }
+    // Cap 3, non 2: il round-robin consuma prima il giro 1-2 di TUTTI gli
+    // artisti — il terzo brano affiora solo se gli artisti non bastano a
+    // riempire la scaletta. Su cataloghi concentrati (jazz: una dozzina di
+    // giganti coprono il genere) il cap 2 tagliava scalette a 13-17 pur con
+    // 30 brani utilizzabili; tre Chet Baker in coda battono cinque posti vuoti.
+    if (l.length < 3) { l.push(c); byArtist.set(a, l); }
   }
   // round-robin sparpaglia gli artisti, flowOrder riordina entro finestre
   // corte per continuità di genere — la scaletta resta a tema E scorre liscia.

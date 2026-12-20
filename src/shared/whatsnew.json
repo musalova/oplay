@@ -1,4 +1,9 @@
 {
+  "0.7.6": [
+    "Rigenera una stazione non ripropone più le stesse canzoni: prima la stessa canzone poteva tornare travestita da video diverso e sembrare novità",
+    "La memoria delle scalette adesso dura il doppio: anche premendo rigenera molte volte di fila, le canzoni già viste non tornano",
+    "Stazioni più ricche e piene: riparato un guasto che poteva svuotare il catalogo dei generi per tutta la sessione, e le stazioni di nicchia come il jazz esplorano più artisti"
+  ],
   "0.7.5": [
     "Stazioni: rigenerare ora propone davvero brani nuovi — prima il serbatoio di idee era più piccolo della scaletta e le stesse canzoni tornavano sempre, solo in ordine diverso",
     "Nelle stazioni dei decenni non entrano più hit moderne spacciate per classici: la stazione Anni 80 pescava per errore dalle classifiche pop di oggi",

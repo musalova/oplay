@@ -14,6 +14,7 @@ import * as users from './services/users';
 import * as devices from './services/devices';
 import { suggest, assistant, stationTracks, stationContinue, radioForArtist, radioForGenre, autoPlaylist, rankSearchResults } from './services/recommend';
 import { parseStationRow, mergeStationHist, histRefs, type StationHistEntry } from './services/stationHist';
+import { trackBaseKey } from '../shared/taste';
 import { getTrends } from './services/trends';
 import * as telemetry from './services/telemetry';
 import * as engine from './services/engine';
@@ -38,6 +39,15 @@ import { writeFileAtomic } from './fsAtomic';
 // rigenerazione esplicita, che riscrive la cache) trova materiale fresco.
 const STATION_STALE_MS = 45 * 60_000;
 const stationRefreshing = new Set<string>();
+// Epoca per stazione: ogni scrittura in cache la incrementa. La generazione in
+// background fotografa l'epoca alla partenza — se al termine è cambiata, la sua
+// scaletta è nata da esclusioni ormai vecchie (l'utente ha già visto altro nel
+// frattempo) e scriverla ricicla brani: misurato su jazz — overlap crescente
+// 10→14→16→17/20 tra rigenerazioni perché la generazione in volo sovrascriveva
+// la cache dopo la servita foreground. La scaletta obsoleta si butta e si
+// riparte con la memoria aggiornata (costo: una generazione extra per azione
+// rapida dell'utente, sempre meglio del riciclo servito).
+const stationEpoch = new Map<string, number>();
 
 // Memoria delle scalette servite: tracks_json evolve a { v, tracks, hist }
 // (array legacy letto ancora). Logica pura in services/stationHist.ts —
@@ -63,6 +73,9 @@ function writeStationCache(u: number, id: string, tracks: TrackRef[]): void {
     hist = mergeStationHist(hist, tracks);
     getDb().prepare('INSERT OR REPLACE INTO station_cache (user_id, station_id, tracks_json, generated_at) VALUES (?,?,?,?)')
       .run(u, id, JSON.stringify({ v: 1, tracks, hist }), Date.now());
+    if (process.env.MH_AUDIT_TAGS) console.log(`[cache-write] ${id}: tracks=${tracks.length} hist=${hist.length}`);
+    const key = `${u}:${id}`;
+    stationEpoch.set(key, (stationEpoch.get(key) ?? 0) + 1);
   } catch { /* cache best-effort */ }
 }
 
@@ -74,10 +87,28 @@ function refreshStationInBackground(u: number, id: string): void {
   // preparata per la prossima apertura deve essere materiale NUOVO, non la
   // stessa rimescolata — prima rigenerava senza prev e il pool deterministico
   // riproponeva quasi gli stessi brani.
+  const epoch = stationEpoch.get(key) ?? 0;
   const hit = cachedStationTracks(u, id);
   const prev = hit ? [...hit.tracks, ...histRefs(hit.hist)] : undefined;
   stationTracks(u, id, prev)
-    .then((t) => { if (t.length) writeStationCache(u, id, t); })
+    .then((t) => {
+      if (process.env.MH_AUDIT_TAGS) {
+        const exN = prev?.length ?? 0;
+        const overlap = hit ? t.filter((x) => hit.tracks.some((h) => h.artist === x.artist && h.title === x.title)).length : -1;
+        console.log(`[bg-gen] ${id}: prodotti=${t.length} esclusioni=${exN} overlap-con-cache=${overlap} epoca-stabile=${(stationEpoch.get(key) ?? 0) === epoch}`);
+      }
+      if (!t.length) return;
+      if ((stationEpoch.get(key) ?? 0) !== epoch) {
+        // Nel frattempo è stata servita/scritta un'altra scaletta: questa è
+        // nata senza escluderla — pubblicarla riciclerebbe brani. La butto e
+        // riparto subito con la memoria aggiornata (una volta sola per azione:
+        // il rilancio fotografa l'epoca nuova e il ciclo converge).
+        stationRefreshing.delete(key);
+        refreshStationInBackground(u, id);
+        return;
+      }
+      writeStationCache(u, id, t);
+    })
     .catch(() => { /* la prossima apertura riprova */ })
     .finally(() => stationRefreshing.delete(key));
 }
@@ -95,8 +126,13 @@ function stationWithDeadline(u: number, id: string, prev?: TrackRef[]): Promise<
     // che l'utente sta guardando (metà+ dei brani cambiati) è già la scaletta
     // nuova che chiede — la serviamo all'istante e rigeneriamo in background,
     // così anche il prossimo "rigenera" trova una scaletta fresca pronta.
-    const prevKeys = new Set(prev.map((t) => `${t.videoId ?? ''}|${t.artist ?? ''}|${t.title ?? ''}`));
-    const changed = hit.tracks.filter((t) => !prevKeys.has(`${t.videoId ?? ''}|${t.artist ?? ''}|${t.title ?? ''}`)).length;
+    // Il confronto è per CANZONE (baseKey artista+titolo), non per videoId
+    // esatto: lo stesso brano risolto da un upload diverso NON è un cambiamento
+    // — col confronto esatto una generazione rinata dalle stesse canzoni ma
+    // ririsolta passava il test e l'utente riceveva i brani identici.
+    const prevKeys = new Set(prev.map((t) => trackBaseKey(t.artist ?? '', t.title ?? '')));
+    const changed = hit.tracks.filter((t) => !prevKeys.has(trackBaseKey(t.artist ?? '', t.title ?? ''))).length;
+    if (process.env.MH_AUDIT_TAGS) console.log(`[serve] ${id}: cache-age=${Math.round((Date.now() - hit.at) / 1000)}s cambiati=${changed}/${hit.tracks.length} soglia=${Math.ceil(hit.tracks.length / 2)}`);
     if (changed >= Math.ceil(hit.tracks.length / 2)) {
       refreshStationInBackground(u, id);
       return Promise.resolve(hit.tracks);

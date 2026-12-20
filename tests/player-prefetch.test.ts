@@ -14,9 +14,14 @@ describe('prefetch e riparazione stream', () => {
     expect(direct).toContain('prefetchDirectStream');
     expect(direct).toContain('Date.now() + 8_000, 1');
   });
-  it('healedOnce ha TTL e si resetta al cambio rete', () => {
+  it('il budget di riparazione è a livelli e si resetta al cambio rete', () => {
     const bar = rd('../src/renderer/src/components/PlayerBar.tsx');
-    expect(bar).toContain('6 * 3600_000');
+    // La logica di budget vive nel modulo puro healBudget (testata in
+    // heal-budget.test.ts): qui si blocca il wiring — decisione consultata,
+    // reset al cambio rete, ripresa posizione e attesa offline.
+    expect(bar).toContain('healAllowance');
     expect(bar).toContain("window.addEventListener('online', resetHeal)");
+    expect(bar).toContain('healPos');
+    expect(bar).toContain('armOnlineResume');
   });
 });

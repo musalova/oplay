@@ -70,9 +70,16 @@ async function expectedSha256(sumsUrl: string): Promise<string | null> {
 export async function maybeUpdateYtDlp(): Promise<void> {
   try {
     if (!getSettings().autoUpdateTools) return;
+    // Ripulisci il binario vecchio spostato dal rename robusto: a boot il
+    // processo che lo teneva locked non esiste più — cancellazione sicura.
+    try { unlinkSync(localYtDlp() + '.old'); } catch { /* assente o ancora locked: al prossimo giro */ }
     const st = loadState();
     if (Date.now() - st.checkedAt < 24 * 3600_000) return;
-    saveState({ ...st, checkedAt: Date.now() });
+    // Marcatore ottimistico a -20h: il gate chiede 24h trascorse, quindi un
+    // fallimento a metà giro (EPERM sul rename — osservato in produzione,
+    // rete giù) riprova dopo ~4h invece di scontare un giorno intero.
+    // Il successo riscrive le 24h piene a fine giro.
+    saveState({ ...st, checkedAt: Date.now() - 20 * 3600_000 });
 
     const latest = await fetchLatestTag();
     if (!latest) return;
@@ -105,7 +112,18 @@ export async function maybeUpdateYtDlp(): Promise<void> {
       if (size < 1_000_000) throw new Error('download troncato');
       const got = hash.digest('hex');
       if (got !== want) throw new Error(`hash yt-dlp.exe non corrisponde (${got.slice(0, 12)}… ≠ ${want.slice(0, 12)}…)`);
-      renameSync(tmp, localYtDlp());
+      // EPERM misurato in produzione: un yt-dlp in esecuzione (risoluzione
+      // stream in corso) non può essere sovrascritto su Windows — ma può
+      // essere rinominato. Si sposta il vecchio in .old e si installa il
+      // nuovo; l'.old resta finché il processo non muore (ripulito al boot
+      // successivo, quando nessun handle lo tiene più).
+      try {
+        renameSync(tmp, localYtDlp());
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EPERM') throw e;
+        try { renameSync(localYtDlp(), localYtDlp() + '.old'); } catch { /* assente: tanto meglio */ }
+        renameSync(tmp, localYtDlp());
+      }
     } catch (e) {
       try { unlinkSync(tmp); } catch { /* tmp assente o già rinominato */ }
       throw e;

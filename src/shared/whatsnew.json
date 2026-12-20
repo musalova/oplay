@@ -1,4 +1,10 @@
 {
+  "0.7.3": [
+    "Le stazioni ora cambiano davvero a ogni rigenerazione: prima restavano quasi sempre uguali perché il computer era troppo lento a prepararne di nuove — ora ci riesce in pochi secondi",
+    "Nelle stazioni non entrano più artisti fuori tema: un errore nelle classifiche usate dal computer metteva rap italiano perfino nella stazione techno",
+    "Le stazioni non propongono più ore di mixtape e compilation: DJ set, live interi e raccolte vengono riconosciuti e scartati",
+    "La musica non si interrompe più dopo pochi brani: se la rete cade il lettore aspetta e riprende da solo, se un video muore il brano riparte da dove era arrivato invece che da capo, e quando YouTube blocca la qualità migliore la musica continua in qualità ridotta invece di fermarsi"
+  ],
   "0.7.2": [
     "Le copertine ora si vedono nitide ovunque: nella vista del brano, nei poster, sulla schermata di blocco e nell'autoradio — prima erano prese nella versione più piccola e risultavano sfocate",
     "Anche le copertine dentro i brani scaricati d'ora in poi sono ad alta risoluzione: restano belle quando le porti in auto o le copi altrove"

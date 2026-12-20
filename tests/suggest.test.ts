@@ -84,6 +84,7 @@ vi.mock('../src/main/services/sources', () => ({
     artist === 'Vasco Rossi' && title === 'Albachiara' ? [{ title: 'Sally', artist: 'Vasco Rossi' }] : [],
   artistGenreTags: async () => [],
   mbArtistTags: async () => [],
+  mbTagsOffline: () => [],
   lastfmTagTopArtists: async () => [],
   lastfmTagTopTracks: async () => [],
   spotifyConnected: async () => false,

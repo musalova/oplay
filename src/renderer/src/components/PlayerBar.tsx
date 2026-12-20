@@ -20,6 +20,7 @@ import SleepTimer from './SleepTimer';
 import { eqAttach, eqApply, eqArm, eqDisarm, eqSrc, eqCanRoute, eqNeedsWrap, EQ_KEY, type EqState } from '../equalizer';
 import { srcOf } from '../playerSrc';
 import { registerAudioElement, resilientPlay, isPrimingAudio } from '../audioUnlock';
+import { healAllowance } from '../healBudget';
 import { isAppleMobile } from '../platform';
 import type { LibraryTrack, TrackRef } from '../../../shared/types';
 
@@ -53,7 +54,15 @@ export default function PlayerBar() {
   const xfGen = useRef(0);   // invalida ramp di crossfade superate da un cambio traccia
   const xfDone = useRef(''); // videoId per cui il crossfade è già partito
   const manXf = useRef(-1);  // gen della dissolvenza da cambio manuale in corso (-1 = nessuna)
-  const healedOnce = useRef(new Map<string, number>()); // videoId → ultimo tentativo (TTL 6h, reset cambio rete)
+  // Budget di auto-riparazione a livelli. Un brano che non ha MAI suonato
+  // (morto al caricamento) è probabilmente uno stream difettoso: UNA riparazione
+  // per 6h, come sempre. Un brano che aveva già suonato ≥30s dimostra che lo
+  // stream funzionava — la colpa è quasi certamente della rete: fino a 3
+  // riparazioni in 1h, altrimenti una caduta di connessione a metà brano
+  // bruciava la traccia e la cascata finiva col freno a 3 skip (la musica
+  // "che si interrompe da sola"). Ogni riparazione riprende dalla posizione
+  // raggiunta, non da zero. Reset al cambio di rete.
+  const healRecs = useRef(new Map<string, { heals: number[]; strictAt: number }>());
   // Freno allo skip-cascade: se OGNI brano fallisce di fila (PC/rete/stream
   // rotti) la coda veniva svuotata a colpi di toast + next. Contiamo gli
   // errori consecutivi — reset quando un brano suona ≥30s — e dopo 3 di
@@ -262,7 +271,7 @@ export default function PlayerBar() {
     listen.current = { vid: cur?.videoId ?? '', t: cur ?? null, played: 0, last: 0, dur: 0, playSent: false };
   }, [cur?.videoId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const resetHeal = () => healedOnce.current.clear();
+    const resetHeal = () => healRecs.current.clear();
     window.addEventListener('online', resetHeal);
     window.addEventListener('offline', resetHeal);
     return () => { window.removeEventListener('online', resetHeal); window.removeEventListener('offline', resetHeal); };
@@ -680,16 +689,32 @@ export default function PlayerBar() {
   // tentativo è partito (il caller non deve già saltare al brano successivo).
   const attemptHeal = (t: TrackRef & { local?: boolean }): boolean => {
     const vid = t.videoId;
-    const lastHeal = healedOnce.current.get(vid) ?? 0;
-    if (Date.now() - lastHeal < 6 * 3600_000) return false;
+    // Rete assente: nessuna risoluzione può riuscire — si esce subito SENZA
+    // consumare budget; errOrSkip terrà il brano in attesa dell'evento online.
+    if (offlineNow()) return false;
+    // Budget a livelli (healBudget.ts): mai partito → strict 1/6h; suonato
+    // ≥30s → la colpa è della rete, fino a 3 riparazioni l'ora.
+    const playedS = listen.current.vid === vid ? listen.current.played : 0;
+    const decision = healAllowance(healRecs.current.get(vid), playedS, Date.now());
+    healRecs.current.set(vid, decision.next);
+    if (!decision.ok) return false;
     if (t.filePath && !isRemote()) return false; // desktop: file locale morto = vero errore
-    healedOnce.current.set(vid, Date.now());
+    // Ripresa dalla posizione raggiunta (non da zero come prima): catturata
+    // ORA, applicata da un listener one-shot nel ramo di successo — scoped
+    // sul videoId caricato, così un cambio brano nel frattempo non eredita
+    // mai un seek estraneo. Sotto i 5s è indifferente.
+    const healPos = el()?.currentTime ?? 0;
     // Se a morire era la copia sul telefono (SW morto a metà stream), l'URL
     // cache punta ancora lì: invalida per ri-risolvere (SW check → blob fallback)
     const pid = (t as LibraryTrack).id ?? (vid ? phoneVidId(vid) : null);
     if (isRemote() && pid != null) phoneInvalidate(pid);
-    void api().diag.report('stream-dead', { videoId: vid, artist: t.artist, title: t.title }).catch(() => {});
-    srcOf(t, /*skipPc*/ true).then(async (r) => {
+    // La segnalazione invalida la cache URL del PC (noteStreamDead): va
+    // ATTESA prima di ri-risolvere — altrimenti in race la heal ripesca lo
+    // STESSO URL morto dalla cache e la riparazione non ripara niente.
+    void (async () => {
+      await api().diag.report('stream-dead', { videoId: vid, artist: t.artist, title: t.title }).catch(() => {});
+      return srcOf(t, /*skipPc*/ true);
+    })().then(async (r) => {
       const st = useApp.getState();
       if (st.player.current?.videoId !== vid) return;
       // eqSrc è asincrono: nella finestra l'utente può cambiare brano —
@@ -702,6 +727,15 @@ export default function PlayerBar() {
       a.src = url;
       a.dataset.vid = r.videoId;
       a.dataset.local = r.local ? '1' : '';
+      // Ripresa posizione: one-shot, valido solo se l'elemento porta ancora
+      // lo stream di QUESTA riparazione (un cambio brano lo invalida da sé).
+      // Clamp a dur−8s: saltare in coda al brano lo concluderebbe all'istante.
+      if (healPos > 5) {
+        a.addEventListener('loadedmetadata', () => {
+          if (a.dataset.vid !== r.videoId) return;
+          if (Number.isFinite(a.duration) && a.duration > 12) a.currentTime = Math.min(healPos, a.duration - 8);
+        }, { once: true });
+      }
       if (st2.player.playing) resilientPlay(a, playbackStillWanted);
       if (r.videoId !== vid) st2.healVideoId(vid, r.videoId);
       st2.toast('Stream riparato automaticamente', 'info');
@@ -726,6 +760,43 @@ export default function PlayerBar() {
     return true;
   };
 
+  // Rete assente: la cascata di skip è inutile e distruttiva — ogni brano
+  // fallirebbe uguale, la coda si svuoterebbe e il freno a 3 metterebbe in
+  // pausa tutto ("la musica si interrompe da sola"). Restiamo sul brano
+  // corrente: quando la connessione torna la riproduzione riprende da sola.
+  const onlineResumeArmed = useRef(false);
+  const armOnlineResume = () => {
+    if (onlineResumeArmed.current) return;
+    onlineResumeArmed.current = true;
+    const f = () => {
+      onlineResumeArmed.current = false;
+      const st = useApp.getState();
+      const t = st.player.current;
+      if (!t || !st.player.playing) return;
+      const a = el();
+      // Elemento errorato, senza src o stallato senza dati mentre lo stato
+      // crede playing: ri-innesca la pipeline (srcOf → heal → cascata) come un
+      // Play esplicito, riprendendo dalla posizione raggiunta. Un elemento
+      // con dati sufficienti (readyState ≥3) riprende da solo col ritorno
+      // della rete — niente reload inutile.
+      if (!a.src || !!a.error || a.readyState < 3) {
+        const pos = a.currentTime ?? 0;
+        if (pos > 5) {
+          const vid0 = t.videoId;
+          a.addEventListener('loadedmetadata', () => {
+            if (a.dataset.vid === vid0 && Number.isFinite(a.duration) && a.duration > 12) a.currentTime = Math.min(pos, a.duration - 8);
+          }, { once: true });
+        }
+        if (a.dataset.vid === t.videoId) a.dataset.vid = '';
+        setRetry((k) => k + 1);
+      } else if (a.paused) resilientPlay(a, playbackStillWanted);
+    };
+    window.addEventListener('online', f, { once: true });
+    // onLine può mentire in entrambe le direzioni: se non arriva l'evento,
+    // il watchdog stalled riprova comunque a cicli — niente deadlock.
+  };
+  const offlineNow = () => typeof navigator !== 'undefined' && !navigator.onLine;
+
   const errOrSkip = () => {
     const s = useApp.getState();
     const vid = s.player.current?.videoId;
@@ -735,6 +806,13 @@ export default function PlayerBar() {
     if (!s.player.playing) {
       if (vid) loadFailedVid.current = vid;
       s.toast('Anteprima non disponibile', 'err');
+      return;
+    }
+    // Connessione caduta: niente skip, niente conteggio nel freno — si aspetta
+    // la rete sul brano corrente (che per lo più è ancora posizionato a metà).
+    if (offlineNow()) {
+      s.toast('Connessione assente — la musica riprende da sola quando torna', 'err');
+      armOnlineResume();
       return;
     }
     if (notePlayFailure()) return;

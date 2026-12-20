@@ -92,6 +92,7 @@ vi.mock('../src/main/services/sources', () => ({
   // La cascata senza chiave risponde con genere iTunes/MB verificato.
   artistGenreTags: async (a: string) => GENRES[a.toLowerCase()] ?? [],
   mbArtistTags: async (a: string) => MB[a.toLowerCase()] ?? [],
+  mbTagsOffline: (a: string) => MB[a.toLowerCase()] ?? [],
   itunesArtistGenre: async (a: string) => PRIMARY[a.toLowerCase()] ?? null,
 }));
 

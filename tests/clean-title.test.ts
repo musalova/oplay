@@ -86,7 +86,10 @@ describe('stazioni zero-config — catalogo tag e veto regionale', () => {
   it('tagTopArtists/tagTopTracks cascadano Last.fm → catalogo Deezer per-genere', () => {
     const src = read('src/main/services/sources.ts');
     expect(src).toContain('deezerTagCatalog');
-    expect(src).toContain('/genre/${id}/artists');
+    // /genre/{id}/artists NON deve tornare: regionalizzato, restituisce i top
+    // streamed del paese a prescindere dal genere (Sfera Ebbasta in 'electro'
+    // — misurato). Gli artisti del tag si derivano dalle tracce della chart.
+    expect(src).not.toContain('/genre/${id}/artists');
     expect(src).toContain('/chart/${id}/tracks');
     expect(src).toContain('tagTopArtists');
     expect(src).toContain('tagTopTracks');

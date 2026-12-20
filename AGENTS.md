@@ -1109,6 +1109,32 @@
   `startStation`/`startRadio` restano per compat ma non vanno collegati a card.
 - `stationSel` copre anche le radio dinamiche: `{kind:'radio', radioKind:'artist'|'genre', value}`.
   Search (radio artista) e Home (poster + quick tile) usano `openStation`, mai play diretto.
+
+### Motore stazioni — invarianti misurati in produzione (dicembre 2026), NON regredire
+
+- **MusicBrainz non si attende MAI in linea interattiva**: `mbSecondChance` usa
+  `mbTagsOffline` (cache + warm in background). Attendere `mbArtistTags` in serie
+  (1 req/1.1s) costava 10-20s a generazione, due volte col refill — misurato:
+  generazione 36s → 3.5s dopo il fix. La prima generazione è leggermente più
+  corta, le successive raccolgono i tag cachati.
+- **Mai usare Deezer `/genre/{id}/artists`**: è regionalizzato e rotto — restituisce
+  i top-streamed del paese a prescindere dal genere (misurato: Sfera Ebbasta e
+  Michael Bublé come artisti "electro") e iniettava rap italiano nella stazione
+  techno. Gli artisti del tag si derivano dalle tracce di `/chart/{id}/tracks`
+  (endpoint sano). Test in clean-title.test.ts blocca il ritorno dell'endpoint.
+- **Deadline stazione 38s** (handlers.ts): il client remoto budgetta 45s — una
+  deadline più stretta serviva la scaletta IDENTICA mentre la generazione era a
+  metà (rotazione zero misurata in audit). Il meccanismo di rotazione: apertura =
+  cache istantanea + refresh in background con esclusioni server-side
+  (`stationHist.ts`: la storia delle scalette servite guida le rigenerazioni);
+  rigenera = cache-swap istantaneo se diversa ≥50%, altrimenti live con deadline.
+  Verificato end-to-end: rotazione 100% quando il background completa.
+- **Re-filtro junk post-risoluzione**: i semi Deezer/Last.fm entrano senza durata —
+  solo dopo resolveVideoIds la durata è nota e junkTrack può valutare DJ set/
+  compilation/mixtape (>25min + cue testuali). Senza il re-filtro le scalette
+  contenevano mix da un'ora (osservato nella cache reale).
+- **Dedup lasco** `trackLooseKey` (primary artist + titolo base): le collaborazioni
+  ("Prospa" vs "Prospa, Cloonee, Sybil") sono lo stesso brano ai fini della rotazione.
 - Quick tile Home con `autoId` → `openAutoList(id)` → nav('playlists') +
   `store.autoOpen` consumato da Playlists.tsx (lista autogenerata, no autoplay).
 - Freschezza scalette: `stationFilter`/`candOk` (recommend.ts) escludono i ~30
@@ -1316,6 +1342,34 @@
   va a capo invece di strabordare. Verifica con `scripts/audit-responsive.mjs`.
 
 **Autoplay web app (invariante, NON regredire)**: i browser rifiutano play() fuori dal gesto utente (NotAllowedError) — la risoluzione stream asincrona (5-10s via relay su 4G) supera la finestra del gesto e il play moriva SILENZIOSAMENTE con la UI "in riproduzione" muta (bug reale: in 4G non suonava mai nulla, in WiFi sì perché la risoluzione era rapida). Rimedio in `audioUnlock.ts`: `primeAudioUnlock()` suona ~60ms di silenzio IN LINEA nel gesto (store.play/toggle) sbloccando gli elementi per la sessione; `resilientPlay()` sostituisce OGNI `play().catch(() => {})` del PlayerBar — su NotAllowedError riprova al primo pointerdown reale. MAI ingoiare NotAllowedError senza recovery. Race nota: il reset del clip muto controlla `a.src === sil` per non uccidere il brano vero se la risoluzione è stata rapida.
+
+## Stream YouTube — gating anti-bot (misurato dicembre 2026), la causa radice delle interruzioni
+
+- **YouTube gatea sistematicamente i formati di qualità senza PoToken**: misurato
+  col binario di produzione su video reali — itag 140/251/webm/18 TUTTI 403 a
+  offset >0; i client android/ios/tv/web_creator non risolvono nemmeno più;
+  web_embedded restituisce manifest HLS (tranello: il probe passa perché l'm3u8
+  è un filetto di testo, ma `<audio>` non lo suona). Il gating ESCALA con il
+  traffico per-IP: anche itag 139 (inizialmente libero) viene gated dopo raffiche
+  di probe. Non è un bug di yt-dlp: è policy YouTube, e solo PoToken la aggira.
+- **Cascata streamUrl**: quality (default/android/tv_embedded) → fallback
+  degradato `-f 139/worstaudio[ext=m4a]/worstaudio` — la musica non si ferma mai,
+  la qualità scende invece (telemetria `stream-degraded`, TTL cache breve 1h
+  così a gating allentato si ritenta la qualità). MAI togliere la validazione
+  ultimo-byte prima del caching: un URL gated in cache avvelena 5h di play.
+- **Il telefono NON passa da yt-dlp**: directPlayStream (Innertube + PoToken
+  BotGuard via relay cloud in contesto browser, CapacitorHttp nativo su APK)
+  risolve nel renderer — è la catena che funziona. Il desktop usa ancora la
+  catena yt-dlp del main: è il suo punto debole.
+- **ITERAZIONE FUTURA (il fix definitivo desktop)**: portare la risoluzione nel
+  renderer anche su desktop — o diretta via relay (costo: byte media proxati)
+  o ibrida con transport nel main (fetch senza CORS, URL IP-bound al PC,
+  riproduzione diretta); oppure mintare il PoToken nel renderer (macchina
+  BotGuard già funzionante in potoken.ts) e passarlo al main per yt-dlp
+  (`youtube:po_token`/`visitor_data`, stesso pattern del plugin bgutils).
+- **EPERM auto-update yt-dlp**: un exe in esecuzione su Windows non si
+  sovrascrive ma SI rinomina — updater.ts sposta il vecchio in `.old` (ripulito
+  al boot) e installa il nuovo; fallimento = retry dopo ~4h, non 24h.
 
 ## Player/ricerca — trappole risolte in review critica (non reintrodurle)
 

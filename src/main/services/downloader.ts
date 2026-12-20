@@ -509,11 +509,20 @@ function cacheSet(m: Map<string, { url: string; exp: number }>, k: string, v: { 
 
 // Alcune tracce rispondono solo con certi client/formati (age-gate, formati
 // EJS mancanti, throttling): scaletta di tentativi prima di arrendersi.
+// MISURATO in produzione (dicembre 2026): YouTube gatea sistematicamente i
+// formati di qualità senza PoToken — itag 140/251/webm/18 TUTTI 403 a offset
+// >0 su ogni video testato, e i client android/ios/tv non risolvono nemmeno
+// più. Unico formato servibile: itag 139 (m4a ~48kbps). L'ultimo tentativo
+// degrada la qualità invece di arrendersi al silenzio: la musica non si ferma
+// e la telemetria conta quanto spesso succede (stream-degraded).
 const STREAM_TRIES: string[][] = [
   ['-f', 'bestaudio/best'],
   ['-f', 'bestaudio/best', '--extractor-args', 'youtube:player_client=android'],
-  ['-f', 'best', '--extractor-args', 'youtube:player_client=tv_embedded'],
+  ['-f', 'bestaudio/best', '--extractor-args', 'youtube:player_client=tv_embedded'],
+  ['-f', '139/worstaudio[ext=m4a]/worstaudio'],
 ];
+// Indice in STREAM_TRIES da cui la qualità è degradata (bitrate minimo ma servibile)
+const DEGRADED_FROM = 3;
 
 // stderr di yt-dlp è rumoroso (warning EJS, deprecation): tieni solo gli ERROR
 const cleanErr = (se?: string) =>
@@ -551,7 +560,8 @@ export async function streamUrl(videoId: string, deadline?: number): Promise<str
     return u;
   }
   let lastErr = 'stream url non disponibile';
-  for (const args of STREAM_TRIES) {
+  for (let ti = 0; ti < STREAM_TRIES.length; ti++) {
+    const args = STREAM_TRIES[ti];
     const left = deadline == null ? 30_000 : deadline - Date.now();
     if (left <= 0) { lastErr = 'risoluzione stream fuori tempo'; break; }
     try {
@@ -565,7 +575,14 @@ export async function streamUrl(videoId: string, deadline?: number): Promise<str
         lastErr = 'URL stream non servibile (probe ultimo byte fallita)';
         continue;
       }
-      cacheSet(urlCache, videoId, { url, exp: Date.now() + 5 * 3600_000 });
+      if (ti >= DEGRADED_FROM) {
+        // Qualità degradata accettata: TTL breve — se il gating si allenta
+        // (o yt-dlp impara il PoToken) il prossimo giro ritenta la qualità.
+        report('stream-degraded', { videoId, message: 'qualità ridotta: formati migliori gated' });
+        cacheSet(urlCache, videoId, { url, exp: Date.now() + 3600_000 });
+      } else {
+        cacheSet(urlCache, videoId, { url, exp: Date.now() + 5 * 3600_000 });
+      }
       return url;
     } catch (e) { lastErr = e instanceof Error ? e.message : String(e); }
   }

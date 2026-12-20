@@ -155,12 +155,17 @@ export async function deezerTagCatalog(tag: string): Promise<DzTagCatalog> {
   const id = await deezerGenreId(tag);
   const out: DzTagCatalog = { artists: [], tracks: [] };
   if (id != null) {
-    const [a, tr] = await Promise.all([
-      j<{ data?: DeezerArtist[] }>(`${DEEZER}/genre/${id}/artists?limit=25`),
-      j<{ data?: DeezerTrack[] }>(`${DEEZER}/chart/${id}/tracks?limit=40`),
-    ]);
-    out.artists = (a?.data ?? []).map((x) => x.name).filter(Boolean);
+    // /genre/{id}/artists è ROTTO (misurato in produzione): regionalizzato,
+    // restituisce i top-streamed del paese a prescindere dal genere — Sfera
+    // Ebbasta e Michael Bublé come artisti "electro". I loro top sarebbero
+    // entrati come semi 'tag' nella stazione techno: l'incoerenza osservata.
+    // Gli artisti veri del genere si derivano dalle tracce della chart
+    // (endpoint sano, verificato), in ordine di presenza/classifica.
+    const tr = await j<{ data?: DeezerTrack[] }>(`${DEEZER}/chart/${id}/tracks?limit=40`);
     out.tracks = (tr?.data ?? []).map((x) => ({ title: x.title, artist: x.artist?.name ?? '' })).filter((x) => x.title && x.artist);
+    const freq = new Map<string, number>();
+    for (const x of out.tracks) freq.set(x.artist, (freq.get(x.artist) ?? 0) + 1);
+    out.artists = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
   }
   dzTagCache.set(k, out);
   return out;
@@ -604,6 +609,17 @@ function mbCachedTags(name: string): string[] {
     const row = getDb().prepare('SELECT mb FROM artist_genres WHERE artist=?').get(a) as { mb: string | null } | undefined;
     if (row?.mb) return row.mb.split('|').filter(Boolean);
   } catch { /* db non pronto: come cache vuota */ }
+  return [];
+}
+
+// MB senza MAI attendere la rete: legge i tag già cachati e innesca il
+// riempimento in background. La seconda chance del gate stazioni lo usa —
+// attendere mbArtistTags in serie (1 req/1.1s) costava 10-20s a generazione,
+// pagati due volte col refill: il costo nascosto dominante misurato in audit.
+export function mbTagsOffline(name: string): string[] {
+  const cached = mbCachedTags(name);
+  if (cached.length) return cached;
+  mbWarm(name);
   return [];
 }
 

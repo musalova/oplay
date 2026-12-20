@@ -1,5 +1,5 @@
 import { upNext, searchSongs, charts } from './ytmusic';
-import { deezerRelatedArtists, deezerArtistTop, deezerChart, lastfmSimilarArtists, lastfmSimilarTracks, tagTopArtists, tagTopTracks, spotifyConnected, spotifyNewReleases, artistGenreTags, mbArtistTags, itunesArtistGenre } from './sources';
+import { deezerRelatedArtists, deezerArtistTop, deezerChart, lastfmSimilarArtists, lastfmSimilarTracks, tagTopArtists, tagTopTracks, spotifyConnected, spotifyNewReleases, artistGenreTags, mbTagsOffline, itunesArtistGenre } from './sources';
 import { tasteProfile, listTracks, remoteLikes, negativeTracks, recentlyPlayed } from './library';
 import { contextBoosts, cooccurring, trackAffinity, artistRawNames } from './engine';
 import { getSettings } from '../settings';
@@ -7,7 +7,7 @@ import { getDb } from '../db';
 import { mapLimit } from './util';
 import type { TrackRef, SuggestedTrack, AssistantRequest, AssistantResult, StationDef } from '../../shared/types';
 import { STATIONS } from '../../shared/types';
-import { normText as norm, normTag, trackKey as key, trackBaseKey as baseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, cleanTitle, isPlaceholderArtist, isSeasonalTitle, UMBRELLA_TAGS, tagOverlap, flowOrder, themeAnchorDelta, type JunkFilterOpts } from '../../shared/taste';
+import { normText as norm, normTag, trackKey as key, trackBaseKey as baseKey, trackLooseKey as looseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, cleanTitle, isPlaceholderArtist, isSeasonalTitle, UMBRELLA_TAGS, tagOverlap, flowOrder, themeAnchorDelta, type JunkFilterOpts } from '../../shared/taste';
 import { parsePrompt, VIBE_TAGS } from '../../shared/promptParse';
 export { parsePrompt }; // re-export: i test e ipc lo importano da qui
 
@@ -619,10 +619,14 @@ const roundRobin = (buckets: Candidate[][]): Candidate[] => {
 };
 
 // Dedup su titolo BASE: "Song" e "Song (Remastered 2011)" non occupano due slot.
+// Dedup su chiave LASCA (primary artist + titolo base): la stessa canzone
+// accreditata a "X" da una fonte e a "X, Y, Z" da un'altra è una sola —
+// prima occupava due posizioni nella stessa scaletta (doppione osservato
+// nella cache reale della stazione techno).
 const dedupBase = (list: Candidate[]): Candidate[] => {
   const seen = new Set<string>();
   return list.filter((c) => {
-    const k = baseKey(c.artist, c.title);
+    const k = looseKey(c.artist, c.title);
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -880,7 +884,7 @@ async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
   // profilo muto o filtro troppo cinico → pool intero.
   const likedGenres = [...new Set([...t.tagW, ...t.genreW].filter(([, w]) => w > 0.3).map(([g]) => g))];
   if (likedGenres.length) {
-    await mbSecondChance(cands.filter((c) => {
+    mbSecondChance(cands.filter((c) => {
       const a = norm(c.artist);
       if ((t.artistW.get(a) ?? 0) > 0) return false;
       const at = tags.get(a) ?? [];
@@ -911,7 +915,10 @@ async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
   }).sort((a, b) => b.s - a.s);
   const best = freshFirst(scored).filter((x) => x.s > -0.5).slice(0, 40);
   await resolveVideoIds(best.map((x) => x.c), 40, 15000);
-  const seq = windowShuffle(dedupBase(best.filter((x) => x.c.videoId).map((x) => x.c)), 5);
+  // Re-filtro junk con la durata ORA nota: i semi senza durationS risolti in
+  // video lunghi (DJ set/mix/compilation) escono qui, non in scaletta.
+  const clean = best.filter((x) => !junkTrack(x.c.artist, x.c.title, x.c.durationS, junkOptsFor(t, x.c.artist, x.c.title, candVerified(x.c))));
+  const seq = windowShuffle(dedupBase(clean.filter((x) => x.c.videoId).map((x) => x.c)), 5);
   return flowOrder(seq, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).slice(0, 25).map(toRef);
 }
 
@@ -1047,10 +1054,15 @@ const sceneVeto = (artistTags: string[], want: string[]): boolean => {
 // il primaryGenre iTunes è uno solo e perde sfumature (Vasco iTunes='Rock' —
 // fuori da "Italiana" — mentre MB lo tagga italian/pop/singer-songwriter).
 // Bounded: ≤cap lookup, pacing 1 req/s interno, cache artist_genres perenne.
-async function mbSecondChance(fails: Candidate[], tags: Map<string, string[]>, cap = 10): Promise<void> {
+// Mai attendere MusicBrainz in linea interattiva (1 req/1.1s seriali = il
+// costo nascosto dominante misurato in audit: 10-20s a generazione, due volte
+// col refill). Si legge solo ciò che è già cachato e si innesca il warm —
+// il giro successivo trova i tag. Prima generazione leggermente più corta,
+// rigenerazioni complete: scambio vincente per la rotazione.
+function mbSecondChance(fails: Candidate[], tags: Map<string, string[]>, cap = 10): void {
   for (const c of fails.slice(0, cap)) {
     const a = norm(c.artist);
-    const mb = await mbArtistTags(c.artist).catch(() => [] as string[]);
+    const mb = mbTagsOffline(c.artist);
     if (mb.length) tags.set(a, [...(tags.get(a) ?? []), ...mb]);
   }
 }
@@ -1096,7 +1108,7 @@ async function genreGate(
   }
   // Seconda chance prima di scartare: primaryGenre iTunes 'rock' non dice
   // che Vasco è anche 'italian' — MusicBrainz sì (solo sui drop-bound).
-  await mbSecondChance(cands.filter((c) => {
+  mbSecondChance(cands.filter((c) => {
     if (c.sources.has('tilt')) return false;
     const a = norm(c.artist);
     const at = tags.get(a) ?? [];
@@ -1357,10 +1369,17 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
       return !p || wantHitsStrict([p], wantTags) >= 1;    // primario noto fuori tema → fuori
     });
   }
+  prof('veto-done');
   const best = scored.slice(0, 30);
   await resolveVideoIds(best.map((x) => x.c), 30, 12000);
+  prof(`resolve-done resolved=${best.filter((x) => x.c.videoId).length}`);
+  // Re-filtro junk con la durata ORA nota: i semi Deezer/Last.fm entrano
+  // senza durationS e il filtro iniziale non poteva valutarli — risolti in
+  // video lunghi (DJ set, compilation, live interi) ora la prova c'è.
+  // Osservato nella cache reale: scaletta techno con 3 mix da un'ora dentro.
+  const stillOk = best.filter((x) => !junkTrack(x.c.artist, x.c.title, x.c.durationS, junkOptsFor(t, x.c.artist, x.c.title, candVerified(x.c))));
   const byArtist = new Map<string, Candidate[]>();
-  for (const { c } of best.filter((x) => x.c.videoId)) {
+  for (const { c } of stillOk.filter((x) => x.c.videoId)) {
     const a = norm(c.artist);
     const l = byArtist.get(a) ?? [];
     if (l.length < 2) { l.push(c); byArtist.set(a, l); }
@@ -1599,7 +1618,9 @@ async function finalizeRadio(map: Map<string, Candidate>, u: number, seedArtist?
   dbg(`score ok → resolve ${best.filter((x) => !x.c.videoId).length} missing`);
   await resolveVideoIds(best.map((x) => x.c), 45, 22000);
   dbg(`resolve ok: ${best.filter((x) => x.c.videoId).length}/${best.length} → emit`);
-  const ok = best.filter((x) => x.c.videoId);
+  // Re-filtro junk con la durata ORA nota (semi Deezer/Last.fm entrano senza):
+  // DJ set e compilation lunghe non devono passare per brani della radio.
+  const ok = best.filter((x) => x.c.videoId && !junkTrack(x.c.artist, x.c.title, x.c.durationS, junkOptsFor(t, x.c.artist, x.c.title, candVerified(x.c))));
   const seedQ = dedupBase(shuffle(ok.filter((x) => x.isSeed).map((x) => x.c))).slice(0, 9);
   const byArtist = new Map<string, Candidate[]>();
   for (const x of ok.filter((x) => !x.isSeed)) {

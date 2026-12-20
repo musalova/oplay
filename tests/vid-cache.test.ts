@@ -57,6 +57,7 @@ vi.mock('../src/main/services/sources', () => ({
   spotifyNewReleases: async () => [],
   artistGenreTags: async () => [],
   mbArtistTags: async () => [],
+  mbTagsOffline: () => [],
   itunesArtistGenre: async () => null,
 }));
 

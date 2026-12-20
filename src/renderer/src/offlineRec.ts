@@ -2,7 +2,7 @@ import { STATIONS } from '../../shared/types';
 import type { AssistantRequest, AssistantResult, LibraryTrack, RemoteLike, SuggestedTrack, TrackRef, TrendItem } from '../../shared/types';
 import { myUserId, isStandalone } from './remote';
 import { localTaste, mergeTaste, localSkipKeys, trackBaseKey, localAffinity, localContextBoosts, localCooc, knownLibrary, localRecent } from './localData';
-import { normText, normTag, trackKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
+import { normText, normTag, trackKey, trackLooseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
 import { parsePrompt, VIBE_TAGS } from '../../shared/promptParse';
 import { spillGenreOf, gcGet, gcHas, gcSet } from './spillGenres';
 
@@ -99,10 +99,11 @@ const shuffle = <T,>(a: T[]): T[] => {
 const dedupe = (list: TrackRef[]): TrackRef[] => {
   const seen = new Set<string>();
   return list.filter((t) => {
-    // Chiave artista|titolo come sul PC: lo stesso brano da due upload/videoId
-    // diversi è UN candidato — prima la preferenza al videoId lo faceva entrare
-    // due volte in scaletta. Il videoId resta solo per le righe senza metadati.
-    const k = trackKey(t.artist, t.title) || t.videoId || '';
+    // Chiave LASCA (primary artist + titolo base) come sul PC: lo stesso brano
+    // da due upload diversi — o accreditato una volta a "X" e una a "X, Y" —
+    // è UN candidato, non due posizioni della stessa scaletta. Il videoId
+    // resta solo per le righe senza metadati.
+    const k = trackLooseKey(t.artist, t.title) || t.videoId || '';
     if (!k || seen.has(k)) return false;
     seen.add(k); return true;
   });

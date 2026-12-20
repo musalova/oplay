@@ -34,6 +34,17 @@ export const baseTitleOf = (t: string): string => normText(
 export const trackBaseKey = (artist: string, title: string): string =>
   `${normText(artist)}|${baseTitleOf(title)}`;
 
+// Artista primario: il primo della lista ("Prospa, Cloonee, Sybil" → "prospa").
+// Chiave LASCA per la dedup delle scalette: la stessa canzone proposta una
+// volta col solo artista principale e una volta con tutti i featuring (fonti
+// diverse: Last.fm vs Deezer vs query YouTube) non deve occupare due
+// posizioni — doppione osservato nella cache reale ("Free Your Mind" di
+// Prospa due volte nella stessa stazione techno). Solo la virgola separa:
+// '&' resta dentro i nomi (Simon & Garfunkel sono UN artista).
+export const primaryArtistOf = (a: string): string => normText((a ?? '').split(',')[0]);
+export const trackLooseKey = (artist: string, title: string): string =>
+  `${primaryArtistOf(artist)}|${baseTitleOf(title)}`;
+
 // Artista "placeholder": NON un'entità reale ma il ripiego di quando i
 // metadati mancano — 'Sconosciuto' (fallback ytparse su upload senza artista),
 // 'Importato' (file locali senza tag), 'Unknown Artist' dei tag ID3, i
@@ -547,12 +558,28 @@ const titleCompilationCue = (title: string): boolean => {
 // Oltre ~13 min aumenta il sospetto SOLO se il titolo è già generico: non è
 // più un veto autonomo (jazz/classica/prog hanno brani lunghi veri).
 const JUNK_LONG_S = 800;
+// Oltre 30 min non è praticamente mai una canzone singola ma un DJ set/mix/
+// sessione — nessuna raccomandazione (stazioni, radio, suggerimenti) dovrebbe
+// contenerlo: è il formato che rende le scalette "incoerenti" e ammazza la
+// rotazione. Sotto i 30 passa tutto ("Shine On You Crazy Diamond" è 26 min
+// e resta musica vera); sopra non esiste controparte reale se non rarissimi
+// epic prog ("Thick as a Brick", 43 min), che sopravvivono comunque se la
+// fonte è verificata o il brano piace — un video lunghissimo da query
+// YouTube invece no.
+const JUNK_SET_S = 1800;
 export const junkTrack = (artist: string, title: string, durationS?: number, opts?: JunkFilterOpts): boolean => {
   const o = { ...opts, artist };
   if (junkPositive(o)) return false;
   if (junkTitle(title, o)) return true;
-  const evidence = !!o.channelEvidence
-    || (durationS != null && durationS > JUNK_LONG_S && titleCompilationCue(title));
+  const longCompilation = durationS != null && durationS > JUNK_LONG_S && titleCompilationCue(title);
+  // Durata da compilation + cue di compilation nel titolo: la prova è sul
+  // BRANO — non serve che anche il nome artista sembri un canale. Prima il
+  // segnale finiva solo in junkArtist e upload con nomi plausibili ("KlangExtase",
+  // il nome del DJ) passavano con titoli da megamix ("…Techno/Trance Classics
+  // Vinyl Mix", 1h) dentro le stazioni — osservato nella cache reale.
+  if (!o.verifiedArtist && longCompilation) return true;
+  if (!o.verifiedArtist && durationS != null && durationS > JUNK_SET_S) return true;
+  const evidence = !!o.channelEvidence || longCompilation;
   return junkArtist(artist, { ...o, channelEvidence: evidence });
 };
 

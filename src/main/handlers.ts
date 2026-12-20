@@ -13,6 +13,7 @@ import * as sources from './services/sources';
 import * as users from './services/users';
 import * as devices from './services/devices';
 import { suggest, assistant, stationTracks, stationContinue, radioForArtist, radioForGenre, autoPlaylist, rankSearchResults } from './services/recommend';
+import { parseStationRow, mergeStationHist, histRefs, type StationHistEntry } from './services/stationHist';
 import { getTrends } from './services/trends';
 import * as telemetry from './services/telemetry';
 import * as engine from './services/engine';
@@ -38,20 +39,30 @@ import { writeFileAtomic } from './fsAtomic';
 const STATION_STALE_MS = 45 * 60_000;
 const stationRefreshing = new Set<string>();
 
-function cachedStationTracks(u: number, id: string): { tracks: TrackRef[]; at: number } | null {
+// Memoria delle scalette servite: tracks_json evolve a { v, tracks, hist }
+// (array legacy letto ancora). Logica pura in services/stationHist.ts —
+// la storia dei brani serviti diventa esclusione alla prossima generazione
+// e la rotazione è vera, non un rimescolamento dello stesso set deterministico.
+function cachedStationTracks(u: number, id: string): { tracks: TrackRef[]; at: number; hist: StationHistEntry[] } | null {
   try {
     const row = getDb().prepare('SELECT tracks_json, generated_at FROM station_cache WHERE user_id=? AND station_id=?')
       .get(u, id) as { tracks_json: string; generated_at: number } | undefined;
     if (!row) return null;
-    const tracks = JSON.parse(row.tracks_json) as TrackRef[];
-    return Array.isArray(tracks) && tracks.length ? { tracks, at: row.generated_at } : null;
+    const { tracks, hist } = parseStationRow(row.tracks_json);
+    return tracks.length ? { tracks, at: row.generated_at, hist } : null;
   } catch { return null; }
 }
 
 function writeStationCache(u: number, id: string, tracks: TrackRef[]): void {
   try {
+    let hist: StationHistEntry[] = [];
+    try {
+      const row = getDb().prepare('SELECT tracks_json FROM station_cache WHERE user_id=? AND station_id=?').get(u, id) as { tracks_json: string } | undefined;
+      if (row) hist = parseStationRow(row.tracks_json).hist;
+    } catch { /* prima scrittura */ }
+    hist = mergeStationHist(hist, tracks);
     getDb().prepare('INSERT OR REPLACE INTO station_cache (user_id, station_id, tracks_json, generated_at) VALUES (?,?,?,?)')
-      .run(u, id, JSON.stringify(tracks), Date.now());
+      .run(u, id, JSON.stringify({ v: 1, tracks, hist }), Date.now());
   } catch { /* cache best-effort */ }
 }
 
@@ -59,7 +70,13 @@ function refreshStationInBackground(u: number, id: string): void {
   const key = `${u}:${id}`;
   if (stationRefreshing.has(key)) return;
   stationRefreshing.add(key);
-  stationTracks(u, id)
+  // Le esclusioni guidano anche la generazione in background: la scaletta
+  // preparata per la prossima apertura deve essere materiale NUOVO, non la
+  // stessa rimescolata — prima rigenerava senza prev e il pool deterministico
+  // riproponeva quasi gli stessi brani.
+  const hit = cachedStationTracks(u, id);
+  const prev = hit ? [...hit.tracks, ...histRefs(hit.hist)] : undefined;
+  stationTracks(u, id, prev)
     .then((t) => { if (t.length) writeStationCache(u, id, t); })
     .catch(() => { /* la prossima apertura riprova */ })
     .finally(() => stationRefreshing.delete(key));
@@ -88,8 +105,13 @@ function stationWithDeadline(u: number, id: string, prev?: TrackRef[]): Promise<
   // Prima generazione o rigenerazione esplicita: calcolo fresco con deadline.
   // La scrittura in cache avviene anche se la deadline scatta prima — la
   // generazione prosegue in background e la prossima apertura è istantanea.
+  // Le esclusioni uniscono la scaletta che il client sta guardando e la
+  // memoria delle ultime servite: la rotazione è vera, non un rimescolamento.
+  const exPrev = prev?.length
+    ? [...prev, ...histRefs(cachedStationTracks(u, id)?.hist ?? []).filter((h) => !prev.some((p) => p.artist === h.artist && p.title === h.title))]
+    : prev;
   return Promise.race([
-    stationTracks(u, id, prev).then((t) => {
+    stationTracks(u, id, exPrev).then((t) => {
       if (t.length) {
         writeStationCache(u, id, t);
         // la scaletta appena servita è "consumata": ne prepariamo subito una nuova
@@ -98,10 +120,14 @@ function stationWithDeadline(u: number, id: string, prev?: TrackRef[]): Promise<
       }
       return t;
     }),
+    // Deadline 38s: il client remoto budgetta 45s su rec:station — una deadline
+    // a 24s serviva la scaletta IDENTICA mentre la generazione (30-60s su pool
+    // di nicchia) era spesso a metà: rotazione zero osservata in audit reale.
+    // Il margine residuo copre la latenza LAN senza sforare il timeout client.
     new Promise<TrackRef[]>((resolve) => setTimeout(() => {
       telemetry.report('station-deadline', { message: `${id}${prev?.length ? ' fallback-prev' : ''}` });
       resolve(prev ?? []);
-    }, 24_000)),
+    }, 38_000)),
   ]);
 }
 

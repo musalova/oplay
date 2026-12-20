@@ -133,3 +133,27 @@ describe('junk filter — contesto e override', () => {
     expect(junkTitle('3 Hours of Chill Lofi Music')).toBe(true);
   });
 });
+
+describe('junkTrack — durata come prova sul brano (regressione cache techno reale)', () => {
+  // Casi osservati nella cache reale della stazione techno: DJ set e compilation
+  // di un'ora spacciati per brani — l'artista aveva un nome plausibile e il
+  // segnale che finiva solo in junkArtist non bastava.
+  it('DJ set/mix lunghi da upload qualsiasi: junk anche se l\u2019artista ha un nome normale', () => {
+    expect(junkTrack('KlangExtase', 'Oldschool Remember Techno/Trance Classics Vinyl Mix', 3600)).toBe(true);
+    expect(junkTrack('I DUE COMUNISTI ITALIANI', '!BEST! Oldschool Techno, Hands Up, Trance, Jumpstyle', 3600)).toBe(true);
+    expect(junkTrack('Tita Lau', 'Tita Lau LIVE @ Get Closer, 338 London, UK Techno DJ Set', 3600)).toBe(true);
+  });
+  it('oltre 30 minuti: non \u00e8 una canzone, qualunque sia il titolo', () => {
+    expect(junkTrack('DJ Qualunque', 'Sessione del sabato', 45 * 60)).toBe(true);
+    expect(junkTrack('Jethro Tull', 'Thick as a Brick', 43 * 60)).toBe(true);
+  });
+  it('vie di salvezza: like/affinit\u00e0 e fonte verificata restano pi\u00f9 forti della durata', () => {
+    expect(junkTrack('Jethro Tull', 'Thick as a Brick', 43 * 60, { verifiedArtist: true })).toBe(false);
+    expect(junkTrack('Jethro Tull', 'Thick as a Brick', 43 * 60, { trackWeight: 2 })).toBe(false);
+    expect(junkTrack('DJ Qualunque', 'Sessione del sabato', 45 * 60, { artistWeight: 3 })).toBe(false);
+  });
+  it('epici sotto i 30 minuti restano musica vera anche senza verifica', () => {
+    expect(junkTrack('Pink Floyd', 'Echoes', 23 * 60)).toBe(false);
+    expect(junkTrack('Pink Floyd', 'Shine On You Crazy Diamond', 26 * 60)).toBe(false);
+  });
+});

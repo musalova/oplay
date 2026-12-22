@@ -5,6 +5,7 @@ import { initDb, getDb } from './db';
 import { initSettings, getSettings, setSettings, consumeLibRewrite, setSettingsChangedHook, musicBaseDir } from './settings';
 import { registerIpc } from './ipc';
 import { setNotifier } from './services/downloader';
+import { setRendererResolveSender } from './services/rendererResolve';
 import { setBurnNotifier, isBurning } from './services/burner';
 import { maybeUpdateYtDlp } from './services/updater';
 import { getTrack } from './services/library';
@@ -309,6 +310,11 @@ app.whenReady().then(() => {
   // tutto — superficie in meno se mai caricasse contenuto non previsto.
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   setNotifier(send);
+  // Sender LOCAL-only per le richieste di risoluzione download: l'URL PoToken
+  // è IP-bound e vale solo se esce dall'IP del PC — mai broadcast ai remoti.
+  setRendererResolveSender((channel, payload) => {
+    if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  });
   setBurnNotifier(send);
   setHandlersNotifier(send); // broadcast prefs → PC + telefoni vedono i cambi live
 

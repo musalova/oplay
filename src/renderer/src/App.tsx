@@ -145,7 +145,12 @@ export default function App() {
     // Prepara il client YouTube diretto in idle: la riproduzione è direct-first
     // ovunque (telefono E desktop — PoToken batte il bot-gating) e il primo
     // play non deve aspettare download del player JS + decifratore + sessione.
-    void import('./direct').then((m) => m.warmup());
+    void import('./direct').then((m) => {
+      m.warmup();
+      // Round-trip download PoToken: il main può chiedere la risoluzione per i
+      // download — registrato solo dove esiste il preload (desktop); altrove no-op.
+      m.registerDownloadResolver();
+    });
     // APK: media session nativa (notifica/lockscreen/BT) + servizio foreground
     // che tiene viva la WebView audio a schermo spento — no-op fuori dall'app
     initNativeMedia();

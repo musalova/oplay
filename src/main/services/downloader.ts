@@ -16,6 +16,7 @@ import { searchSongs } from './ytmusic';
 import { fetchBestCover } from './coverFetch';
 import { getDb } from '../db';
 import { writeFileAtomic } from '../fsAtomic';
+import { resolveInRenderer } from './rendererResolve';
 
 type NotifyFn = (channel: string, payload: unknown) => void;
 let notify: NotifyFn = () => {};
@@ -217,14 +218,37 @@ async function runJob(job: DownloadJob): Promise<void> {
     const srcUrl = track.videoId.startsWith('audius:')
       ? audiusStreamUrl(track.videoId.slice(7))
       : `https://music.youtube.com/watch?v=${track.videoId}`;
-    try {
-      await runYtDlp(srcUrl, tmp, job.id, (p) => setStatus(job, 'downloading', p));
-    } catch {
-      // Retry con client alternativo: certi videoId falliscono col client default
-      // (inutile per Audius, che non ha extractor-args youtube)
-      if (track.videoId.startsWith('audius:')) throw new Error('Download Audius non riuscito');
-      await runYtDlp(srcUrl, tmp, job.id, (p) => setStatus(job, 'downloading', p),
-        ['--extractor-args', 'youtube:player_client=android']);
+    // Percorso felice: risoluzione PoToken nel renderer + download diretto dei
+    // byte — la stessa catena della riproduzione (0.7.4), niente gated. La
+    // risoluzione avviene ADESSO (esecuzione del job), quindi copre anche la
+    // coda persistente e i download chiesti dal telefono; gli URL scadono in
+    // ore e non possono essere allegati al job. Qualsiasi fallimento ripiega
+    // sulla cascata yt-dlp storica — il download non peggiora mai.
+    let directOk = false;
+    if (!track.videoId.startsWith('audius:')) {
+      const rr = await resolveInRenderer(track.videoId).catch(() => null);
+      if (rr?.url) {
+        try {
+          const ext = (rr.mime ?? '').includes('webm') ? 'webm' : 'm4a';
+          const dest = join(tmp, `${job.id}.${ext}`);
+          await downloadBytes(rr.url, dest, (p) => setStatus(job, 'downloading', Math.min(58, Math.round(p * 58))));
+          directOk = true;
+        } catch (e) {
+          const sz = existsSync(join(tmp, `${job.id}.${(rr.mime ?? '').includes('webm') ? 'webm' : 'm4a'}`)) ? statSync(join(tmp, `${job.id}.${(rr.mime ?? '').includes('webm') ? 'webm' : 'm4a'}`)).size : 0;
+          console.log(`[dl] diretto fallito dopo ${Math.round(sz / 1024)}KB (${e instanceof Error ? e.message : e}), ripiego yt-dlp`);
+        }
+      }
+    }
+    if (!directOk) {
+      try {
+        await runYtDlp(srcUrl, tmp, job.id, (p) => setStatus(job, 'downloading', p));
+      } catch {
+        // Retry con client alternativo: certi videoId falliscono col client default
+        // (inutile per Audius, che non ha extractor-args youtube)
+        if (track.videoId.startsWith('audius:')) throw new Error('Download Audius non riuscito');
+        await runYtDlp(srcUrl, tmp, job.id, (p) => setStatus(job, 'downloading', p),
+          ['--extractor-args', 'youtube:player_client=android']);
+      }
     }
     rawFile = findOutput(tmp, job.id);
     if (!rawFile) throw new Error('Download non riuscito: file non trovato');
@@ -353,6 +377,107 @@ async function runJob(job: DownloadJob): Promise<void> {
         if (f.startsWith(job.id)) try { unlinkSync(join(tmp, f)); } catch { /* ignora */ }
       }
     } catch { /* ignora */ }
+  }
+}
+
+// Download diretto dei byte da URL googlevideo risolto in renderer (PoToken).
+// Sostituisce yt-dlp sul percorso felice: niente extractor da aggiornare,
+// niente EJS warning, niente gated — la stessa catena che riproduce.
+// Stall watchdog per-chunk: googlevideo a volte impunta a metà stream —
+// 45s di silenzio = morto, si butta e il chiamante ripiega su yt-dlp.
+// Download diretto dei byte da URL googlevideo risolto in renderer (PoToken).
+// Sostituisce yt-dlp sul percorso felice: niente extractor da aggiornare,
+// niente EJS warning, niente gated — la stessa catena che riproduce.
+// Chunk da 1MB in parallelo (4 connessioni): YouTube strozza la velocità di
+// OGNI connessione a poco più del bitrate di playback (~90s per brano
+// misurato) — i range paralleli moltiplicano il throughput e isolano le
+// micro-disconnessioni ("terminated" a stream lungo osservato in audit):
+// il chunk morto si ritenta, non il file intero. Senza Accept-Ranges si
+// ripiega sullo stream singolo.
+async function downloadBytes(url: string, dest: string, onPct: (p: number) => void): Promise<void> {
+  const { openSync, writeSync, closeSync, ftruncateSync } = await import('fs');
+  // Sonda: primo byte per leggere content-range (dimensione + supporto range).
+  const probe = await fetch(url, { headers: { Range: 'bytes=0-0' }, signal: AbortSignal.timeout(20_000) });
+  if (!probe.ok && probe.status !== 206) throw new Error(`sonda HTTP ${probe.status}`);
+  const cr = probe.headers.get('content-range') ?? '';
+  const total = Number(cr.match(/\/(\d+)$/)?.[1] ?? 0) || Number(probe.headers.get('content-length') ?? 0);
+  try { await probe.body?.cancel(); } catch { /* */ }
+  if (!total || probe.status !== 206) {
+    // Niente range: stream singolo — lento ma funzionale.
+    await downloadStream(url, dest, onPct);
+    return;
+  }
+  const CHUNK = 1024 * 1024;
+  const chunks: [number, number][] = [];
+  for (let off = 0; off < total; off += CHUNK) chunks.push([off, Math.min(off + CHUNK, total) - 1]);
+  const fd = openSync(dest, 'w');
+  let done = 0;
+  const gotByChunk = new Map<number, number>();
+  try {
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        const c = chunks.shift();
+        if (!c) return;
+        const [a, b] = c;
+        let ok = false;
+        for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+          try {
+            const r = await fetch(url, { headers: { Range: `bytes=${a}-${b}` }, signal: AbortSignal.timeout(90_000) });
+            if (r.status !== 206 || !r.body) throw new Error(`chunk HTTP ${r.status}`);
+            const buf = Buffer.from(await r.arrayBuffer());
+            const want = b - a + 1;
+            if (buf.byteLength < want) throw new Error(`chunk corto ${buf.byteLength}/${want}`);
+            writeSync(fd, buf, 0, want, a);
+            gotByChunk.set(a, want);
+            done++;
+            onPct(done / Math.ceil(total / CHUNK));
+            ok = true;
+          } catch { if (attempt === 2) throw new Error(`chunk @${a} fallito 3 volte`); }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, () => worker()));
+    ftruncateSync(fd, total);
+  } finally {
+    try { closeSync(fd); } catch { /* */ }
+  }
+  const sz = statSync(dest).size;
+  if (sz < total) throw new Error(`download troncato: ${sz}/${total} byte`);
+}
+
+// Stream singolo con watchdog di stallo — fallback per URL senza range.
+async function downloadStream(url: string, dest: string, onPct: (p: number) => void): Promise<void> {
+  const ctrl = new AbortController();
+  let stall = setTimeout(() => ctrl.abort(), 45_000);
+  const hardCap = setTimeout(() => ctrl.abort(), 15 * 60_000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    const total = Number(res.headers.get('content-length') ?? 0);
+    const { createWriteStream } = await import('fs');
+    const out = createWriteStream(dest);
+    try {
+      const reader = res.body.getReader();
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        clearTimeout(stall);
+        stall = setTimeout(() => ctrl.abort(), 45_000);
+        got += value.byteLength;
+        if (!out.write(Buffer.from(value))) await new Promise<void>((r) => out.once('drain', () => r()));
+        if (total > 0) onPct(got / total);
+      }
+    } finally {
+      await new Promise<void>((r) => out.end(() => r()));
+    }
+    if (total > 0) {
+      const sz = statSync(dest).size;
+      if (sz < total * 0.97) throw new Error(`download troncato: ${sz}/${total} byte`);
+    }
+  } finally {
+    clearTimeout(stall);
+    clearTimeout(hardCap);
   }
 }
 

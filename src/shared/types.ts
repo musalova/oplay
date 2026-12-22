@@ -416,6 +416,13 @@ export const IPC = {
   downloadEnqueue: 'dl:enqueue',
   downloadList: 'dl:list',
   downloadEvent: 'dl:event',
+  // Round-trip main→renderer per la risoluzione PoToken dei download: il main
+  // chiede (evento req), il renderer risponde (invoke reply). La risoluzione
+  // deve avvenire nel renderer — BotGuard/PoToken richiede il DOM — e gli URL
+  // googlevideo sono IP-bound: il renderer del PC condivide l'IP del main,
+  // quindi i byte scaricati in main risultano validi.
+  downloadResolveReq: 'dl:resolveReq',
+  downloadResolveReply: 'dl:resolveReply',
   downloadRetry: 'dl:retry',
   downloadDismiss: 'dl:dismiss',
   downloadClear: 'dl:clear',

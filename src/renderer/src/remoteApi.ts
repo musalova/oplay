@@ -160,6 +160,10 @@ export const remoteApi: MasterHypeApi = {
     dismiss: (id) => call(IPC.downloadDismiss, id),
     clearFinished: () => call(IPC.downloadClear),
     onEvent: on(IPC.downloadEvent),
+    // La risoluzione PoToken dei download avviene SOLO nel renderer locale del
+    // PC (IP-bound): i client remoti non partecipano al round-trip — stub.
+    onResolveReq: () => () => {},
+    resolveReply: () => Promise.resolve(),
   },
   library: {
     list: () => call(IPC.libraryList),

@@ -322,7 +322,7 @@ function browserCanPlayAudio(mime: string): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function formatPool(info: any, wantVideo: boolean, maxH?: number): any[] {
+function formatPool(info: any, wantVideo: boolean, maxH?: number, dl = false): any[] {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const fmts: any[] = [...(info?.streaming_data?.adaptive_formats ?? []), ...(info?.streaming_data?.formats ?? [])];
   if (wantVideo) {
@@ -334,6 +334,14 @@ function formatPool(info: any, wantVideo: boolean, maxH?: number): any[] {
     const capped = maxH ? prog.filter((f: any) => (f.height ?? 0) <= maxH) : prog;
     return capped.length ? capped : prog;
   }
+  if (dl) {
+    // Download PC: il consumatore è ffmpeg, non il browser — niente filtro di
+    // compatibilità codec, vince il bitrate massimo (opus 160k compreso).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const aud = fmts.filter((f: any) => f.has_audio && !f.has_video);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (aud.length) return aud.sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+  }
   return rankAudioFormats(fmts, browserCanPlayAudio);
 }
 
@@ -344,7 +352,11 @@ function formatPool(info: any, wantVideo: boolean, maxH?: number): any[] {
 // `deadline` = budget complessivo: su rete scarsa una cascata completa può
 // durare minuti (10 client × getBasicInfo + fino a 3 probe ciascuno) — meglio
 // dichiarare fallimento e passare al brano dopo che restare muti a caricare.
-async function streamUrl(videoId: string, wantVideo = false, maxH?: number, deadline = Date.now() + 60_000, maxClients = Infinity): Promise<string> {
+// dlMode (solo download PC): ranking per bitrate massimo invece che per
+// compatibilità browser (ffmpeg converte qualsiasi codec) e ritorno dell'URL
+// googlevideo GREZZO — il consumatore è il processo main che scarica i byte,
+// non un <audio> da relay.
+async function streamUrl(videoId: string, wantVideo = false, maxH?: number, deadline = Date.now() + 60_000, maxClients = Infinity, dlMode = false): Promise<string> {
   // Tracce Audius (id 'audius:<id>' prodotti dall'auto-riparazione): endpoint
   // diretto, 302 al file audio — come sul PC (downloader.streamUrl).
   if (videoId.startsWith('audius:')) {
@@ -399,7 +411,7 @@ async function streamUrl(videoId: string, wantVideo = false, maxH?: number, dead
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const info: any = await yt.getBasicInfo(videoId, { client: c as any, ...(vTok ? { po_token: vTok } : {}) });
       let probed = 0;
-      const pool = formatPool(info, wantVideo, maxH);
+      const pool = formatPool(info, wantVideo, maxH, dlMode);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const mimes = pool.slice(0, 4).map((f: any) => String(f.mime_type ?? '?').replace(/;.*$/, '').replace('audio/', '').replace('video/', '')).join(',');
       for (const f of pool.slice(0, 4)) {
@@ -417,6 +429,7 @@ async function streamUrl(videoId: string, wantVideo = false, maxH?: number, dead
           // dispositivo — l'URL è suonabile DIRETTO. Solo i browser veri
           // (Safari iPhone, web app) risolvono via relay e devono quindi
           // riprodurre via relay (IP-bound a Cloudflare).
+          if (dlMode) return directUrl;
           return (Capacitor.isNativePlatform() || desktopElectron()) ? directUrl : cloudRelayMediaUrl(directUrl);
         }
       }
@@ -470,6 +483,44 @@ function cascadeRough(): void {
 
 export function directStream(videoId: string): Promise<string> {
   return streamUrl(videoId);
+}
+
+// Risoluzione per i download del PC: stessa cascata PoToken ma ranking per
+// bitrate massimo (ffmpeg converte tutto, niente compatibilità browser) e URL
+// googlevideo GREZZO — lo consuma il processo main che scarica i byte, mai un
+// <audio>. Il mime si ricava dal parametro dell'URL stesso (audio%2Fwebm ecc).
+export async function resolveDownloadStream(videoId: string): Promise<{ url: string; mime: string }> {
+  const url = await streamUrl(videoId, false, undefined, Date.now() + 60_000, Infinity, true);
+  let mime = '';
+  try { mime = decodeURIComponent(new URL(url).searchParams.get('mime') ?? ''); } catch { /* estensione di default */ }
+  return { url, mime };
+}
+
+// Listener del round-trip main→renderer: il main chiede la risoluzione dei
+// download perché gli URL PoToken sono IP-bound e validi solo se risolti
+// dall'IP del PC. Registrato una volta al boot desktop (mai su telefono —
+// lì il preload non esiste e il main del PC non chiede nulla ai remoti).
+export function registerDownloadResolver(): void {
+  const w = window as unknown as {
+    masterhype?: {
+      downloads?: {
+        onResolveReq?: (cb: (p: { reqId: string; videoId: string }) => void) => void;
+        resolveReply?: (p: { reqId: string; url?: string; mime?: string }) => Promise<unknown>;
+      };
+    };
+  };
+  const dl = w.masterhype?.downloads;
+  if (!dl?.onResolveReq || !dl.resolveReply) return;
+  dl.onResolveReq((p) => {
+    void (async () => {
+      try {
+        const r = await resolveDownloadStream(p.videoId);
+        await dl.resolveReply!({ reqId: p.reqId, url: r.url, mime: r.mime });
+      } catch {
+        await dl.resolveReply!({ reqId: p.reqId });
+      }
+    })();
+  });
 }
 
 // ---------- Audius: ultima spiaggia (catalogo legale, stream non gated) ----------

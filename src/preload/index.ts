@@ -49,6 +49,10 @@ const api = {
     dismiss: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.downloadDismiss, id),
     clearFinished: (): Promise<number> => ipcRenderer.invoke(IPC.downloadClear),
     onEvent: on(IPC.downloadEvent) as (cb: (j: DownloadJob) => void) => () => void,
+    // Round-trip risoluzione PoToken: il main chiede (evento), il renderer
+    // risponde (invoke) — vedi direct.ts registerDownloadResolver.
+    onResolveReq: on(IPC.downloadResolveReq) as (cb: (p: { reqId: string; videoId: string }) => void) => () => void,
+    resolveReply: (p: { reqId: string; url?: string; mime?: string }): Promise<void> => ipcRenderer.invoke(IPC.downloadResolveReply, p),
   },
   library: {
     list: (): Promise<LibraryTrack[]> => ipcRenderer.invoke(IPC.libraryList),

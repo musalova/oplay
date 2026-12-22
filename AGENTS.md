@@ -1437,19 +1437,43 @@
   la qualità scende invece (telemetria `stream-degraded`, TTL cache breve 1h
   così a gating allentato si ritenta la qualità). MAI togliere la validazione
   ultimo-byte prima del caching: un URL gated in cache avvelena 5h di play.
-- **Il telefono NON passa da yt-dlp**: directPlayStream (Innertube + PoToken
-  BotGuard via relay cloud in contesto browser, CapacitorHttp nativo su APK)
-  risolve nel renderer — è la catena che funziona. Il desktop usa ancora la
-  catena yt-dlp del main: è il suo punto debole.
-- **ITERAZIONE FUTURA (il fix definitivo desktop)**: portare la risoluzione nel
-  renderer anche su desktop — o diretta via relay (costo: byte media proxati)
-  o ibrida con transport nel main (fetch senza CORS, URL IP-bound al PC,
-  riproduzione diretta); oppure mintare il PoToken nel renderer (macchina
-  BotGuard già funzionante in potoken.ts) e passarlo al main per yt-dlp
-  (`youtube:po_token`/`visitor_data`, stesso pattern del plugin bgutils).
+- **Desktop direct-first (0.7.4+, RISOLTO — era il punto debole)**: la
+  risoluzione è nel renderer anche su desktop (desktopElectron() in direct.ts,
+  mhFetch diretto — MAI relay cloud: gli URL googlevideo sono IP-bound e devono
+  uscire dall'IP del PC). Cascata playerSrc: file locale → diretta PoToken
+  (~1s, non gated) → yt-dlp come fallback. Kill-switch operativo senza release:
+  localStorage `mh-stream-via-pc` forza la cascata yt-dlp se YouTube rompesse
+  la catena diretta. Validato con brano intero naturale 211/213s zero stalli
+  (scripts/audit-stream-lifetime.mjs).
 - **EPERM auto-update yt-dlp**: un exe in esecuzione su Windows non si
   sovrascrive ma SI rinomina — updater.ts sposta il vecchio in `.old` (ripulito
   al boot) e installa il nuovo; fallimento = retry dopo ~4h, non 24h.
+
+## Download — catena diretta PoToken (0.7.7+), invarianti NON regredire
+
+- **Architettura: risoluzione in renderer, byte in main**. La risoluzione URL
+  avviene SEMPRE nel renderer del PC (direct.ts resolveDownloadUrl, stessa
+  cascata Innertube+PoToken dello streaming, varianti `dlMode`: formati AAC/mp4
+  preferiti) anche per i download accodati dal telefono — il main chiede via
+  round-trip IPC (services/rendererResolve.ts, timeout) perché è lì che vive
+  la macchina BotGuard. Il main scarica i byte da sé (downloader.ts
+  downloadBytes): niente byte media dentro l'IPC.
+- **Chunk paralleli 1MB × 4 connessioni con retry×3**: YouTube strozza OGNI
+  connessione a poco più del bitrate di playback (~90s/brano misurato in
+  stream singolo) — i range paralleli moltiplicano il throughput (misurato:
+  2s di download per brano intero) e isolano le micro-disconnessioni
+  ("terminated" a stream lungo): muore un chunk, non il file. Senza
+  Accept-Ranges si ripiega su stream singolo con watchdog di stallo 45s.
+- **Truncation = fallimento, mai file corto in libreria**: content-length
+  verificato a fine download; un MP3 tronco silenzioso è peggio di un errore
+  visibile. Fallback yt-dlp cascata intatto e automatico a diretto fallito —
+  MAI rimuoverlo: è la rete di sicurezza quando YouTube muove il gating.
+- **Post-processing identico per entrambi i percorsi** (ffmpeg MP3 320k,
+  cover embed, ReplayGain, loudness, registrazione libreria): la divergenza è
+  solo nel trasporto byte.
+- Audit: `node scripts/audit-download.mjs` — ERMETICO (libraryDir deviato in
+  temp dir, mai toccare la libreria reale), verifica completamento + percorso
+  diretto vs fallback + tag/durata/dimensione. 6 check.
 
 ## Player/ricerca — trappole risolte in review critica (non reintrodurle)
 

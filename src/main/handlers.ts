@@ -14,6 +14,7 @@ import * as users from './services/users';
 import * as devices from './services/devices';
 import { suggest, assistant, stationTracks, stationContinue, radioForArtist, radioForGenre, autoPlaylist, rankSearchResults } from './services/recommend';
 import { parseStationRow, mergeStationHist, histRefs, type StationHistEntry } from './services/stationHist';
+import { handleResolveReply } from './services/rendererResolve';
 import { trackBaseKey } from '../shared/taste';
 import { getTrends } from './services/trends';
 import * as telemetry from './services/telemetry';
@@ -399,6 +400,9 @@ export const handlers: Record<string, Handler> = {
   [IPC.playlistTracks]: (_u: number, id: string) => ytmusic.playlistTracks(id),
 
   [IPC.downloadEnqueue]: (u: number, track: TrackRef) => downloader.enqueue(track, u),
+  // Risposta del renderer alla richiesta di risoluzione PoToken dei download —
+  // completa la promise sospesa in rendererResolve (round-trip main→renderer).
+  [IPC.downloadResolveReply]: (_u: number, payload: unknown) => { handleResolveReply(payload); },
   [IPC.downloadList]: () => downloader.listJobs(),
   [IPC.downloadRetry]: (_u: number, id: string) => downloader.retryJob(id),
   [IPC.downloadDismiss]: (_u: number, id: string) => downloader.dismissJob(id),

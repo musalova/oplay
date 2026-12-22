@@ -1,4 +1,9 @@
 {
+  "0.7.7": [
+    "Download velocissimi: un brano intero in pochi secondi invece che in minuti",
+    "I download non si bloccano più a metà: se un pezzo si interrompe viene riscaricato da solo",
+    "Niente più messaggi di errore di YouTube nei download"
+  ],
   "0.7.6": [
     "Rigenera una stazione non ripropone più le stesse canzoni: prima la stessa canzone poteva tornare travestita da video diverso e sembrare novità",
     "La memoria delle scalette adesso dura il doppio: anche premendo rigenera molte volte di fila, le canzoni già viste non tornano",

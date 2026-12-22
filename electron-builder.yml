@@ -18,6 +18,12 @@ extraResources:
     to: bin
     filter:
       - "**/*"
+      # ffmpeg/ffprobe NON più nell'installer dal 0.7.8 (~170MB compressi dei
+      # 271MB — riscaricati a ogni update per niente): provisioning on-demand
+      # in userData/bin al primo boot online (services/ffmpegProvision.ts).
+      # I file restano in resources/bin per il dev, esclusi solo dal pacchetto.
+      - "!ffmpeg.exe"
+      - "!ffprobe.exe"
   - from: resources/icon.png
     to: icon.png
   # APK Android della stessa release (scritto da `npm run build:android` in

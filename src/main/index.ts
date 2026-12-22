@@ -8,6 +8,7 @@ import { setNotifier } from './services/downloader';
 import { setRendererResolveSender } from './services/rendererResolve';
 import { setBurnNotifier, isBurning } from './services/burner';
 import { maybeUpdateYtDlp } from './services/updater';
+import { prefetchFfmpegTools } from './services/ffmpegProvision';
 import { getTrack } from './services/library';
 import { startRemoteServer, restartRemoteServer, remoteBroadcast, registerRemoteInfoHandler, updateDirs, applyKeepAwake } from './remote';
 import { setPairNotifier } from './pairing';
@@ -410,6 +411,10 @@ app.whenReady().then(() => {
   }, () => { quitting = true; });
   // yt-dlp si auto-aggiorna in background (YouTube cambia spesso; max 1 check/giorno)
   setTimeout(() => { void maybeUpdateYtDlp(); }, 8000);
+  // ffmpeg è fuori dall'installer dal 0.7.8: prefetch in background al boot —
+  // di norma pronto molto prima del primo download/masterizzazione. Gli update
+  // da versioni pre-0.7.8 perdono il bundled: questo li re-instrada invisibilmente.
+  setTimeout(() => { prefetchFfmpegTools(); }, 6000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

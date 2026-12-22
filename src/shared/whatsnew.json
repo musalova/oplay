@@ -1,4 +1,8 @@
 {
+  "0.7.8": [
+    "L'app si scarica e si aggiorna molto più in fretta: il pacchetto è dimagrito di oltre la metà",
+    "Gli strumenti di conversione arrivano da soli al primo utilizzo, in pochi secondi, e non appesantiscono più ogni aggiornamento"
+  ],
   "0.7.7": [
     "Download velocissimi: un brano intero in pochi secondi invece che in minuti",
     "I download non si bloccano più a metà: se un pezzo si interrompe viene riscaricato da solo",

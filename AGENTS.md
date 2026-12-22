@@ -1484,6 +1484,33 @@
   temp dir, mai toccare la libreria reale), verifica completamento + percorso
   diretto vs fallback + tag/durata/dimensione. 6 check.
 
+## ffmpeg on-demand (0.7.8+) — invarianti, NON regredire
+
+- **ffmpeg/ffprobe NON sono più nell'installer** — erano ~170MB compressi dei
+  271MB (build FULL gyan.dev con CUDA/whisper/DVD-nav mai usati) e venivano
+  riscaricati a OGNI auto-update pur cambiando una volta l'anno. Ora:
+  provisioning una tantum in userData/bin (services/ffmpegProvision.ts) dal
+  payload `tools-ffmpeg-v1` su GitHub Releases — binari essentials compressi
+  brotli (29.5+29.4MB, ~4s su connessione decente), **sha256 del DEcompresso
+  pinnato nel codice** (rifiutare sempre payload con hash diverso: è il pegno
+  supply-chain, come SHA2-256SUMS di yt-dlp).
+- **Risoluzione path userData-first** (downloader.ts userBin): userData/bin →
+  bundled (installazioni pre-0.7.8 non migrate) → PATH. I tronchi <1MB non
+  contano come binari. `--ffmpeg-location` di yt-dlp segue automaticamente.
+- **Perché l'offline-first non è violato**: l'unico uso HARD di ffmpeg è la
+  conversione dei download — che richiedono rete per definizione, quindi il
+  provisioning può sempre avvenire quando serve. Loudness stream e probeAudio
+  degradano in silenzio (nessuna normalizzazione/tag import, nessun errore)
+  com'era già quando ffmpeg mancava. Unico edge reale: CD burning offline su
+  installazione mai online — errore parlante ("serve una connessione una
+  tantum"). Il provisioning NON è gateato su autoUpdateTools: è consegna di
+  un componente dell'app, non un update di freschezza (ffmpeg non si
+  auto-aggiorna affatto — republish manuale con scripts/publish-ffmpeg-tools.mjs).
+- **electron-builder.yml esclude ffmpeg.exe/ffprobe.exe** dal pacchetto ma i
+  file restano in resources/bin per il dev — MAI rimetterli nell'installer,
+  è la regressione intera.
+- Rename EPERM-safe + pulizia .old al boot, come yt-dlp.
+
 ## Player/ricerca — trappole risolte in review critica (non reintrodurle)
 
 - **Crossfade vs repeat 'one'**: il fade di coda (onTime, ultimi 6s) chiama

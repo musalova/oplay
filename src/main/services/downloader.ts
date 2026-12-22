@@ -9,6 +9,7 @@ import { getSettings } from '../settings';
 import { IPC, AUDIO_EXTS } from '../../shared/types';
 import { addTrack, recordEvent, bumpTaste, findByVideoId, importLocalFile, localVideoId } from './library';
 import { lastfmArtistTags, audiusSearch, audiusStreamUrl } from './sources';
+import { ensureFfmpegTools } from './ffmpegProvision';
 import { audiusMatch } from '../../shared/ytparse';
 import { mapLimit } from './util';
 import { report, markBadStream, isBadStream } from './telemetry';
@@ -46,12 +47,28 @@ export function ytDlpPath(): string {
   return join(binDir(), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 }
 
+// Preferisci SEMPRE userData/bin (provisioning on-demand 0.7.8+, vedi
+// ffmpegProvision.ts); il bundled resta per le installazioni pre-0.7.8 non
+// ancora migrate e il PATH come ultima spiaggia. >1MB: i tronchi da download
+// interrotti non contano come binari.
+function userBin(name: string): string | null {
+  try {
+    const local = join(app.getPath('userData'), 'bin', name);
+    if (existsSync(local) && statSync(local).size > 1_000_000) return local;
+  } catch { /* */ }
+  return null;
+}
+
 export function ffmpegPath(): string {
+  const local = userBin('ffmpeg.exe');
+  if (local) return local;
   const bundled = join(binDir(), 'ffmpeg.exe');
   return existsSync(bundled) ? bundled : 'ffmpeg';
 }
 
 export function ffprobePath(): string {
+  const local = userBin('ffprobe.exe');
+  if (local) return local;
   const bundled = join(binDir(), 'ffprobe.exe');
   return existsSync(bundled) ? bundled : 'ffprobe';
 }
@@ -211,6 +228,17 @@ async function runJob(job: DownloadJob): Promise<void> {
   let coverFile: string | undefined;
   let outPath: string | undefined;
   try {
+    // 0) ffmpeg è on-demand dal 0.7.8 (fuori dall'installer): di norma già
+    //    presente grazie al prefetch di boot — qui è la rete di sicurezza lazy.
+    //    Senza ffmpeg niente conversione MP3: meglio un errore chiaro subito
+    //    che uno oscuro a metà job. I download richiedono rete per definizione,
+    //    quindi il provisioning può sempre avvenire quando serve.
+    const ffNow = ffmpegPath();
+    if (!(ffNow !== 'ffmpeg' && existsSync(ffNow))) {
+      setStatus(job, 'downloading', 0);
+      const ok = await ensureFfmpegTools();
+      if (!ok) throw new Error('strumenti di conversione non disponibili: serve una connessione una tantum per scaricarli');
+    }
     // 1) Download bestaudio via yt-dlp (audio ufficiale, no watermark/voiceover dei video).
     //    Le tracce Audius arrivano dall'endpoint stream (redirect al file): yt-dlp
     //    lo gestisce col generic extractor.

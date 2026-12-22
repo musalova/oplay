@@ -7,6 +7,7 @@ import { randomUUID } from 'crypto';
 import type { DriveInfo, BurnProgress, LibraryTrack } from '../../shared/types';
 import { IPC } from '../../shared/types';
 import { binDir, ffmpegPath } from './downloader';
+import { ensureFfmpegTools } from './ffmpegProvision';
 import { recordBurn } from './library';
 import { report } from './telemetry';
 import { getSettings } from '../settings';
@@ -124,6 +125,16 @@ export async function burnAudio(driveId: string, tracks: LibraryTrack[], name: s
 async function burnAudioInner(driveId: string, tracks: LibraryTrack[], name: string, u: number): Promise<void> {
   if (!tracks.length) throw new Error('nessuna traccia');
   assertFiles(tracks);
+  // ffmpeg è on-demand dal 0.7.8: la conversione WAV è obbligatoria per il CD
+  // audio — se manca e non si provisiona (offline a installazione fresca) il
+  // fallimento deve essere parlante, non un generico "ffmpeg" a metà lavoro.
+  {
+    const ff = ffmpegPath();
+    if (!(ff !== 'ffmpeg' && existsSync(ff))) {
+      const ok = await ensureFfmpegTools();
+      if (!ok) throw new Error('strumenti di conversione non disponibili: serve una connessione una tantum per scaricarli');
+    }
+  }
   const jobId = randomUUID();
   const send = (p: Partial<BurnProgress>) => notify(IPC.burnEvent, { jobId, ...p });
 

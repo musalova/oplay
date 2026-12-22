@@ -124,6 +124,13 @@
   raggiungibile). Card condivisibile `renderYearCard` in wrappedCard.ts —
   tipografica pura (zero drawImage: taint canvas impossibile per
   costruzione, NON aggiungere immagini esterne).
+- **Qualità dati storici**: gli eventi pre-dicembre-2026 possono avere ts
+  del DRAIN invece che del gesto (cluster di decine di completamenti allo
+  stesso secondo — misurato 407 eventi/1178min in un'ora il 1/12, fisicamente
+  impossibile). L'invariante timestamp ha risolto in produzione (dal 10/12
+  zero cluster) ma la storia pre-fix non è ricostruibile: picco/streak/
+  personalità di quel periodo restano approssimati. I TOTALI sono corretti.
+  NON "riparare" redistribuendo: precisione fabbricata è peggio dell'aggregato onesto.
 - Remote: `mh-yearreview:u<id>:<year>` cache per-anno — offline serve la
   copia o errore onesto (niente ricalcolo dal log locale: scelta deliberata,
   l'aggregazione annuale è troppo pesante per il telefono).

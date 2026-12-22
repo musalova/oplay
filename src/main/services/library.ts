@@ -1,5 +1,5 @@
 import { getDb } from '../db';
-import type { LibraryTrack, Playlist, AppStats, ListenStats, RemoteLike, TrackRef } from '../../shared/types';
+import type { LibraryTrack, Playlist, AppStats, ListenStats, YearReview, RemoteLike, TrackRef } from '../../shared/types';
 import { signalWeight, TAG_SPILL, cleanTitle, decayedWeight, SKIP_ANNUL_WINDOW_MS, trackBaseKey, normText, negUnitWeight, negBuried, isPlaceholderArtist } from '../../shared/taste';
 
 // Re-export di compatibilità: la formula vive in shared/taste.ts (unica fonte
@@ -641,14 +641,12 @@ export function stats(u: number): AppStats {
 // 0.5; i 'play' sono solo l'avvio e non contano. I minuti sono i played_s
 // realmente registrati, non la durata nominale dei brani. Il genere arriva
 // dal file in libreria quando l'evento non lo porta (spesso è null).
-function listenStatsWindow(u: number, days: number, shiftDays = 0): ListenStats {
-  const db = getDb();
-  const end = shiftDays > 0 ? Date.now() - shiftDays * 86_400_000 : Date.now();
-  const since = days > 0 ? end - days * 86_400_000 : 0;
+// Fallback genere condivisi (listenStats + yearReview): track_id→genere dai
+// file in libreria e artista→genere di maggioranza — gli eventi di musica in
+// streaming (la maggioranza) non hanno track_id né genre e senza fallback la
+// sezione generi restava sempre vuota.
+function buildGenreFallbacks(db: ReturnType<typeof getDb>): { genreOf: Map<number, string>; artistGenreOf: Map<string, string> } {
   const genreOf = new Map<number, string>();
-  // Artista → genere di maggioranza nella libreria: gli eventi di musica in
-  // streaming (la maggioranza) non hanno track_id né genre — senza questo
-  // fallback la sezione 'generi' delle statistiche restava sempre vuota.
   const artistGenreCount = new Map<string, Map<string, number>>();
   for (const r of db.prepare('SELECT id, genre, artist FROM tracks WHERE genre IS NOT NULL').all() as { id: number; genre: string; artist: string | null }[]) {
     if (!r.genre) continue;
@@ -665,10 +663,37 @@ function listenStatsWindow(u: number, days: number, shiftDays = 0): ListenStats 
     for (const [g, n] of m) if (n > bestN) { best = g; bestN = n; }
     if (best) artistGenreOf.set(a, best);
   }
-  const rows = db.prepare(
-    `SELECT type, artist, title, video_id, thumbnail, played_s, hour, genre, track_id FROM events
-     WHERE user_id=? AND ts>=? AND ts<? AND type IN ('complete','partial','skip','like')`).all(u, since, end + 1) as
-    { type: string; artist: string | null; title: string | null; video_id: string | null; thumbnail: string | null; played_s: number | null; hour: number | null; genre: string | null; track_id: number | null }[];
+  // iTunes (artist_genres — cache persistente alimentata dal motore stazioni):
+  // tassonomia pulita e copertura reale (531+ artisti in produzione) per gli
+  // artisti che la libreria non copre. Chiavi già normText, come le lookup.
+  // Senza questo strato la sezione generi era SEMPRE vuota: gli eventi di
+  // streaming non portano genere e la libreria è una minoranza degli ascolti.
+  try {
+    for (const r of db.prepare("SELECT artist, itunes FROM artist_genres WHERE itunes IS NOT NULL AND itunes != ''").all() as { artist: string; itunes: string }[]) {
+      if (!artistGenreOf.has(r.artist)) artistGenreOf.set(r.artist, r.itunes);
+    }
+  } catch { /* tabella assente in schemi minimi di test: degrada come prima */ }
+  return { genreOf, artistGenreOf };
+}
+
+interface ListenRow {
+  type: string; artist: string | null; title: string | null; video_id: string | null;
+  thumbnail: string | null; played_s: number | null; hour: number | null; genre: string | null;
+  track_id: number | null; ts: number;
+}
+
+function listenRowsIn(db: ReturnType<typeof getDb>, u: number, since: number, end: number): ListenRow[] {
+  return db.prepare(
+    `SELECT type, artist, title, video_id, thumbnail, played_s, hour, genre, track_id, ts FROM events
+     WHERE user_id=? AND ts>=? AND ts<? AND type IN ('complete','partial','skip','like')`).all(u, since, end + 1) as unknown as ListenRow[];
+}
+
+function listenStatsWindow(u: number, days: number, shiftDays = 0): ListenStats {
+  const db = getDb();
+  const end = shiftDays > 0 ? Date.now() - shiftDays * 86_400_000 : Date.now();
+  const since = days > 0 ? end - days * 86_400_000 : 0;
+  const { genreOf, artistGenreOf } = buildGenreFallbacks(db);
+  const rows = listenRowsIn(db, u, since, end);
 
   const out: ListenStats = {
     days, minutes: 0, plays: 0, completes: 0, skips: 0, likes: 0,
@@ -729,3 +754,164 @@ export function listenStatsCompared(u: number, days: number): ListenStats {
 }
 
 export const listenStats = (u: number, days: number): ListenStats => listenStatsWindow(u, days);
+
+// Backfill gentile dei generi mancanti in libreria: artistGenreTags cascata
+// (iTunes/MusicBrainz — la chiave Last.fm non serve più) quasi sempre in cache.
+// Alimenta la maggioranza-per-artista dei fallback statistici e il tagging
+// del motore stazioni. Lanciato una volta al boot: mai nel percorso critico.
+export async function backfillTrackGenres(): Promise<void> {
+  try {
+    const rows = getDb().prepare(
+      "SELECT DISTINCT artist FROM tracks WHERE (genre IS NULL OR genre = '') AND artist IS NOT NULL AND artist != '' LIMIT 60").all() as { artist: string }[];
+    if (!rows.length) return;
+    const { artistGenreTags } = await import('./sources');
+    for (const r of rows) {
+      try {
+        const tags = await artistGenreTags(r.artist);
+        if (tags.length) getDb().prepare("UPDATE tracks SET genre=? WHERE artist=? AND (genre IS NULL OR genre = '')").run(tags[0], r.artist);
+      } catch { /* un artista fallito non ferma gli altri */ }
+    }
+  } catch { /* mai fatale */ }
+}
+
+
+// Chiave giorno in ORA LOCALE del server (coerente con hour/dow già registrati
+// negli eventi): UTC sposterebbe i confini di mezzanotte.
+function localDayKey(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// L'anno in musica: aggregazione assoluta [1 gen year, 1 gen year+1) — la
+// stessa semantica di conteggio di listenStatsWindow più gli extra narrativi
+// (primo ascolto, giorno di picco, streak, scoperte dell'anno, personalità
+// oraria, confronto con l'anno prima). Le scoperte = artisti il cui PRIMO
+// ascolto vero (complete/partial) cade dentro l'anno.
+export function yearReview(u: number, year: number): YearReview {
+  const db = getDb();
+  const start = new Date(year, 0, 1).getTime();
+  const end = new Date(year + 1, 0, 1).getTime();
+  const now = Date.now();
+  const rows = listenRowsIn(db, u, start, Math.min(end, now + 1));
+  const { genreOf, artistGenreOf } = buildGenreFallbacks(db);
+
+  const out: YearReview = {
+    year, minutes: 0, plays: 0, completes: 0, skips: 0, likes: 0,
+    topTracks: [], topArtists: [], topGenres: [], hourHist: new Array(24).fill(0),
+    firstListen: null, peakDay: null, streakDays: 0, discoveries: 0, topDiscovery: null,
+    dayparts: { morning: 0, afternoon: 0, evening: 0, night: 0 },
+    prevMinutes: null, prevPlays: null,
+    sinceTs: (db.prepare('SELECT MIN(ts) t FROM events WHERE user_id=?').get(u) as { t: number | null }).t ?? null,
+    dataStartTs: null, empty: true,
+  };
+
+  const tracks = new Map<string, { title: string; artist: string; videoId?: string; thumbnail?: string; count: number; sec: number }>();
+  const artists = new Map<string, { count: number; sec: number }>();
+  const genres = new Map<string, number>();
+  const dayMinutes = new Map<string, number>();
+  const listenDays = new Set<string>();
+  let firstTs = Infinity;
+  for (const r of rows) {
+    if (r.type === 'skip') { out.skips++; continue; }
+    if (r.type === 'like') { out.likes++; continue; }
+    const w = r.type === 'complete' ? 1 : 0.5;
+    const sec = r.played_s ?? 0;
+    out.plays++;
+    if (r.type === 'complete') out.completes++;
+    out.minutes += sec / 60;
+    if (r.hour != null && r.hour >= 0 && r.hour < 24) out.hourHist[r.hour] += sec / 60;
+    const dk = localDayKey(r.ts);
+    dayMinutes.set(dk, (dayMinutes.get(dk) ?? 0) + sec / 60);
+    listenDays.add(dk);
+    if (r.ts < firstTs && r.title && r.artist) {
+      firstTs = r.ts;
+      out.firstListen = { title: r.title, artist: r.artist, ts: r.ts };
+    }
+    const artist = (r.artist ?? '').trim();
+    if (!artist) continue;
+    const a = artists.get(artist) ?? { count: 0, sec: 0 };
+    a.count += w; a.sec += sec;
+    artists.set(artist, a);
+    const g = r.genre ?? (r.track_id != null ? genreOf.get(r.track_id) : undefined) ?? artistGenreOf.get(normText(artist));
+    if (g) genres.set(g, (genres.get(g) ?? 0) + w);
+    if (r.title) {
+      const k = trackBaseKey(artist, r.title);
+      const t = tracks.get(k) ?? { title: r.title, artist, count: 0, sec: 0 };
+      t.count += w; t.sec += sec;
+      if (!t.videoId && r.video_id) t.videoId = r.video_id;
+      if (!t.thumbnail && r.thumbnail) t.thumbnail = r.thumbnail;
+      tracks.set(k, t);
+    }
+  }
+  out.empty = out.plays === 0;
+  out.dataStartTs = rows.length ? Math.min(...rows.map((r) => r.ts)) : null;
+  out.topTracks = [...tracks.values()].sort((x, y) => y.count - x.count || y.sec - x.sec).slice(0, 10)
+    .map((t) => ({ title: t.title, artist: t.artist, videoId: t.videoId, thumbnail: t.thumbnail, count: Math.round(t.count * 10) / 10, minutes: Math.round(t.sec / 60) }));
+  out.topArtists = [...artists.entries()].sort((x, y) => y[1].count - x[1].count || y[1].sec - x[1].sec).slice(0, 10)
+    .map(([artist, v]) => ({ artist, count: Math.round(v.count * 10) / 10, minutes: Math.round(v.sec / 60) }));
+  out.topGenres = [...genres.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8)
+    .map(([genre, count]) => ({ genre, count: Math.round(count * 10) / 10 }));
+  out.minutes = Math.round(out.minutes);
+  out.hourHist = out.hourHist.map((m) => Math.round(m));
+
+  // Giorno di picco
+  let peakMin = 0;
+  for (const [dk, m] of dayMinutes) {
+    if (m > peakMin) { peakMin = m; out.peakDay = { date: dk, minutes: Math.round(m) }; }
+  }
+  // Streak: giorni consecutivi con almeno un ascolto — confronto sulle date
+  // locali, salto di 86400s corretto anche attraverso i cambi ora legale perché
+  // il mezzanotte civile si sposta insieme.
+  const daysSorted = [...listenDays].sort();
+  let streak = 0, best = 0, prevKey = '';
+  for (const dk of daysSorted) {
+    if (prevKey) {
+      const diff = Math.round((new Date(dk + 'T12:00:00').getTime() - new Date(prevKey + 'T12:00:00').getTime()) / 86_400_000);
+      streak = diff === 1 ? streak + 1 : 1;
+    } else streak = 1;
+    best = Math.max(best, streak);
+    prevKey = dk;
+  }
+  out.streakDays = best;
+
+  // Scoperte: artisti senza NESSUN ascolto vero prima dell'anno.
+  const priorArtists = new Set<string>();
+  for (const r of db.prepare(
+    `SELECT DISTINCT artist FROM events WHERE user_id=? AND ts<? AND type IN ('complete','partial')`).all(u, start) as { artist: string | null }[]) {
+    const n = normText(r.artist ?? '');
+    if (n) priorArtists.add(n);
+  }
+  let topDisc: string | null = null, topDiscCount = 0;
+  const seen = new Set<string>();
+  for (const [artist, v] of artists) {
+    const n = normText(artist);
+    if (!n || priorArtists.has(n) || seen.has(n)) continue;
+    seen.add(n);
+    out.discoveries++;
+    if (v.count > topDiscCount) { topDiscCount = v.count; topDisc = artist; }
+  }
+  out.topDiscovery = topDisc;
+
+  // Personalità oraria: minuti per fascia — mattina 6-12, pomeriggio 12-18,
+  // sera 18-24, notte 0-6.
+  for (let h = 0; h < 24; h++) {
+    const m = out.hourHist[h];
+    if (h < 6) out.dayparts.night += m;
+    else if (h < 12) out.dayparts.morning += m;
+    else if (h < 18) out.dayparts.afternoon += m;
+    else out.dayparts.evening += m;
+  }
+
+  // Anno precedente per il confronto — solo se esiste almeno un evento là.
+  const prevRows = listenRowsIn(db, u, new Date(year - 1, 0, 1).getTime(), start);
+  if (prevRows.length) {
+    let pm = 0, pp = 0;
+    for (const r of prevRows) {
+      if (r.type === 'complete' || r.type === 'partial') { pp++; pm += (r.played_s ?? 0) / 60; }
+    }
+    out.prevMinutes = Math.round(pm);
+    out.prevPlays = pp;
+  }
+  return out;
+}
+

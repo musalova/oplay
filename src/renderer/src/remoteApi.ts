@@ -5,7 +5,7 @@
 
 import { IPC } from '../../shared/types';
 import { trackBaseKey, normText } from '../../shared/taste';
-import type { Playlist, TrackRef, ListenStats, AppStats, AppInfo, AppUpdateState, MhDevice } from '../../shared/types';
+import type { Playlist, TrackRef, ListenStats, YearReview, AppStats, AppInfo, AppUpdateState, MhDevice } from '../../shared/types';
 import type { MasterHypeApi } from '../../preload/index';
 import {
   callRemote as call, on, isOnline, myUserId, pcGone, markPcFresh,
@@ -224,6 +224,27 @@ export const remoteApi: MasterHypeApi = {
         return rest;
       }
       return mergeStats(snap.stats, local);
+    },
+
+    // L'anno in musica sul telefono: online la calcola il PC e ne resta una
+    // copia in cache — offline si riapre la fotografia (un wrapped e' per
+    // natura uno snapshot, non numeri realtime: niente doppi conteggi da fondere).
+    yearReview: async (year): Promise<YearReview> => {
+      const cacheKey = `mh-yearreview:u${myUserId()}:${year}`;
+      if (isOnline()) {
+        try {
+          const r = await call(IPC.libraryYearReview, year) as YearReview;
+          if (r != null) {
+            try { localStorage.setItem(cacheKey, JSON.stringify(r)); } catch { /* quota */ }
+            return r;
+          }
+        } catch (e) { if (isOnline()) throw e; }
+      }
+      try {
+        const c = JSON.parse(localStorage.getItem(cacheKey) ?? 'null');
+        if (c?.year === year) return c as YearReview;
+      } catch { /* corrotta */ }
+      throw new Error("offline — apri l'anno in musica una volta online per averla sempre con te");
     },
     like: (id, liked, ts) => call(IPC.libraryLike, id, liked, ts),
     play: (id, eid) => call(IPC.libraryPlay, id, eid),

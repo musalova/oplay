@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Clock, Music2, SkipForward, Heart, Flame, BarChart3, Share2, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, Music2, SkipForward, Heart, Flame, BarChart3, Share2, Play, Sparkles } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../store';
 import { CoverImg } from './CoverImg';
 import { SectionTitle, Empty, LoadingState } from './common';
 import { pushBack } from '../backStack';
 import { renderWrappedCard, wrappedFileName, canvasToBase64 } from '../wrappedCard';
+import YearReview from './YearReview';
 import { saveBinaryFile } from '../files';
 import type { ListenStats, TrackRef } from '../../../shared/types';
 
@@ -28,6 +29,9 @@ const fmtMin = (m: number): string =>
 export default function StatsView({ onClose }: { onClose: () => void }) {
   const play = useApp((s) => s.play);
   const [days, setDays] = useState(30);
+  const [showYear, setShowYear] = useState(false);
+  // L'anno "da raccontare": a gennaio è quello appena finito, poi il corrente.
+  const reviewYear = (() => { const n = new Date(); return n.getMonth() === 0 ? n.getFullYear() - 1 : n.getFullYear(); })();
   const [stats, setStats] = useState<ListenStats>();
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -101,6 +105,14 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </div>
+
+        {/* L'anno in musica — raggiungibile tutto l'anno, non solo in stagione */}
+        <button onClick={() => setShowYear(true)}
+          className="w-full mb-6 flex items-center gap-3 text-left rounded-2xl px-4 py-3 bg-gradient-to-r from-accent/12 via-panel/70 to-pink-500/8 border border-accent/25 hover:border-accent/50 transition-colors">
+          <Sparkles size={15} className="text-accent shrink-0" />
+          <span className="flex-1 text-sm text-dim"><span className="font-semibold text-txt">Il tuo {reviewYear} in musica</span> — la storia dell'anno in numeri</span>
+          <ArrowRight size={14} className="text-dim shrink-0" />
+        </button>
 
         {loading ? <LoadingState label="Conto i tuoi ascolti…" n={5} />
           : failed || !stats ? (
@@ -271,6 +283,7 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
             </div>
           )}
       </div>
+          {showYear && <YearReview year={reviewYear} onClose={() => setShowYear(false)} />}
     </motion.div>
   );
 }

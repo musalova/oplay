@@ -10,6 +10,7 @@ import { Shelf, TrackPoster } from '../components/Shelf';
 import { CoverImg } from '../components/CoverImg';
 import { SectionTitle, Empty, SkeletonCards, Skeleton, ProgressBar, LoadingState } from '../components/common';
 import StatsView from '../components/StatsView';
+import YearReview from '../components/YearReview';
 import { STATIONS } from '../../../shared/types';
 import type { AppStats, TrackRef, OnboardArtist, SuggestedTrack } from '../../../shared/types';
 import { offlineSuggest, cleanTags } from '../offlineRec';
@@ -231,6 +232,18 @@ export default function Home() {
   const charts = homeCache?.charts ?? [];
   const [loading, setLoading] = useState(!homeCache);
   const [showStats, setShowStats] = useState(false);
+  const [showYear, setShowYear] = useState(false);
+  // La stagione del wrapped: 15-31 dicembre per l'anno in corso, gennaio per
+  // quello appena finito. Fuori stagione niente banner — resta il link nelle
+  // statistiche. La chiusura è ricordata per utente+anno (non torna invadente).
+  const yearSeason = (() => {
+    const n = new Date();
+    if (n.getMonth() === 11 && n.getDate() >= 15) return n.getFullYear();
+    if (n.getMonth() === 0) return n.getFullYear() - 1;
+    return null;
+  })();
+  const yrDismissKey = yearSeason != null ? `mh-yr-dismissed:u${myUserId()}:${yearSeason}` : '';
+  const [yrDismissed, setYrDismissed] = usePersistedState<boolean>(yrDismissKey || 'mh-yr-null', false);
   const [weekMin, setWeekMin] = useState<number>();
 
   const load = async (force = false) => {
@@ -480,6 +493,27 @@ export default function Home() {
           </motion.button>
         )}
 
+        {/* Banner anno in musica — solo in stagione wrapped e se non chiuso */}
+        {yearSeason != null && !yrDismissed && (
+          <motion.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+            onClick={() => setShowYear(true)}
+            className="relative w-full text-left rounded-2xl p-4 overflow-hidden border border-accent/35 bg-gradient-to-r from-accent/20 via-panel to-pink-500/10 hover:border-accent/60 transition-colors group/yr">
+            <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-accent/25 blur-2xl pointer-events-none" />
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent to-pink-500 flex items-center justify-center shrink-0">
+                <Sparkles size={18} className="text-white" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-bold text-txt">Il tuo {yearSeason} in musica è pronto</div>
+                <div className="text-xs text-dim mt-0.5">minuti veri, artisti, scoperte e il tuo giorno record — la tua storia dell'anno</div>
+              </div>
+              <span className="text-xs text-accent font-semibold flex items-center gap-1 shrink-0">Aprilo <ArrowRight size={13} /></span>
+            </div>
+            <span onClick={(e) => { e.stopPropagation(); setYrDismissed(true); }}
+              className="absolute top-2 right-2.5 text-dim/60 hover:text-txt text-sm px-1.5 py-0.5 rounded cursor-pointer" title="Nascondi fino all'anno prossimo">×</span>
+          </motion.button>
+        )}
+
         {/* Statistiche compatte — il tap apre la vista completa degli ascolti */}
         {stats && (stats.trackCount + stats.totalMinutes + stats.burnedCount + stats.playlistCount) > 0 && (
           <button onClick={() => setShowStats(true)} title="Apri le tue statistiche di ascolto"
@@ -565,6 +599,7 @@ export default function Home() {
         )}
       </div>
       {showStats && <StatsView onClose={() => setShowStats(false)} />}
+      {showYear && yearSeason != null && <YearReview year={yearSeason} onClose={() => setShowYear(false)} />}
     </div>
   );
 }

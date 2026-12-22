@@ -97,6 +97,37 @@
   youtubei.js — solo il codice, la sessione Innertube resta pigra (costa
   richieste vere). Non chiamarla in remoto pairato: 4G è prezioso.
 
+## Anno in musica (0.7.9+) — invarianti, NON regredire
+
+- `library.yearReview(u, year)` = aggregazione anno SOLARE assoluto (non 365
+  giorni mobili): stessa semantica listen-stats (complete 1/partial 0.5,
+  minuti = played_s reali, baseKey) + narrativa (primo ascolto, giorno
+  record, streak giorni consecutivi, scoperte = primo ascolto in assoluto
+  nell'anno, personalità oraria, confronto anno precedente).
+  `dataStartTs` = primo evento in assoluto: la UI dichiara la copertura
+  parziale ("i tuoi dati partono da…") — MAI presentare come anno completo
+  ciò che non lo è. Test: tests/year-review.test.ts.
+- **Generi — il fallback iTunes è il layer che li rende vivi** (rottura
+  sistemica trovata in produzione: 0/2430 eventi con genere, 0/112 track):
+  gli eventi di streaming non portano genere; la catena è event.genre →
+  tracks.genre via track_id → maggioranza per artista in libreria →
+  **`artist_genres` iTunes** (cache persistente, 531+ artisti in produzione,
+  alimentata dal motore stazioni — chiavi già normText). Senza l'ultimo
+  strato la sezione è SEMPRE vuota: mai rimuoverlo. Il tagging al download
+  usa la cascata `artistGenreTags` completa (Last.fm → iTunes → MusicBrainz)
+  — la chiave Last.fm non è più il collo: in produzione è assente e il
+  genere non nasceva MAI. `backfillTrackGenres()` al boot (+20s) riempie i
+  track storici senza genere, quasi sempre in cache-hit.
+- UI: `YearReview.tsx` overlay — ingressi: banner Home stagionale
+  (15 dic–31 gen, chiusura ricordata per utente+anno in `mh-yr-dismissed`)
+  + link permanente in StatsView (fuori stagione la feature resta
+  raggiungibile). Card condivisibile `renderYearCard` in wrappedCard.ts —
+  tipografica pura (zero drawImage: taint canvas impossibile per
+  costruzione, NON aggiungere immagini esterne).
+- Remote: `mh-yearreview:u<id>:<year>` cache per-anno — offline serve la
+  copia o errore onesto (niente ricalcolo dal log locale: scelta deliberata,
+  l'aggregazione annuale è troppo pesante per il telefono).
+
 ## Comandi
 
 - `npm run dev` — avvia in sviluppo (rimuove `ELECTRON_RUN_AS_NODE` via `scripts/run.mjs`)

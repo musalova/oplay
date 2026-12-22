@@ -326,5 +326,9 @@
     "Le stazioni si aprono all'istante: la scaletta è già pronta perché il PC la prepara in anticipo",
     "Rigenerare una stazione è ora quasi immediato — una scaletta nuova è sempre pronta ad aspettarti",
     "Anche la primissima generazione di una stazione è molto più veloce"
+  ],
+  "0.7.9": [
+    "Il tuo anno in musica: minuti davvero ascoltati, artisti e brani del cuore, scoperte, il giorno record e la streak — con una card pronta da condividere",
+    "I generi musicali tornano nelle statistiche: prima restavano vuoti perché il riconoscimento dipendeva da una chiave che quasi nessuno configura"
   ]
 }

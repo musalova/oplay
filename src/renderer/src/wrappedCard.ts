@@ -1,7 +1,7 @@
 // Card "Wrapped" condivisibile: canvas tipografico (niente immagini esterne —
 // i thumbnail YouTube senza crossOrigin avvelenerebbero la canvas e toDataURL
 // fallirebbe). Stile bold tipografico, gradiente del brand.
-import type { ListenStats } from '../../shared/types';
+import type { ListenStats, YearReview } from '../../shared/types';
 
 const PERIOD_LABEL: Record<number, string> = {
   7: 'gli ultimi 7 giorni', 30: 'gli ultimi 30 giorni', 90: 'gli ultimi 90 giorni',
@@ -18,7 +18,24 @@ function truncate(ctx: CanvasRenderingContext2D, text: string, maxW: number): st
   return t + '…';
 }
 
+// Il corpo condiviso: la label di periodo è l'unica cosa che cambia tra le
+// card per-finestra e quella dell'anno-in-musica (YearReview porta gli stessi
+// campi statistici di base — i suoi extra narrativi restano nella vista).
+type CardStats = Pick<ListenStats, 'minutes' | 'plays' | 'completes' | 'topArtists' | 'topTracks' | 'days'>;
+
 export function renderWrappedCard(stats: ListenStats): HTMLCanvasElement {
+  return renderCard(stats, PERIOD_LABEL[stats.days] ?? `gli ultimi ${stats.days} giorni`);
+}
+
+export function renderYearCard(rev: YearReview): HTMLCanvasElement {
+  return renderCard({ ...rev, days: 0 }, `il tuo ${rev.year}`);
+}
+
+export function yearCardFileName(rev: YearReview): string {
+  return `oplay-${rev.year}-in-musica.png`;
+}
+
+function renderCard(stats: CardStats, period: string): HTMLCanvasElement {
   const W = 1080, H = 1350;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -55,7 +72,6 @@ export function renderWrappedCard(stats: ListenStats): HTMLCanvasElement {
   ctx.fillText('OPLAY', pad, y);
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '500 38px system-ui, sans-serif';
-  const period = PERIOD_LABEL[stats.days] ?? `gli ultimi ${stats.days} giorni`;
   ctx.textAlign = 'right';
   ctx.fillText(period, W - pad, y);
   ctx.textAlign = 'left';
@@ -75,7 +91,7 @@ export function renderWrappedCard(stats: ListenStats): HTMLCanvasElement {
   y += 80;
   ctx.fillStyle = 'rgba(255,255,255,0.6)';
   ctx.font = '500 36px system-ui, sans-serif';
-  ctx.fillText(`${stats.plays} brani · ${stats.topArtists.length ? '' : ''}${stats.completes} interi`, pad, y);
+  ctx.fillText(`${stats.plays} brani suonati · ${stats.completes} interi`, pad, y);
   y += 110;
 
   // Top artisti

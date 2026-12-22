@@ -3,7 +3,7 @@ import { IPC } from '../shared/types';
 import type {
   Settings, TrackRef, SearchResult, DownloadJob, LibraryTrack, Playlist,
   SuggestedTrack, TrendItem, DriveInfo, BurnProgress, AssistantRequest,
-  AssistantResult, AppStats, ArtistPage, ListenStats, RemoteLike, LyricsResult,
+  AssistantResult, AppStats, ArtistPage, ListenStats, YearReview, RemoteLike, LyricsResult,
   PlayStreamResult, IssueStats, MhUser, MhDevice, OnboardArtist, AppInfo, AppUpdateState,
 } from '../shared/types';
 
@@ -60,6 +60,7 @@ const api = {
     restore: (id: number): Promise<void> => ipcRenderer.invoke(IPC.libraryRestore, id),
     stats: (): Promise<AppStats> => ipcRenderer.invoke(IPC.libraryStats),
     listenStats: (days: number): Promise<ListenStats> => ipcRenderer.invoke(IPC.libraryListenStats, days),
+    yearReview: (year: number): Promise<YearReview> => ipcRenderer.invoke(IPC.libraryYearReview, year),
     like: (id: number, liked: boolean, ts?: number): Promise<void> => ipcRenderer.invoke(IPC.libraryLike, id, liked, ts),
     play: (id: number, eid?: string): Promise<void> => ipcRenderer.invoke(IPC.libraryPlay, id, eid),
     skip: (id: number, eid?: string, playedS?: number): Promise<void> => ipcRenderer.invoke(IPC.librarySkip, id, eid, playedS),

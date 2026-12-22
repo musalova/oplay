@@ -415,6 +415,7 @@ export const handlers: Record<string, Handler> = {
   [IPC.libraryRestore]: (_u: number, id: number) => { library.restoreTrack(id); notify(IPC.libraryChanged, null); },
   [IPC.libraryStats]: (u: number) => library.stats(u),
   [IPC.libraryListenStats]: (u: number, days: number) => library.listenStatsCompared(u, days),
+  [IPC.libraryYearReview]: (u: number, year: number) => library.yearReview(u, year),
   [IPC.libraryLike]: (u: number, id: number, liked: boolean, ts?: number) => { library.setLiked(id, liked, u, ts); notify(IPC.libraryChanged, null); },
   [IPC.libraryPlay]: (u: number, id: number, eid?: string) => library.markPlayed(id, u, eid),
   [IPC.librarySkip]: (u: number, id: number, eid?: string, playedS?: number) => library.markSkipped(id, u, eid, playedS),

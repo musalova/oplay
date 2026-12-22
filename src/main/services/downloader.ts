@@ -8,7 +8,7 @@ import type { TrackRef, DownloadJob, DownloadStatus } from '../../shared/types';
 import { getSettings } from '../settings';
 import { IPC, AUDIO_EXTS } from '../../shared/types';
 import { addTrack, recordEvent, bumpTaste, findByVideoId, importLocalFile, localVideoId } from './library';
-import { lastfmArtistTags, audiusSearch, audiusStreamUrl } from './sources';
+import { artistGenreTags, audiusSearch, audiusStreamUrl } from './sources';
 import { ensureFfmpegTools } from './ffmpegProvision';
 import { audiusMatch } from '../../shared/ytparse';
 import { mapLimit } from './util';
@@ -382,9 +382,11 @@ async function runJob(job: DownloadJob): Promise<void> {
     });
     recordEvent(saved.id, track.artist, 'download', { title: saved.title, videoId: saved.videoId, thumbnail: saved.thumbnail }, job.userId ?? 1);
 
-    // tag genere per il profilo gusti (se Last.fm configurata)
+    // tag genere per il profilo gusti — cascata completa (iTunes/MusicBrainz
+    // inclusi): la chiave Last.fm non è più un collo di bottiglia, in
+    // produzione è assente e il genere non nasceva MAI (0/112 misurato).
     const ju = job.userId ?? 1;
-    void lastfmArtistTags(track.artist).then((tags) => {
+    void artistGenreTags(track.artist).then((tags) => {
       if (!tags.length) return;
       getDb().prepare('UPDATE tracks SET genre=? WHERE id=?').run(tags[0], saved.id);
       for (const t of tags.slice(0, 3)) bumpTaste('tag', t, 0.5, ju);

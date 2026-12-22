@@ -255,6 +255,34 @@ export interface ListenStats {
   partial?: boolean;         // true = aggregata offline dal log del telefono (storia parziale)
 }
 
+// Anno in musica: aggregazione assoluta su [1 gen — 1 gen successivo] con
+// extra narrativi (primo ascolto, giorno picco, streak, scoperte, personalità
+// oraria) — il "Wrapped" stagionale. I contatori base seguono la stessa
+// semantica di ListenStats (complete=1, partial=0.5, minuti da played_s).
+export interface YearReview {
+  year: number;
+  minutes: number;
+  plays: number;
+  completes: number;
+  skips: number;
+  likes: number;
+  topTracks: ListenStats['topTracks'];
+  topArtists: ListenStats['topArtists'];
+  topGenres: ListenStats['topGenres'];
+  hourHist: number[];
+  firstListen: { title: string; artist: string; ts: number } | null;
+  peakDay: { date: string; minutes: number } | null;  // date ISO yyyy-mm-dd locale
+  streakDays: number;          // più lunga serie di giorni consecutivi con ascolti
+  discoveries: number;         // artisti ascoltati per la prima volta proprio quest'anno
+  topDiscovery: string | null; // il più suonato tra gli scoperti
+  dayparts: { morning: number; afternoon: number; evening: number; night: number }; // minuti
+  prevMinutes: number | null;  // anno precedente (null se niente dati)
+  prevPlays: number | null;
+  sinceTs: number | null;
+  dataStartTs: number | null;  // primo evento dentro l'anno — se >> 1 gen la copertura è parziale
+  empty: boolean;
+}
+
 // ---- Stazioni: raccolte tipo radio per mood/genere/decennio/novità ----
 // Click → coda iniziale + radio infinita, senza dover cercare i titoli.
 
@@ -431,6 +459,7 @@ export const IPC = {
   libraryRestore: 'lib:restore',
   libraryStats: 'lib:stats',
   libraryListenStats: 'lib:listen-stats',
+  libraryYearReview: 'lib:year-review',
   libraryLike: 'lib:like',
   libraryPlay: 'lib:play',
   librarySkip: 'lib:skip',

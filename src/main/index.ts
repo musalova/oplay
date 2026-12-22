@@ -415,6 +415,10 @@ app.whenReady().then(() => {
   // di norma pronto molto prima del primo download/masterizzazione. Gli update
   // da versioni pre-0.7.8 perdono il bundled: questo li re-instrada invisibilmente.
   setTimeout(() => { prefetchFfmpegTools(); }, 6000);
+  // Backfill generi libreria (iTunes/MusicBrainz — cache-hit quasi sempre):
+  // ripara il buco storico dei track senza genere che svuotava statistiche
+  // e tagging stazioni. Dopo il boot, mai nel percorso critico.
+  setTimeout(() => { void import('./services/library').then((m) => m.backfillTrackGenres()); }, 20000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

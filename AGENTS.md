@@ -151,6 +151,7 @@
 - `node scripts/audit-standalone.mjs` — audit CDP modalità senza PC (gate, migrazione :u1)
 - `node scripts/audit-parity.mjs` — audit CDP parità completa (playlist offline, drain
   reale con `MH_PC`/`MH_TOKEN` verso un server di test, backup device, schermate senza PC)
+- `node scripts/audit-download.mjs` — audit end-to-end download diretto PoToken (ermetico: libreria in temp dir): completamento, percorso diretto vs fallback yt-dlp, tag/durata/dimensione file
 - `node scripts/audit-stations-v2.mjs` — audit motore stazioni v2 su user-data-dir
   ISOLATO (sicuro mentre l'app installata gira): pertinenza gusti, filtri fuzzy, seed ~30%, rec:next
 

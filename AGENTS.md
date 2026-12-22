@@ -151,6 +151,14 @@
 - `node scripts/audit-standalone.mjs` — audit CDP modalità senza PC (gate, migrazione :u1)
 - `node scripts/audit-parity.mjs` — audit CDP parità completa (playlist offline, drain
   reale con `MH_PC`/`MH_TOKEN` verso un server di test, backup device, schermate senza PC)
+- `npm run audit` / `npm run audit:full` — RUNNER UNIFICATO degli audit end-to-end
+  (scripts/run-audits.mjs): sequenziale, build fresco automatico se src/ è più
+  nuovo di out/, exit code non-zero a fallimento, log per-audit in
+  %TEMP%/oplay-audit-logs/. **Pratica pre-release: lanciarlo prima di ogni
+  release pubblica** — i test unitari coprono le parti, questi coprono il
+  sistema (freeze, riciclo, download sono stati trovati SOLO così). NON in CI:
+  YouTube gatea gli IP datacenter di GitHub → falsi rossi → erosione fiducia.
+  `--only=id1,id2` per singoli, `--no-build` per saltare la ricompilazione.
 - `node scripts/audit-download.mjs` — audit end-to-end download diretto PoToken (ermetico: libreria in temp dir): completamento, percorso diretto vs fallback yt-dlp, tag/durata/dimensione file
 - `node scripts/audit-stations-v2.mjs` — audit motore stazioni v2 su user-data-dir
   ISOLATO (sicuro mentre l'app installata gira): pertinenza gusti, filtri fuzzy, seed ~30%, rec:next

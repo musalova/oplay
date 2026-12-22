@@ -24,7 +24,9 @@
     "build:android": "node scripts/build-android.mjs",
     "build:relay": "npm run build && node scripts/build-cloud-relay.mjs",
     "deploy:relay": "npm run build:relay && npx --yes wrangler@4.170.0 deploy --config cloud/relay/wrangler.jsonc",
-    "test:remote": "node scripts/test-remote.mjs"
+    "test:remote": "node scripts/test-remote.mjs",
+    "audit": "node scripts/run-audits.mjs",
+    "audit:full": "node scripts/run-audits.mjs --full"
   },
   "dependencies": {
     "electron-updater": "6.8.11",

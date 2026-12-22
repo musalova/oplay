@@ -73,4 +73,10 @@ for (let i = 0; i < 140; i++) {
 }
 console.log(`\nFINALE: maxT=${maxT.toFixed(1)} completato=${completed} avanzato=${advanced} stalli=${stalls} freeze=${frozeAt > 0 ? 'a t=' + frozeAt.toFixed(1) : 'mai'}`);
 proc.kill();
-process.exit(0);
+// L'invariante protetto: il brano deve arrivare in fondo da solo (completato
+// o avanzamento naturale al successivo). Un freeze eterno — la regressione
+// storica del "si ferma a metà" — non completa mai. Stalli transitori con
+// recupero NON falliscono: è il freno intelligente che lavora.
+const passInvariant = completed || advanced;
+console.log(passInvariant ? 'PASS brano arrivato in fondo in riproduzione naturale' : 'FAIL il brano NON è arrivato in fondo — regressione freeze');
+process.exit(passInvariant ? 0 : 1);

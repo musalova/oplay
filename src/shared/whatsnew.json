@@ -1,4 +1,9 @@
 {
+  "0.7.13": [
+    "Android Auto capisce la ricerca a voce: chiedi un brano o un artista e OPLAY lo trova e lo fa partire",
+    "L'app sul telefono funziona anche su Android più vecchi e sui dispositivi senza fotocamera: la camera serve solo per inquadrare il codice di collegamento, tutto il resto va anche senza",
+    "Piccole correzioni di stabilità sul telefono, tasto indietro compreso"
+  ],
   "0.7.12": [
     "Più sicurezza per il tuo PC: il codice di collegamento è più lungo, le chiavi e le impostazioni sensibili restano cifrate sul PC e non viaggiano più verso il telefono",
     "Dal telefono puoi ascoltare e gestire la tua musica come sempre, ma le azioni delicate — masterizzare CD, cancellare brani per tutti, esportare file — ora si fanno solo dal PC o con il codice admin",

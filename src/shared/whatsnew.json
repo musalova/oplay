@@ -1,4 +1,10 @@
 {
+  "0.7.12": [
+    "Più sicurezza per il tuo PC: il codice di collegamento è più lungo, le chiavi e le impostazioni sensibili restano cifrate sul PC e non viaggiano più verso il telefono",
+    "Dal telefono puoi ascoltare e gestire la tua musica come sempre, ma le azioni delicate — masterizzare CD, cancellare brani per tutti, esportare file — ora si fanno solo dal PC o con il codice admin",
+    "Player più stabile: pausa e dissolvenze tra un brano e l'altro non si pestano più i piedi, e l'app sul telefono recupera meglio i dati quando la connessione va e viene",
+    "Nota: se sposti i file di OPLAY su un altro PC, le chiavi salvate non si portano dietro — andranno reinserite una volta"
+  ],
   "0.7.11": [
     "Le stazioni si rinnovano davvero: preparavano la scaletta nuova con tanta fretta da farsi bloccare, e tu ritrovavi sempre le stesse canzoni. Ora la preparano con calma mentre non guardi — apri e trovi musica fresca",
     "Le stazioni non scambiano più i concerti per canzoni: niente più registrazioni live di venti minuti in mezzo alla scaletta",

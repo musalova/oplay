@@ -424,6 +424,12 @@ export function runMaintenance(): void {
       deleted += Number(db.prepare(
         'DELETE FROM devices WHERE user_id IS NULL AND COALESCE(last_seen, created_at) < ?')
         .run(Date.now() - ORPHAN_DEVICE_MS).changes);
+      // Device legati ma inattivi da oltre un anno (Fase 1.6): il token non
+      // resta valido per sempre; un telefono inutilizzato da 365gg si
+      // ri-pairà. Niente scadenza dura per device in uso.
+      deleted += Number(db.prepare(
+        'DELETE FROM devices WHERE user_id IS NOT NULL AND COALESCE(last_seen, created_at) < ?')
+        .run(Date.now() - 365 * 86_400_000).changes);
       // Warming vid_cache dalla storia ascolti: ogni evento porta il video_id
       // REALE suonato — è una risoluzione YouTube già pagata e verificata
       // dall'uso. Riproporla in vid_cache la rende gratuita per le generazioni

@@ -47,6 +47,11 @@ vi.mock('../src/main/handlers', () => ({
     [IPC.deviceRevokeAll]: () => revokeAllDevices(),
     [IPC.pairingOpen]: () => ({ leftMs: 0 }),
     [IPC.pairingCode]: () => ({ code: mintPairCode(), leftMs: 300_000 }),
+    [IPC.burnStart]: () => ({ ok: true }),
+    [IPC.libraryRemove]: () => undefined,
+    [IPC.downloadClear]: () => undefined,
+    [IPC.usersCreate]: (_u: number, name: string) => ({ id: 9, name }),
+    [IPC.appUpdateCheck]: () => ({ ok: true }),
   },
 }));
 vi.mock('../src/main/services/users', () => ({
@@ -72,7 +77,7 @@ const call = async (c: string, a: unknown[] = [], tok = ADMIN, u?: number) => {
   const j = (await res.json().catch(() => ({}))) as { r?: unknown; e?: string };
   return { status: res.status, r: j.r, e: j.e, bound: res.headers.get('x-mh-bound-user') };
 };
-const pair = () => fetch(`${base}/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+const pair = () => fetch(`${base}/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1' }, body: '{}' });
 
 describe('server remoto — auth a due livelli (admin / device token)', () => {
   beforeAll(() => {
@@ -118,7 +123,7 @@ describe('server remoto — auth a due livelli (admin / device token)', () => {
     expect((await call(IPC.pairingCode, [], devTok)).status).toBe(403);
     // riscatto: POST /pair {code} → device token (non legato)
     const res = await fetch(`${base}/pair`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1' },
       body: JSON.stringify({ name: 'QRPhone', code }),
     });
     expect(res.status).toBe(200);
@@ -127,13 +132,13 @@ describe('server remoto — auth a due livelli (admin / device token)', () => {
     expect((await call(IPC.usersCurrent, [], t)).status).toBe(401); // non legato
     // monouso: lo STESSO codice rifiutato al secondo giro
     const again = await fetch(`${base}/pair`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1' },
       body: JSON.stringify({ name: 'Altro', code }),
     });
     expect(again.status).toBe(403);
     // codice inventato → 403
     const fake = await fetch(`${base}/pair`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1' },
       body: JSON.stringify({ code: 'codice-inventato-xyz' }),
     });
     expect(fake.status).toBe(403);
@@ -243,11 +248,11 @@ describe('server remoto — auth a due livelli (admin / device token)', () => {
 
   it('deny-list remota (path/finestre PC) e users:setCurrent mai esposti', async () => {
     expect((await call(IPC.libraryImport, [['/etc/passwd']])).status).toBe(403);
-    expect((await call('users:setCurrent', [2])).status).toBe(404);
+    expect((await call('users:setCurrent', [2])).status).toBe(403); // allowlist default-deny
     const r = await call(IPC.settingsSet, [{ remoteToken: 'HACKED', spotifyRefreshToken: 'rt-hacked', theme: 'dark' }]);
     expect(lastSettingsPatch.v?.remoteToken).toBeUndefined(); // sanitize in scrittura
     expect(lastSettingsPatch.v?.spotifyRefreshToken).toBeUndefined();
-    expect(lastSettingsPatch.v?.theme).toBe('dark');
+    expect(lastSettingsPatch.v?.theme).toBeUndefined(); // chiave ignota scartata dalla validazione
     expect((r.r as Record<string, unknown>).remoteToken).toBe('••••••••'); // risposta redatta
   });
 
@@ -305,10 +310,66 @@ describe('server remoto — auth a due livelli (admin / device token)', () => {
     openPairingWindow(60_000);
     const before = listDevices().length;
     const huge = JSON.stringify({ name: 'x'.repeat(64_000) });
-    await fetch(`${base}/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: huge })
+    await fetch(`${base}/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1' }, body: huge })
       .catch(() => null); // il server chiude il socket: errore di rete atteso
     await new Promise((r) => setTimeout(r, 50));
     expect(listDevices().length).toBe(before);
     openPairingWindow(0);
+  });
+});
+
+describe('Fase 1 — allowlist, binding media/SSE, pairing header', () => {
+  beforeAll(() => startRemoteServer());
+  afterAll(() => stopRemoteServer());
+  it('/pair senza header X-MH-Pair → 403 anche a finestra aperta', async () => {
+    openPairingWindow(60_000);
+    const res = await fetch(`${base}/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    expect(res.status).toBe(403);
+    const evil = await fetch(`${base}/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1', Origin: 'http://evil.example' },
+      body: '{}',
+    });
+    expect(evil.status).toBe(403);
+    openPairingWindow(0);
+  });
+
+  it('canali admin (burn/remove/coda/users:create/update-check) da device legato → 403, da admin → 200', async () => {
+    openPairingWindow(60_000);
+    const { t } = (await (await pair()).json()) as { t: string };
+    openPairingWindow(0);
+    await call(IPC.deviceClaim, [1], t);
+    for (const c of [IPC.burnStart, IPC.libraryRemove, IPC.downloadClear, IPC.usersCreate, IPC.appUpdateCheck]) {
+      expect((await call(c, c === IPC.burnStart ? ['audio', 'D:', [{ id: 1 }], 'x'] : [1], t)).status).toBe(403);
+    }
+    expect((await call(IPC.usersCreate, ['Nuovo'])).status).toBe(200);
+    // canale desktop-only / ignoto: default-deny anche per admin
+    expect((await call(IPC.downloadResolveReply, [{}])).status).toBe(403);
+    expect((await call('canale:inventato', [])).status).toBe(403);
+  });
+
+  it('device non legato: /media e /api/events → 403; legato → non 403', async () => {
+    openPairingWindow(60_000);
+    const { t } = (await (await pair()).json()) as { t: string };
+    openPairingWindow(0);
+    const media = await fetch(`${base}/media/audio/1`, { headers: { 'X-MH-Token': t } });
+    expect(media.status).toBe(403);
+    const events = await fetch(`${base}/api/events`, { headers: { 'X-MH-Token': t } });
+    expect(events.status).toBe(403);
+    await call(IPC.deviceClaim, [1], t);
+    const media2 = await fetch(`${base}/media/audio/1`, { headers: { 'X-MH-Token': t } });
+    expect(media2.status).toBe(404); // legato: passa il gate, traccia assente
+  });
+
+  it('argomenti ostili → 400 prima dell handler (videoId, TrackRef con filePath)', async () => {
+    expect((await call(IPC.streamUrl, ['../../etc/passwd'])).status).toBe(400);
+    expect((await call(IPC.downloadEnqueue, [{ videoId: 'x', title: 't', artist: 'a', source: 'ytmusic' }])).status).toBe(400);
+  });
+
+  it('CORS: origine estranea non riceve Access-Control-Allow-Origin', async () => {
+    const res = await fetch(`${base}/api/info`, { headers: { 'X-MH-Token': ADMIN, Origin: 'http://evil.example' } });
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    const ok = await fetch(`${base}/api/info`, { headers: { 'X-MH-Token': ADMIN, Origin: 'http://localhost' } });
+    expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost');
   });
 });

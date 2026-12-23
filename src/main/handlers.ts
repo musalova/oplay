@@ -292,7 +292,12 @@ const prefsSet = (u: number, k: string, v: unknown) => {
 // "Aggiungi a playlist" vale per QUALSIASI brano: se non è in libreria il PC
 // lo scarica e lo aggiunge appena il download finisce. Le attese sono
 // persistite: sopravvivono a un riavvio del PC (la coda download pure).
-interface PendingPlAdd { videoId: string; plId: number; u: number; ts?: number; pos?: number }
+interface PendingPlAdd {
+  videoId: string; plId: number; u: number; ts?: number; pos?: number;
+  // Metadati per ri-accodare dopo un rimando da coda piena (Fase 1.5):
+  // senza, l'attesa non potrebbe mai ripartire da sola.
+  title?: string; artist?: string; thumbnail?: string; durationS?: number;
+}
 const plPendingFile = () => join(app.getPath('userData'), 'playlist-pending.json');
 let plPending: PendingPlAdd[] | null = null;
 function loadPlPending(): PendingPlAdd[] {
@@ -311,18 +316,43 @@ function addRefToPlaylist(u: number, plId: number, t: TrackRef, position?: numbe
   if (lib) { library.addToPlaylist(plId, lib.id, u, position); return { added: true, queued: false }; }
   if (!t?.videoId || t.videoId.startsWith('local:')) throw new Error('brano non disponibile per il download');
   if (!library.listPlaylists(u).some((p) => p.id === plId)) throw new Error('Playlist non trovata');
-  const job = downloader.enqueue(t, u);
-  if (job.status === 'done') {
+  let job: ReturnType<typeof downloader.enqueue> | null = null;
+  try { job = downloader.enqueue(t, u); }
+  catch (e) {
+    // Coda piena: l'attesa si registra lo stesso (con metadati) e riparte
+    // quando si libera uno slot — mai traccia persa in silenzio (backup
+    // restore da migliaia di brani con cap coda 500).
+    if (!(e instanceof downloader.QueueFullError)) throw e;
+  }
+  if (job?.status === 'done') {
     const now = library.findByVideoId(t.videoId, u);
     if (now) { library.addToPlaylist(plId, now.id, u, position); return { added: true, queued: false }; }
   }
   const list = loadPlPending();
   if (!list.some((x) => x.videoId === t.videoId && x.plId === plId && x.u === u)) {
-    list.push({ videoId: t.videoId, plId, u, ts: Date.now(), pos: position });
+    list.push({
+      videoId: t.videoId, plId, u, ts: Date.now(), pos: position,
+      title: t.title, artist: t.artist, thumbnail: t.thumbnail, durationS: t.durationS,
+    });
     savePlPending();
   }
   return { added: false, queued: true };
 }
+// Refill attese rimandate: a ogni slot liberato si ri-accoda finché c'è
+// spazio. Le attese senza metadati (pre-Fase 1.5) restano in attesa del
+// download completato come prima.
+function refillPendingPlAdds(): void {
+  for (const p of loadPlPending()) {
+    if (!p.title || downloader.pendingDownloads() >= downloader.MAX_QUEUE) continue;
+    try {
+      downloader.enqueue({
+        videoId: p.videoId, title: p.title, artist: p.artist ?? '',
+        thumbnail: p.thumbnail, durationS: p.durationS, source: 'ytmusic',
+      }, p.u);
+    } catch { /* coda di nuovo piena o track invalida: resta in attesa */ }
+  }
+}
+downloader.onDownloadSettled(() => refillPendingPlAdds());
 downloader.onDownloadDone((job) => {
   const list = loadPlPending();
   const mine = list.filter((x) => x.videoId === job.track.videoId);

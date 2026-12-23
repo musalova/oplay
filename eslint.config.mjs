@@ -10,14 +10,14 @@ export default tseslint.config(
   {
     ignores: [
       'out/**', 'release/**', 'node_modules/**', 'android/**', 'build/**',
-      'resources/**', 'scripts/**', 'src/renderer/public/**', 'docs/**',
+      'resources/**', 'src/renderer/public/**', 'docs/**', 'scripts/tmp/**',
       'cloud/relay/public/**', 'cloud/relay/.wrangler/**',
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.{ts,tsx}', 'tests/**/*.ts', '*.{ts,mjs}'],
+    files: ['src/**/*.{ts,tsx}', 'tests/**/*.ts', '*.{ts,mjs}', 'scripts/**/*.mjs', 'cloud/**/*.ts'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
     plugins: { 'react-hooks': reactHooks },
     rules: {
@@ -28,6 +28,15 @@ export default tseslint.config(
       }],
       // catch {} vuoto è un idioma deliberato del progetto (best-effort con commento)
       'no-empty': ['error', { allowEmptyCatch: true }],
+    },
+  },
+  {
+    // Script di audit/release: lintati per errori veri (sintassi, nomi
+    // indefiniti), ma gli idiomi da script one-off (cond && log(), variabili
+    // di comodo) non devono bloccare la CI.
+    files: ['scripts/**/*.mjs'],
+    rules: {
+      '@typescript-eslint/no-unused-expressions': 'off',
     },
   },
 );

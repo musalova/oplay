@@ -12,6 +12,7 @@ const CACHE = 'mh-shell-v5';
 // arrivano via postMessage dalla pagina e persistono in IndexedDB: il SW può
 // essere ucciso e rilanciato senza perdere il pairing.
 let pcAuth = null; // {base, token}
+const phoneCache = new Map(); // id -> entry (dichiarata qui: la usa il message handler)
 let pcAuthP = null;
 
 function swDb() {
@@ -31,7 +32,7 @@ function loadPcAuth() {
       const q = db.transaction('kv', 'readonly').objectStore('kv').get('pc');
       q.onsuccess = () => res(q.result ?? null);
       q.onerror = () => res(null);
-    })).then((v) => { if (pcAuthP === p) pcAuth = v; return pcAuth; }).catch(() => null);
+    })).then((v) => { if (pcAuthP === p) { pcAuth = v; if (!v) pcAuthP = null; } return pcAuth; }).catch(() => { if (pcAuthP === p) pcAuthP = null; return null; });
     pcAuthP = p;
   }
   return pcAuthP;
@@ -41,16 +42,24 @@ function savePcAuth(v) {
   // Invalida la promise-cache: dopo un clear le fetch /__pc/ devono rileggere
   // IndexedDB (→ null → 503), non riusare il token appena cancellato.
   pcAuthP = null;
-  swDb().then((db) => {
+  // Ritorna la promise del COMMIT: il chiamante la passa a waitUntil, così
+  // il browser non uccide il SW a metà scrittura credenziali (pairing perso).
+  return swDb().then((db) => new Promise((res) => {
     const tx = db.transaction('kv', 'readwrite');
     if (v) tx.objectStore('kv').put(v, 'pc'); else tx.objectStore('kv').delete('pc');
-  }).catch(() => {});
+    tx.oncomplete = () => res();
+    tx.onerror = () => res();
+    tx.onabort = () => res();
+  })).catch(() => {});
 }
 
 self.addEventListener('message', (e) => {
   const m = e.data;
-  if (m?.t === 'mh-pc-auth' && m.base && m.token) savePcAuth({ base: m.base, token: m.token });
-  else if (m?.t === 'mh-pc-clear') savePcAuth(null);
+  if (m?.t === 'mh-pc-auth' && m.base && m.token) e.waitUntil(savePcAuth({ base: m.base, token: m.token }));
+  else if (m?.t === 'mh-pc-clear') e.waitUntil(savePcAuth(null));
+  // Blob cancellato/sostituito dalla pagina: la cache in memoria del SW non
+  // deve continuare a servire il vecchio file.
+  else if (m?.t === 'mh-phone-invalidate') phoneCache.delete(m.id);
 });
 
 // /__pc/<path> → <pcBase>/<path> con il token in HEADER. Range inoltrato (seek
@@ -80,12 +89,20 @@ async function proxyPc(req, u) {
 // <audio> demuxa i file frammentati (DASH/fMP4 — l'audio mp4 di YouTube oggi
 // arriva così) SOLO via HTTP(S) — da blob: dà MEDIA_ELEMENT_SRC_NOT_SUPPORTED.
 const PHONE_DB = 'mh-phone';
+// Versione CONDIVISA con phoneLocal.ts (DB_VERSION): se il SW apre per primo
+// deve creare lo store, altrimenti avvelena il DB (v1 senza 'tracks' → la
+// pagina non riceve più onupgradeneeded e ogni tx fallisce per sempre).
+const PHONE_DB_VERSION = 2; // v2 guarisce DB v1 avvelenati senza store
 const PHONE_STORE = 'tracks';
-const phoneCache = new Map(); // id -> entry (pochi brani: memoria contenuta)
 
 function phoneDb() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(PHONE_DB);
+    const r = indexedDB.open(PHONE_DB, PHONE_DB_VERSION);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains(PHONE_STORE)) {
+        r.result.createObjectStore(PHONE_STORE, { keyPath: 'id' });
+      }
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
@@ -189,7 +206,7 @@ self.addEventListener('fetch', (e) => {
     const isShell = u.pathname === '/' || u.pathname === '/index.html';
     e.respondWith(
       fetch(e.request).then((res) => {
-        if (res.ok && isShell) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/index.html', copy)); }
+        if (res.ok && isShell) { const copy = res.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put('/index.html', copy)).catch(() => {})); }
         return res;
       }).catch(() => caches.match('/index.html')),
     );
@@ -203,7 +220,7 @@ self.addEventListener('fetch', (e) => {
     caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
       if (res.ok && (u.pathname.endsWith('.js') || u.pathname.endsWith('.css') || u.pathname.endsWith('.woff2'))) {
         const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {}));
       }
       return res;
     }).catch(() => new Response('offline', { status: 504 }))),

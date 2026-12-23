@@ -9,7 +9,7 @@
 //   3) node scripts/test-remote.mjs
 import { readFileSync, writeFileSync } from 'fs';
 
-const token = JSON.parse(readFileSync(process.env.APPDATA + '/Electron/settings.json', 'utf-8')).remoteToken;
+const _token = JSON.parse(readFileSync(process.env.APPDATA + '/Electron/settings.json', 'utf-8')).remoteToken;
 // Porta override per le istanze dev (settings.json remoto != 48484)
 const port = process.env.MH_PORT ?? '48484';
 
@@ -56,7 +56,7 @@ check('like remoti via HTTP', st && st.likes >= 0, `(${st?.likes})`);
 check('cover riscritte media://→fetchable', st && (st.thumb.startsWith('http') || st.thumb.startsWith('/__pc/')), `→ ${String(st?.thumb).slice(0, 60)}`);
 
 // playStream via HTTP + heal
-const stream = await ev(`(async () => {
+const _stream = await ev(`(async () => {
   const t = window.__app.getState().library.find(t => t.videoId && !String(t.videoId).startsWith('audius:'));
   if (!t) return { skip: 'nessun videoId' };
   try { const r = await window.__app.getState().playStream

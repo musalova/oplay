@@ -80,7 +80,7 @@ try {
   // ancora (mode=wait) e alla fine SOLO quella nuova resta montata ---
   await ev(`__app.getState().nav('library'); 'ok'`);
   await sleep(500);
-  const during = await ev(`(() => { __app.getState().nav('search'); return document.querySelectorAll('.app-main [data-loading], .app-main > *').length; })()`);
+  const _during = await ev(`(() => { __app.getState().nav('search'); return document.querySelectorAll('.app-main [data-loading], .app-main > *').length; })()`);
   await sleep(120);
   const mid = await ev(`document.querySelector('.app-main h1, .app-main input, .app-main .loading-state') ? 'has-content' : 'empty'`);
   await sleep(600);

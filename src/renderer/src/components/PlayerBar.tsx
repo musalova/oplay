@@ -19,6 +19,7 @@ import EqPanel from './EqPanel';
 import SleepTimer from './SleepTimer';
 import { eqAttach, eqApply, eqArm, eqDisarm, eqSrc, eqCanRoute, eqNeedsWrap, EQ_KEY, type EqState } from '../equalizer';
 import { srcOf } from '../playerSrc';
+import { rampVolumes, resolveXfadeIndex } from '../crossfade';
 import { registerAudioElement, resilientPlay, isPrimingAudio } from '../audioUnlock';
 import { healAllowance } from '../healBudget';
 import { isAppleMobile } from '../platform';
@@ -54,6 +55,7 @@ export default function PlayerBar() {
   const xfGen = useRef(0);   // invalida ramp di crossfade superate da un cambio traccia
   const xfDone = useRef(''); // videoId per cui il crossfade è già partito
   const manXf = useRef(-1);  // gen della dissolvenza da cambio manuale in corso (-1 = nessuna)
+  const loadAbort = useRef<AbortController | null>(null); // abortisce risoluzioni stantie a skip rapido
   // Budget di auto-riparazione a livelli. Un brano che non ha MAI suonato
   // (morto al caricamento) è probabilmente uno stream difettoso: UNA riparazione
   // per 6h, come sempre. Un brano che aveva già suonato ≥30s dimostra che lo
@@ -153,6 +155,9 @@ export default function PlayerBar() {
   useEffect(() => (queueOpen ? pushBack(() => { setQueueOpen(false); return true; }) : undefined), [queueOpen]);
 
   actRef.current = act;
+  // Scambio elemento attivo sincrono: setAct da solo aggiorna actRef solo al
+  // render, e gli eventi nella finestra userebbero el() vecchio.
+  const swapAct = () => { const n = 1 - actRef.current; actRef.current = n; setAct(n); };
   const el = () => elsRef.current[actRef.current]!;
   const otherEl = () => elsRef.current[1 - actRef.current]!;
 
@@ -162,13 +167,18 @@ export default function PlayerBar() {
   // posizione e stato — altrimenti il grafo lo silenzierebbe all'istante.
   const rewrapTainted = (a: HTMLAudioElement | null) => {
     if (!a?.src || !eqNeedsWrap(a.src)) return;
-    const t = a.currentTime;
+    const src0 = a.src;
+    const vid0 = a.dataset.vid;
     const wasPlaying = !a.paused;
-    void eqSrc(a.src).then((u) => {
+    void eqSrc(src0).then((u) => {
+      // Skip durante l'attesa: lo stream vecchio non deve sovrascrivere il nuovo
+      if (a.src !== src0 || a.dataset.vid !== vid0) return;
+      const t = a.currentTime;
       a.src = u;
       a.addEventListener('loadedmetadata', () => {
+        if (a.src !== u) return;
         a.currentTime = t;
-        if (wasPlaying) resilientPlay(a, playbackStillWanted);
+        if (wasPlaying && useApp.getState().player.playing) resilientPlay(a, playbackStillWanted);
       }, { once: true });
     }).catch(() => {});
   };
@@ -214,7 +224,7 @@ export default function PlayerBar() {
         clearInterval(iv);
         gainMap.set(vid, gainOf(lufs));
         // Se non siamo in dissolvenza riapplica subito; i ramp leggono già gainMap
-        if (a === el() && manXf.current < 0) a.volume = targetVol(vid);
+        if (a === el() && manXf.current < 0 && useApp.getState().player.playing) a.volume = targetVol(vid);
       }).catch(() => {});
     }, 2500);
   };
@@ -223,8 +233,17 @@ export default function PlayerBar() {
   const fadeOut = (a: HTMLAudioElement | null) => {
     if (!a || a.paused) return;
     const v0 = a.volume;
+    const vid = a.dataset.vid;
     let k = 0;
     const iv = setInterval(() => {
+      // Elemento riusato/riavviato durante il fade (skip indietro, resume):
+      // questo fade è stantio — non deve pausare il brano nuovo.
+      const st = useApp.getState().player;
+      if (a.dataset.vid !== vid || (st.playing && st.current?.videoId === vid && a === el())) {
+        clearInterval(iv);
+        if (a === el()) a.volume = targetVol(vid);
+        return;
+      }
       k++;
       a.volume = Math.max(0, v0 * (1 - k / 6));
       if (k >= 6) { clearInterval(iv); a.pause(); a.currentTime = 0; }
@@ -242,28 +261,39 @@ export default function PlayerBar() {
     const a = el();
     const o = otherEl();
     o.dataset.vid = nxt.videoId;
-    srcOf(nxt).then(async (r) => {
+    o.dataset.ready = '';
+    srcOf(nxt, false, loadAbort.current?.signal).then(async (r) => {
       if (gen !== xfGen.current || useApp.getState().player.current?.videoId !== fromVid) return;
       // Ri-controllo dopo eqSrc: la finestra asincrona può scavallare un
       // cambio brano — senza, lo stream vecchio sovrascrive l'elemento del nuovo.
       const url = await eqSrc(r.url);
       if (gen !== xfGen.current || useApp.getState().player.current?.videoId !== fromVid) return;
       o.src = url;
+      o.dataset.ready = '1';
       o.dataset.local = r.local ? '1' : '';
       if (r.videoId !== nxt.videoId) { o.dataset.vid = r.videoId; useApp.getState().healVideoId(nxt.videoId, r.videoId); }
       o.volume = 0;
-      resilientPlay(o, playbackStillWanted);
+      if (useApp.getState().player.playing) resilientPlay(o, playbackStillWanted);
       const steps = 24;
       let k = 0;
       const iv = setInterval(() => {
-        if (gen !== xfGen.current) { clearInterval(iv); return; }
+        // Pausa durante la dissolvenza: la rampa muore qui, niente playAt
+        // che riaccenda la riproduzione contro la volontà dell'utente.
+        if (gen !== xfGen.current || !useApp.getState().player.playing) { clearInterval(iv); return; }
         k++;
         const f = Math.min(1, k / steps);
-        o.volume = f * targetVol(o.dataset.vid);      // ogni elemento col guadagno del SUO brano
-        a.volume = (1 - f) * targetVol(a.dataset.vid);
-        if (f >= 1) { clearInterval(iv); a.pause(); a.volume = targetVol(a.dataset.vid); useApp.getState().playAt(ni); }
+        const v = rampVolumes(f, targetVol(a.dataset.vid), targetVol(o.dataset.vid));
+        o.volume = v.into; // ogni elemento col guadagno del SUO brano
+        a.volume = v.out;
+        if (f >= 1) {
+          clearInterval(iv);
+          a.pause(); a.volume = targetVol(a.dataset.vid);
+          // Indice ricalcolato: la coda può essere cambiata durante la rampa
+          const idx = resolveXfadeIndex(useApp.getState().player.queue, nxt.videoId, ni);
+          if (idx >= 0) useApp.getState().playAt(idx);
+        }
       }, (XF_SECONDS * 1000) / steps);
-    }).catch(() => { /* stream non risolvibile: finirà col salto normale a onEnded */ });
+    }).catch(() => { if (xfDone.current === fromVid) xfDone.current = ''; /* stream non risolvibile: finirà col salto normale a onEnded */ });
   };
 
   // Cambio brano → chiudi il conteggio del precedente e apri quello nuovo
@@ -291,14 +321,19 @@ export default function PlayerBar() {
     const vid = cur.videoId;
     xfGen.current++;
     const gen = xfGen.current;
+    if (xfDone.current !== vid) xfDone.current = ''; // stesso vid riproposto più tardi: crossfade di nuovo possibile
+    loadAbort.current?.abort();
+    loadAbort.current = new AbortController();
+    const loadSignal = loadAbort.current.signal;
     // Già caricato sull'elemento attivo (es. dopo auto-riparazione): non ricaricare
-    if (a.dataset.vid === vid && a.src && !isPrimingAudio(a)) { clearLoading(); return; }
-    if (o.dataset.vid === vid && o.src && !isPrimingAudio(o)) {
+    if (a.dataset.vid === vid && a.src && a.dataset.ready === '1' && !isPrimingAudio(a)) { clearLoading(); return; }
+    if (o.dataset.vid === vid && o.src && o.dataset.ready === '1' && !isPrimingAudio(o)) {
       // Il crossfade a fine brano ha già caricato questo brano sull'altro elemento: basta scambiarli
       clearLoading();
       fadeOut(a);
       o.volume = targetVol(o.dataset.vid);
-      setAct(1 - act);
+      swapAct();
+      if (useApp.getState().player.playing && !o.ended) resilientPlay(o, playbackStillWanted);
       return;
     }
     const st = useApp.getState().player;
@@ -308,8 +343,9 @@ export default function PlayerBar() {
     if (st.playing && st.crossfade && xfAllowed() && oldPlaying) {
       setLoading(true); setTime(0);
       o.dataset.vid = vid;
+      o.dataset.ready = '';
       manXf.current = gen;
-      srcOf(cur)
+      srcOf(cur, false, loadSignal)
         .then(async (r) => {
           if (gen !== xfGen.current || useApp.getState().player.current?.videoId !== vid) {
             if (manXf.current === gen) manXf.current = -1;
@@ -325,23 +361,28 @@ export default function PlayerBar() {
             return;
           }
           o.src = url;
+          o.dataset.ready = '1';
+      o.dataset.ready = '1';
           o.dataset.local = r.local ? '1' : '';
           if (r.videoId !== vid) o.dataset.vid = r.videoId; // auto-riparato: dataset coerente col nuovo id
           o.volume = 0;
-          resilientPlay(o, playbackStillWanted);
+          if (useApp.getState().player.playing) resilientPlay(o, playbackStillWanted);
           const steps = 18;
           let k = 0;
           const iv = setInterval(() => {
-            if (gen !== xfGen.current) { clearInterval(iv); if (manXf.current === gen) manXf.current = -1; return; }
+            if (gen !== xfGen.current || !useApp.getState().player.playing) {
+              clearInterval(iv); if (manXf.current === gen) manXf.current = -1; return;
+            }
             k++;
             const f = Math.min(1, k / steps);
-            o.volume = f * targetVol(o.dataset.vid);
-            a.volume = (1 - f) * targetVol(a.dataset.vid);
+            const v = rampVolumes(f, targetVol(a.dataset.vid), targetVol(o.dataset.vid));
+            o.volume = v.into;
+            a.volume = v.out;
             if (f >= 1) {
               clearInterval(iv);
               manXf.current = -1;
               a.pause(); a.currentTime = 0; a.volume = targetVol(a.dataset.vid);
-              setAct(1 - act);
+              swapAct();
               setDur(Number.isFinite(o.duration) ? o.duration : 0);
               setLoading(false);
               if (r.videoId !== vid) useApp.getState().healVideoId(vid, r.videoId);
@@ -349,6 +390,7 @@ export default function PlayerBar() {
           }, 1400 / steps);
         })
         .catch(() => {
+          if (loadSignal.aborted) return; // risoluzione superata da uno skip
           if (manXf.current === gen) manXf.current = -1;
           if (useApp.getState().player.current?.videoId !== vid) { if (!useApp.getState().player.current) clearLoading(); return; }
           setLoading(false);
@@ -367,9 +409,10 @@ export default function PlayerBar() {
     }
     fadeOut(o);
     a.dataset.vid = vid;
+    a.dataset.ready = '';
     a.volume = targetVol(vid);
     setLoading(true); setTime(0);
-    srcOf(cur)
+    srcOf(cur, false, loadSignal)
       .then(async (r) => {
         if (useApp.getState().player.current?.videoId !== vid) return; // traccia cambiata nel frattempo
         loadFailedVid.current = '';
@@ -379,6 +422,7 @@ export default function PlayerBar() {
         const url = await eqSrc(r.url);
         if (useApp.getState().player.current?.videoId !== vid) return;
         a.src = url;
+        a.dataset.ready = '1';
         a.dataset.local = r.local ? '1' : '';
         if (r.videoId !== vid) {
           // Stream riparato: dataset sul nuovo id così l'effect (ri-innescato
@@ -396,6 +440,7 @@ export default function PlayerBar() {
         if (useApp.getState().player.playing) resilientPlay(a, playbackStillWanted);
       })
       .catch(() => {
+        if (loadSignal.aborted) return;
         const s = useApp.getState();
         if (s.player.current?.videoId !== vid) return;
         // In pausa (coda ripristinata al boot o pausa arrivata durante il
@@ -436,7 +481,15 @@ export default function PlayerBar() {
       // Se l'elemento sta ancora suonando il clip silenzioso il play() va
       // ignorato: srcOf sta risolvendo lo stream reale e ci penserà lui.
     }
-    else { a.pause(); o?.pause(); } // in pausa si ferma anche il brano in crossfade
+    else {
+      // Pausa = crossfade invalidato: senza, la rampa continuava in
+      // background e a fine dissolvenza playAt riaccendeva tutto.
+      xfGen.current++;
+      manXf.current = -1;
+      xfDone.current = '';
+      a.pause(); o?.pause();
+      a.volume = targetVol(a.dataset.vid);
+    }
   }, [player.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Prefetch del brano successivo in coda: lo skip diventa quasi istantaneo.
@@ -667,6 +720,10 @@ export default function PlayerBar() {
     if (isPrimingAudio(a)) return; // fine del clip silenzioso: NON è fine brano
     if (a !== el()) return; // l'elemento in fade-out non comanda
     if (manXf.current >= 0) return; // il brano nuovo sta già entrando: non riavviare il vecchio
+    // Crossfade di fine brano in rampa (altro elemento già in play): sarà
+    // playAt a fine dissolvenza ad avanzare — next() qui raddoppierebbe.
+    const oEl = otherEl();
+    if (xfDone.current === a.dataset.vid && oEl && !oEl.paused && oEl.dataset.ready === '1') return;
     failStreak.current = 0; // brano finito: la catena di errori è spezzata
     const s = useApp.getState();
     // Sleep timer "a fine brano": il brano finisce → pausa qui, niente next/radio
@@ -729,6 +786,7 @@ export default function PlayerBar() {
       if (st2.player.current?.videoId !== vid) return;
       const a = el();
       a.src = url;
+      a.dataset.ready = '1';
       a.dataset.vid = r.videoId;
       a.dataset.local = r.local ? '1' : '';
       // Ripresa posizione: one-shot, valido solo se l'elemento porta ancora

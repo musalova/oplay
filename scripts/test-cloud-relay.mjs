@@ -34,7 +34,7 @@ const pass = new Set(['accept', 'accept-language', 'content-type', 'range', 'if-
 async function relayFetch(input, init) {
   const isReq = typeof Request !== 'undefined' && input instanceof Request;
   const target = isReq ? input.url : String(input);
-  let host = '';
+  let host;
   try { host = new URL(target).hostname; } catch { return fetch(input, init); }
   if (!allowed(host)) return fetch(input, init);
   const method = (init?.method ?? (isReq ? input.method : 'GET')).toUpperCase();

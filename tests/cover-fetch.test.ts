@@ -114,3 +114,30 @@ describe('fetchBestCover', () => {
     expect(await fetchBestCover(MQ, undefined, f)).toBeUndefined();
   });
 });
+
+describe('Fase 1.3 — allowlist host, cap, redirect rivalidati', () => {
+  it('host LAN/estranei mai fetchati (SSRF)', async () => {
+    const fetchImpl = vi.fn(async () => { throw new Error('non deve essere chiamato'); }) as unknown as typeof fetch;
+    expect(await fetchBestCover('https://192.168.1.1/admin.jpg', undefined, fetchImpl)).toBeUndefined();
+    expect(await fetchBestCover('https://evil.example/x.jpg', undefined, fetchImpl)).toBeUndefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+  it('redirect verso host non ammesso rifiutato', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      ok: false, status: 302,
+      headers: { get: (k: string) => (k === 'location' ? 'https://192.168.1.1/x.jpg' : null) },
+      arrayBuffer: async () => new ArrayBuffer(0),
+    })) as unknown as typeof fetch;
+    expect(await fetchBestCover('https://i.ytimg.com/vi/abc123/mqdefault.jpg', undefined, fetchImpl)).toBeUndefined();
+  });
+  it('risposta oltre il cap scartata senza bufferizzare tutto', async () => {
+    const big = Buffer.alloc(2_000_001);
+    fakeJpeg(1280, 720).copy(big);
+    const fetchImpl = vi.fn(async () => ({
+      ok: true, status: 200,
+      headers: { get: () => String(big.length) },
+      arrayBuffer: async () => big.buffer.slice(big.byteOffset, big.byteOffset + big.length),
+    })) as unknown as typeof fetch;
+    expect(await fetchBestCover('https://i.ytimg.com/vi/abc123/maxresdefault.jpg', undefined, fetchImpl)).toBeUndefined();
+  });
+});

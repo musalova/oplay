@@ -8,13 +8,22 @@ import { api, mediaUrl, isRemote } from './api';
 import { phoneAudioUrlFor } from './phoneLocal';
 import { isOnline, retryNow } from './remote';
 
-export const srcOf = async (t: TrackRef & { local?: boolean }, skipPc = false): Promise<{ url: string; videoId: string; healed: boolean; local?: boolean }> => {
+// signal (Fase 1.9): uno skip rapido abortisce la risoluzione stantia ai
+// confini tra stadi — l'IPC verso il main non è abortibile, ma il risultato
+// di una risoluzione superata non deve più proseguire nella cascata.
+export const srcOf = async (
+  t: TrackRef & { local?: boolean },
+  skipPc = false,
+  signal?: AbortSignal,
+): Promise<{ url: string; videoId: string; healed: boolean; local?: boolean }> => {
+  signal?.throwIfAborted();
   const lib = t as LibraryTrack;
   // Telefono: prova SEMPRE la copia su IndexedDB — per id libreria O per id
   // sintetico del videoId (brani scaricati fuori dalla libreria). Una get è
   // economica e l'URL è in cache: niente race con phoneInit, niente stale.
   if (isRemote()) {
     const u = await phoneAudioUrlFor(t);
+    signal?.throwIfAborted();
     if (u) return { url: u, videoId: t.videoId, healed: false, local: true };
   }
   // File sul PC: solo se il PC risponde — offline l'<audio> resterebbe appeso
@@ -33,10 +42,14 @@ export const srcOf = async (t: TrackRef & { local?: boolean }, skipPc = false): 
     const ac = new AbortController();
     const tmr = setTimeout(() => ac.abort(), 3000);
     try {
-      const res = await fetch(url, { headers: { Range: 'bytes=0-0' }, signal: ac.signal });
+      const res = await fetch(url, {
+        headers: { Range: 'bytes=0-0' },
+        signal: signal ? AbortSignal.any([ac.signal, signal]) : ac.signal,
+      });
       if (!res.ok && res.status !== 404) throw new Error(`probe ${res.status}`);
       return { url, videoId: t.videoId, healed: false, local: true };
-    } catch {
+    } catch (e) {
+      if (signal?.aborted) throw e; // skip: non è un PC morto, è una risoluzione stantia
       retryNow(); // aggiorna isOnline() reale; intanto non fidiamoci più del PC
       const { directPlayStream } = await import('./direct');
       return directPlayStream(t.videoId, t.artist, t.title);
@@ -52,6 +65,7 @@ export const srcOf = async (t: TrackRef & { local?: boolean }, skipPc = false): 
   // ha l'auto-riparazione con ricerca di video alternativi.
   if (isRemote()) {
     const { directPlayStream } = await import('./direct');
+    signal?.throwIfAborted();
     try {
       return await directPlayStream(t.videoId, t.artist, t.title);
     } catch (e) {
@@ -75,6 +89,7 @@ export const srcOf = async (t: TrackRef & { local?: boolean }, skipPc = false): 
   if (viaPc) return api().yt.playStream(t.videoId, t.artist, t.title);
   try {
     const { directPlayStream } = await import('./direct');
+    signal?.throwIfAborted();
     return await directPlayStream(t.videoId, t.artist, t.title);
   } catch (e) {
     return api().yt.playStream(t.videoId, t.artist, t.title).catch(() => { throw e; });

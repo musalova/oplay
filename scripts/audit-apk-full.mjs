@@ -81,7 +81,7 @@ if (args.includes('--dead-conf') || saveConf) {
   const t0 = Date.now();
   await send('Page.navigate', { url: page.url });
   const ready = await waitFor(`!!window.__app`, 25);
-  const bootMs = ready ? 'misuro…' : 'TIMEOUT';
+  const _bootMs = ready ? 'misuro…' : 'TIMEOUT';
   // tempo reale: timestamp navigazione→ready
   console.log(`  app pronta: ${ready ? 'OK' : 'FAIL'} (${Date.now() - t0}ms dal reload)`);
   await sleep(6500); // probe 5s + margine → banner deve apparire

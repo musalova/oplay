@@ -34,6 +34,9 @@ export function phoneVidId(videoId: string): number {
 }
 
 const DB_NAME = 'mh-phone';
+// Versione condivisa col service worker (sw.js PHONE_DB_VERSION): cambiarla
+// qui senza cambiarla là avvelena l'apertura da uno dei due lati.
+const DB_VERSION = 2; // v2: crea lo store anche su DB v1 avvelenati dal SW
 const STORE = 'tracks';
 // Indice leggero dei metadati in localStorage: getAll() di IndexedDB
 // materializza TUTTI i blob MP3 in RAM — inaccettabile solo per sapere
@@ -100,7 +103,9 @@ export async function phoneEvictOldest(needBytes: number, keepId?: number): Prom
     await phoneDel(e.id);
     phoneIndexDel(e.id);
     phoneInvalidate(e.id);
-    freed += e.size || 0;
+    // size 0 = legacy sconosciuta: conta come 'abbastanza' e lascia che il
+    // retry del put chieda altra eviction — altrimenti si svuotava tutto.
+    freed += e.size || needBytes;
     evicted.push(e.id);
   }
   return evicted;
@@ -127,12 +132,23 @@ let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   ensureStoragePersistence();
   if (!dbp) {
-    dbp = new Promise((res, rej) => {
-      const r = indexedDB.open(DB_NAME, 1);
-      r.onupgradeneeded = () => { r.result.createObjectStore(STORE, { keyPath: 'id' }); };
-      r.onsuccess = () => res(r.result);
+    const p = new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(DB_NAME, DB_VERSION);
+      r.onupgradeneeded = () => {
+        if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'id' });
+      };
+      r.onsuccess = () => {
+        const d = r.result;
+        // Un'altra tab/SW vuole aggiornare il DB: chiudi e dimentica la
+        // connessione, la prossima tx riapre pulita invece di bloccare.
+        d.onversionchange = () => { d.close(); dbp = null; };
+        res(d);
+      };
       r.onerror = () => rej(r.error);
+      r.onblocked = () => rej(new Error('IndexedDB bloccato da un altra connessione'));
     });
+    dbp = p;
+    p.catch(() => { if (dbp === p) dbp = null; }); // mai cachare un rifiuto per sempre
   }
   return dbp;
 }
@@ -142,9 +158,15 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   return new Promise((res, rej) => {
     const t = d.transaction(STORE, mode);
     const r = fn(t.objectStore(STORE));
-    r.onsuccess = () => res(r.result);
+    // Commit-aware: in readwrite il successo della request NON è la
+    // persistenza — un abort successivo (quota, crash) perderebbe il blob
+    // mentre l'indice dice che c'è. Si risolve a transazione committata.
+    let result: T;
+    r.onsuccess = () => { result = r.result; if (mode === 'readonly') res(result); };
     r.onerror = () => rej(r.error);
+    t.oncomplete = () => res(result);
     t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error ?? new Error('transazione IndexedDB abortita'));
   });
 }
 
@@ -186,10 +208,10 @@ export const phonePut = (e: PhoneEntry): Promise<unknown> =>
   // Il proprietario va scritto SUL record: senza `u` la entry è "legacy" e al
   // reconcile ricadrebbe nel profilo attivo di turno (leak multi-utente).
   tx('readwrite', (s) => s.put({ ...e, u: e.u ?? myUserId() }))
-    .then((r) => { lruPut(e.id, e.addedAt, e.size); return r; });
+    .then((r) => { lruPut(e.id, e.addedAt, e.size); swInvalidate(e.id); return r; });
 
 export const phoneDel = (id: number): Promise<unknown> =>
-  tx('readwrite', (s) => s.delete(id)).then((r) => { lruDel(id); return r; });
+  tx('readwrite', (s) => s.delete(id)).then((r) => { lruDel(id); swInvalidate(id); return r; });
 
 export const phoneGet = (id: number): Promise<PhoneEntry | undefined> =>
   tx('readonly', (s) => s.get(id) as IDBRequest<PhoneEntry | undefined>).catch(() => undefined);
@@ -209,8 +231,22 @@ export async function phoneReassignUser(from: number, to: number): Promise<void>
 
 // Object URL cache: evita di rigonfiare blob da IndexedDB a ogni play
 const urlCache = new Map<string, string>();
+function urlCacheSet(key: string, u: string): void {
+  // Cap con revoca: object URL mai revocati tengono i blob vivi in RAM.
+  if (urlCache.size >= 50) {
+    const [oldKey, oldUrl] = urlCache.entries().next().value as [string, string];
+    if (!oldUrl.startsWith('/__phone/')) URL.revokeObjectURL(oldUrl);
+    urlCache.delete(oldKey);
+  }
+  urlCache.set(key, u);
+}
+
+function swInvalidate(id: number): void {
+  try { navigator.serviceWorker?.controller?.postMessage({ t: 'mh-phone-invalidate', id }); } catch { /* */ }
+}
 
 export function phoneInvalidate(id: number): void {
+  swInvalidate(id);
   for (const k of [`a${id}`, `c${id}`]) {
     const u = urlCache.get(k);
     if (u) { URL.revokeObjectURL(u); urlCache.delete(k); }
@@ -280,7 +316,7 @@ export async function phoneAudioUrl(id: number): Promise<string | null> {
   const e = await phoneGet(id);
   if (!e) return null;
   const u = (await phoneSw()) ? `/__phone/${id}` : URL.createObjectURL(e.blob);
-  urlCache.set(key, u);
+  urlCacheSet(key, u);
   return u;
 }
 export async function phoneCoverUrl(id: number): Promise<string | null> {
@@ -290,7 +326,7 @@ export async function phoneCoverUrl(id: number): Promise<string | null> {
   const e = await phoneGet(id);
   if (!e?.cover) return null;
   const u = URL.createObjectURL(e.cover);
-  urlCache.set(key, u);
+  urlCacheSet(key, u);
   return u;
 }
 
@@ -315,6 +351,7 @@ export async function phoneCoverDataUrl(id: number): Promise<string | null> {
       r.readAsDataURL(e.cover!);
     });
   }
+  if (dataCoverCache.size >= 50) dataCoverCache.delete(dataCoverCache.keys().next().value as number);
   dataCoverCache.set(id, out);
   return out;
 }

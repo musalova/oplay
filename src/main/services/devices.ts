@@ -30,7 +30,11 @@ const hashToken = (token: string): string => createHash('sha256').update(token).
 
 // Mint di un nuovo device (user_id NULL: il profilo si sceglie dopo, al gate).
 // Il token in chiaro è ritornato UNA volta — il DB conserva solo l'hash.
+export const MAX_DEVICES = 100;
 export function mintDevice(name?: string): { id: number; token: string } {
+  // Igiene (Fase 1.6): niente righe device illimitate da pairing ripetuti.
+  const n = (getDb().prepare('SELECT COUNT(*) AS n FROM devices').get() as { n: number }).n;
+  if (n >= MAX_DEVICES) throw new Error('Troppi dispositivi pairati: revoca quelli inutilizzati');
   const token = randomBytes(24).toString('base64url');
   const r = getDb().prepare('INSERT INTO devices (token_hash, name, user_id, created_at) VALUES (?,?,NULL,?)')
     .run(hashToken(token), (name ?? '').trim().slice(0, 60) || null, Date.now());

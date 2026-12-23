@@ -111,7 +111,7 @@ check('tile click: nessun autoplay', await ev(`!window.__app.getState().player.p
 check('radio default ON (autoplay Spotify)', await ev(`window.__app.getState().player.radio === true`));
 
 // ── Errori console ────────────────────────────────────────────────────────────
-const errs = await ev(`window.__errs ? window.__errs.length : 0`);
+const _errs = await ev(`window.__errs ? window.__errs.length : 0`);
 console.log(`\n${pass}/${pass + fail} PASS`);
 proc.kill('SIGKILL');
 process.exit(fail ? 1 : 0);

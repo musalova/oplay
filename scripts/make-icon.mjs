@@ -12,7 +12,7 @@
 // Uso: node scripts/make-icon.mjs
 
 import sharp from 'sharp';
-import { writeFileSync, mkdirSync, copyFileSync, readFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, ServerResponse, Server } from 'node:http';
 import { networkInterfaces } from 'node:os';
-import { existsSync, statSync, createReadStream, createWriteStream, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
+import { existsSync, statSync, statfsSync, createReadStream, createWriteStream, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { join, extname, normalize, dirname } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { app, powerSaveBlocker } from 'electron';
@@ -13,7 +13,8 @@ import { trackUsage } from './services/engine';
 import * as devices from './services/devices';
 import { report } from './services/telemetry';
 import { serveUpdateRoutes } from './update';
-import { sanitizeRemoteSettings, safeUploadName, redactRemoteSettings } from './remoteGuards';
+import { sanitizeRemoteSettings, safeUploadName, redactRemoteSettings, remoteChannelLevel, canRemoteCall, corsOriginAllowed, pairRequestAllowed } from './remoteGuards';
+import { validateChannelArgs, isVideoId } from './validate';
 import { feedUrl, appVersion } from './services/appUpdate';
 import { openPairingWindow, pairingOpenLeft, tryPair, mintPairCode, PAIR_CODE_TTL_MS } from './pairing';
 import { startDiscovery, stopDiscovery } from './discovery';
@@ -49,6 +50,11 @@ const MIME: Record<string, string> = {
 // broadcast), numero = profilo legato al device, -1 = device non associato
 // (solo broadcast senza `u`: niente dati personali prima del claim).
 const sseClients = new Map<ServerResponse, number | null>();
+// Cap connessioni (Fase 1.5): un device o un loop di reconnect non deve
+// accumulare fd/stream senza tetto su un PC-server acceso 24/7.
+const MAX_SSE_CLIENTS = 32;
+const MAX_MEDIA_STREAMS = 16;
+let mediaStreams = 0;
 let server: Server | null = null;
 
 // Eventi main→client remoti (download progress, burn progress…)
@@ -156,7 +162,14 @@ function authed(req: IncomingMessage): Auth | null {
 // sbaglia in sequenza (device con token revocato in loop, brute-force) viene
 // strozzato a 30 fallimenti/minuto → 429.
 const authFails = new Map<string, { n: number; reset: number }>();
-function authThrottled(req: IncomingMessage): boolean {
+// Controllo PRIMA di authed(): un IP già strozzato non deve far pagare al
+// server sha256 + query DB a ogni richiesta (il throttle deve shed-dare
+// carico, non solo rispondere 429 dopo averlo assorbito).
+function authThrottledPeek(req: IncomingMessage): boolean {
+  const e = authFails.get(req.socket.remoteAddress ?? '?');
+  return !!e && Date.now() < e.reset && e.n > 30;
+}
+function recordAuthFail(req: IncomingMessage): boolean {
   const ip = req.socket.remoteAddress ?? '?';
   const now = Date.now();
   const e = authFails.get(ip);
@@ -165,6 +178,20 @@ function authThrottled(req: IncomingMessage): boolean {
   if (authFails.size > 500) authFails.clear(); // tetto memoria su flood multi-IP
   return false;
 }
+// Helper route protette: 429 se strozzato (senza autenticare), Auth o null
+// con registrazione del fallimento.
+function authedOr429(req: IncomingMessage, res: ServerResponse): Auth | null {
+  if (authThrottledPeek(req)) { json(res, 429, { e: 'troppi tentativi' }); return null; }
+  const auth = authed(req);
+  if (!auth) {
+    if (recordAuthFail(req)) json(res, 429, { e: 'troppi tentativi' });
+    else json(res, 401, { e: 'token mancante o errato' });
+  }
+  return auth;
+}
+// Binding obbligatorio per media/SSE (Fase 1.1): un device pairato ma non
+// legato a un profilo non scarica la libreria né riceve broadcast.
+const boundOrAdmin = (auth: Auth): boolean => auth.admin || auth.userId != null;
 
 // Profilo dichiarato dal client via X-MH-User (o ?user= per SSE/EventSource):
 // vale SOLO per il token condiviso admin — con un device token il profilo è
@@ -232,6 +259,9 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
 
 // /media/audio|cover/:id con supporto Range (necessario per seek audio HTML5)
 function serveMedia(req: IncomingMessage, res: ServerResponse, kind: string, id: number): void {
+  if (mediaStreams >= MAX_MEDIA_STREAMS) { res.writeHead(429); res.end(); return; }
+  mediaStreams++;
+  res.on('close', () => { mediaStreams--; });
   const t = Number.isFinite(id) ? getTrack(id) : undefined;
   const fp = kind === 'audio' ? t?.filePath : t?.coverPath;
   if (!fp || !existsSync(fp)) { res.writeHead(404); res.end(); return; }
@@ -272,6 +302,9 @@ function serveMedia(req: IncomingMessage, res: ServerResponse, kind: string, id:
 // /media/gs?u=<b64>: relay degli stream esterni per l'equalizzatore Web Audio.
 // Range e status passano intatti (seek); l'abort del client chiude l'upstream.
 async function serveGsRelay(req: IncomingMessage, res: ServerResponse, b64: string): Promise<void> {
+  if (mediaStreams >= MAX_MEDIA_STREAMS) { res.writeHead(429); res.end(); return; }
+  mediaStreams++;
+  res.on('close', () => { mediaStreams--; });
   const target = gsDecode(b64);
   if (!target) { res.writeHead(403); res.end(); return; }
   const ac = new AbortController();
@@ -322,20 +355,8 @@ function serveEvents(req: IncomingMessage, res: ServerResponse, uid: number | nu
   req.on('close', () => { clearInterval(hb); sseClients.delete(res); });
 }
 
-// Canali /api/call raggiungibili da un device NON ancora associato a un
-// profilo: servono al gate "Chi sei?" (lista, crea) e al claim stesso.
-const BOOTSTRAP_CHANNELS: ReadonlySet<string> = new Set([IPC.usersList, IPC.usersCreate]);
-// Canali che solo il codice condiviso del PC può chiamare da remoto: gestione
-// dispositivi, amministrazione profili altrui, apertura della finestra di
-// pairing (se un device potesse aprirla da solo, ri-legarsi a un altro
-// profilo non richiederebbe più un'azione sul PC).
-const ADMIN_ONLY_CHANNELS: ReadonlySet<string> = new Set([
-  IPC.deviceList, IPC.deviceRevoke, IPC.deviceRevokeAll, IPC.deviceSetUser, IPC.deviceRegister,
-  IPC.usersRemove, IPC.usersRename, IPC.pairingOpen, IPC.pairingCode,
-  // remoteInfo() restituisce settings.remoteToken (la credenziale admin) —
-  // senza il gate qualunque device token diventava admin con una chiamata.
-  IPC.remoteInfo,
-]);
+// Classificazione canali: allowlist con livelli in remoteGuards.ts
+// (bootstrap/device/admin, default-deny). Qui si applica soltanto.
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://x');
@@ -383,7 +404,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth):
   if (url.pathname === '/api/prefs' && (req.method === 'PUT' || req.method === 'POST')) {
     const u = uidFor(false);
     if (u == null) { json(res, 401, { e: 'profilo non valido' }); return; }
-    const body = await readBody(req);
+    const body = await readBody(req, 300_000);
     // Solo il namespace condiviso: un client autenticato non deve poter
     // scrivere chiavi arbitrarie nella tabella prefs
     if (body && typeof body.k === 'string' && body.k.startsWith('mh-pref-')) {
@@ -401,11 +422,22 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth):
     if (u == null) { json(res, 401, { e: 'profilo non valido' }); return; }
     const name = safeUploadName(url.searchParams.get('name'));
     if (!name) { json(res, 400, { e: 'file audio non valido' }); return; }
+    // Pre-check dimensione/spazio (Fase 1.5): niente scritture destinate a
+    // fallire a metà o a riempire il disco del PC-server.
+    const declared = Number(req.headers['content-length'] ?? NaN);
+    if (Number.isFinite(declared) && declared > 400_000_000) { json(res, 413, { e: 'upload troppo grande' }); return; }
+    try {
+      const fsStat = statfsSync(app.getPath('userData'));
+      if (fsStat.bavail * fsStat.bsize < 1_000_000_000) { json(res, 507, { e: 'spazio disco insufficiente sul PC' }); return; }
+    } catch { /* statfs non disponibile: vale il cap per-file */ }
     // Il nome del file temporaneo è il nome originale (serve al fallback
     // "Artista - Titolo" dell'import): due upload omonimi in parallelo (due
     // telefoni, doppio tap) si sarebbero scritti sopra a vicenda.
     const lockKey = name.toLowerCase();
     if (uploadsInFlight.has(lockKey)) { json(res, 409, { e: 'upload dello stesso file già in corso' }); return; }
+    // Concorrenza upload (Fase 1.5): max 2 trasferimenti insieme — ognuno
+    // scrive fino a 400MB su disco, senza tetto un loop riempie il PC.
+    if (uploadsInFlight.size >= 2) { json(res, 429, { e: 'troppi upload in corso' }); return; }
     uploadsInFlight.add(lockKey);
     const dir = join(app.getPath('userData'), 'imports');
     const tmp = join(dir, name);
@@ -418,6 +450,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth):
       // qualunque download del PC) e SENZA un secondo evento 'download' —
       // il segnale di gusto lo ha già mandato il telefono al momento del tap.
       const vid = url.searchParams.get('vid');
+      if (vid && !isVideoId(vid)) { json(res, 400, { e: 'videoId non valido' }); return; }
       if (vid) {
         const dur = Number(url.searchParams.get('dur') ?? 0) || undefined;
         const r = await importPhoneCopy(tmp, {
@@ -443,12 +476,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth):
   if (url.pathname === '/api/call' && req.method === 'POST') {
     const body = await readBody(req);
     const c = body?.c;
-    // Canali che agiscono sul file system / desktop del PC: mai da remoto.
-    // library:import con path arbitrari farebbe leggere file qualsiasi del PC
-    // a ffprobe; shell:openPath aprirebbe finestre Explorer sul PC host.
-    // appUpdateInstall riavvierebbe il PC-server sotto i piedi di tutti i client.
-    const remoteDenied: ReadonlySet<string> = new Set([IPC.libraryImport, IPC.openFolder, IPC.appUpdateInstall]);
-    if (c && remoteDenied.has(c)) { json(res, 403, { e: 'non consentito da remoto' }); return; }
+    // Allowlist default-deny (Fase 1.1): canale non classificato (desktop-only,
+    // eventi broadcast, ignoto) → 403. Livello admin → solo codice condiviso.
+    // Il livello device richiede il binding, con claim implicito legacy sotto.
+    const level = remoteChannelLevel(c);
+    if (!level) { json(res, 403, { e: 'non consentito da remoto' }); return; }
+    if (level === 'admin' && !auth.admin) { json(res, 403, { e: 'solo dal PC' }); return; }
     // Canali dispositivo: hanno bisogno del contesto auth (il device che
     // chiama), non solo di `u` — per questo non stanno nella mappa handlers.
     if (c === IPC.deviceWhoami) {
@@ -481,12 +514,18 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth):
       }
       return;
     }
+    const u = uidFor(level === 'bootstrap');
+    if (u == null) { json(res, 401, { e: 'profilo non valido' }); return; }
+    if (!canRemoteCall(c, { admin: auth.admin, bound: auth.userId != null })) {
+      json(res, 403, { e: 'non consentito da remoto' }); return;
+    }
+    let args = Array.isArray(body?.a) ? [...body!.a] : [];
+    // Validazione runtime argomenti (Fase 1.2): forme ostili rifiutate prima
+    // dell'handler, TrackRef sanitizzati (niente filePath dal client).
+    try { args = validateChannelArgs(c as string, args); }
+    catch { json(res, 400, { e: 'argomenti non validi' }); return; }
     const fn = typeof c === 'string' ? handlers[c] : undefined;
     if (!fn) { json(res, 404, { e: 'metodo sconosciuto' }); return; }
-    if (ADMIN_ONLY_CHANNELS.has(c as string) && !auth.admin) { json(res, 403, { e: 'solo dal PC' }); return; }
-    const u = uidFor(BOOTSTRAP_CHANNELS.has(c as string));
-    if (u == null) { json(res, 401, { e: 'profilo non valido' }); return; }
-    const args = Array.isArray(body?.a) ? [...body!.a] : [];
     // Impostazioni che toccano il PC fisico o la sua sicurezza: solo dal
     // desktop. updateUrl in mano a un client col token = il PC installerebbe
     // un EXE arbitrario; currentUser aggirerebbe users:setCurrent (desktop-only).
@@ -518,8 +557,16 @@ function readBodyToFile(req: IncomingMessage, file: string, max: number): Promis
     const out = createWriteStream(file);
     let got = 0;
     let done = false;
-    const finish = (ok: boolean) => { if (done) return; done = true; if (!ok) { req.unpipe(out); out.destroy(); } resolve(ok); };
-    req.on('data', (d: Buffer) => { got += d.length; if (got > max) { finish(false); req.destroy(); } });
+    // Timeout di stallo (Fase 1.5): un upload che smette di inviare byte non
+    // tiene occupati slot e file temporaneo per sempre.
+    let stall = setTimeout(() => { finish(false); req.destroy(); }, 30_000);
+    const finish = (ok: boolean) => { if (done) return; done = true; clearTimeout(stall); if (!ok) { req.unpipe(out); out.destroy(); } resolve(ok); };
+    req.on('data', (d: Buffer) => {
+      got += d.length;
+      clearTimeout(stall);
+      stall = setTimeout(() => { finish(false); req.destroy(); }, 30_000);
+      if (got > max) { finish(false); req.destroy(); }
+    });
     req.on('error', () => finish(false));
     req.on('aborted', () => finish(false));
     out.on('error', () => finish(false));
@@ -552,8 +599,17 @@ function cleanImportTemp(): void {
 function readBody(req: IncomingMessage, max = 5_000_000): Promise<{ c?: string; a?: unknown[]; k?: string; v?: unknown; name?: string; code?: string } | null> {
   return new Promise((resolve) => {
     let data = '';
-    req.on('data', (d) => { data += d; if (data.length > max) req.destroy(); });
+    // Stall-timeout: un body JSON che smette di arrivare non tiene la
+    // connessione appesa (slowloris su /api/call).
+    let stall = setTimeout(() => { req.destroy(); resolve(null); }, 30_000);
+    req.on('data', (d) => {
+      data += d;
+      clearTimeout(stall);
+      stall = setTimeout(() => { req.destroy(); resolve(null); }, 30_000);
+      if (data.length > max) req.destroy();
+    });
     req.on('end', () => {
+      clearTimeout(stall);
       try { resolve(JSON.parse(data || '{}')); } catch { resolve(null); }
     });
     req.on('error', () => resolve(null));
@@ -588,9 +644,14 @@ export function startRemoteServer(): void {
   server = createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://x');
     try {
-      // CORS: l'app Android/WebView ha origine http://localhost — serve il
-      // cross-origin verso il PC. L'auth resta il token, quindi '*' è ok.
-      res.setHeader('Access-Control-Allow-Origin', '*');
+      // CORS ristretto (Fase 1.4): solo UI servita dal PC e WebView
+      // Capacitor (http://localhost) possono LEGGERE le risposte. Una pagina
+      // web arbitraria sulla LAN non legge più /pair né le API.
+      const origin = req.headers.origin;
+      if (typeof origin === 'string' && corsOriginAllowed(origin, req.headers.host)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      }
       // Le pagine servite da qui caricano thumbnail esterne (i.ytimg.com):
       // niente Referer — la URL del documento può contenere il token di
       // pairing e comunque YouTube non deve sapere quale PC serve la UI.
@@ -602,33 +663,41 @@ export function startRemoteServer(): void {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
       if (req.method === 'OPTIONS') {
+        if (typeof origin === 'string' && !corsOriginAllowed(origin, req.headers.host)) {
+          res.writeHead(403); res.end(); return;
+        }
         res.writeHead(204, {
           'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, X-MH-Token, X-MH-User',
+          'Access-Control-Allow-Headers': 'Content-Type, X-MH-Token, X-MH-User, X-MH-Pair',
           'Access-Control-Max-Age': '86400',
         });
         res.end();
         return;
       }
       if (u.pathname === '/api/events') {
-        const auth = authed(req);
-        if (!auth) { if (authThrottled(req)) { json(res, 429, { e: 'troppi tentativi' }); } else { res.writeHead(401); res.end(); } return; }
-        // Il profilo del client SSE decide quali broadcast per-utente riceve
-        // (admin → tutti; device non associato → solo quelli senza `u`)
-        serveEvents(req, res, auth.admin ? null : (auth.userId ?? -1));
+        const auth = authedOr429(req, res);
+        if (!auth) return;
+        // Binding obbligatorio: device non associato niente SSE (Fase 1.1)
+        if (!boundOrAdmin(auth)) { json(res, 403, { e: 'profilo non associato' }); return; }
+        if (sseClients.size >= MAX_SSE_CLIENTS) { json(res, 429, { e: 'troppi client eventi' }); return; }
+        serveEvents(req, res, auth.admin ? null : auth.userId);
         return;
       }
       // Relay CORS per l'equalizzatore: gli stream googlevideo non mandano
       // Access-Control-Allow-Origin → MediaElementSource li silenzierebbe.
       // Allowlist in gsDecode (googlevideo/audius): mai proxy aperto.
       if (u.pathname === '/media/gs') {
-        if (!authed(req)) { if (authThrottled(req)) { json(res, 429, { e: 'troppi tentativi' }); } else { res.writeHead(401); res.end(); } return; }
+        const auth = authedOr429(req, res);
+        if (!auth) return;
+        if (!boundOrAdmin(auth)) { json(res, 403, { e: 'profilo non associato' }); return; }
         void serveGsRelay(req, res, u.searchParams.get('u') ?? '');
         return;
       }
       const m = /^\/media\/(audio|cover)\/(\d+)$/.exec(u.pathname);
       if (m) {
-        if (!authed(req)) { if (authThrottled(req)) { json(res, 429, { e: 'troppi tentativi' }); } else { res.writeHead(401); res.end(); } return; }
+        const auth = authedOr429(req, res);
+        if (!auth) return;
+        if (!boundOrAdmin(auth)) { json(res, 403, { e: 'profilo non associato' }); return; }
         serveMedia(req, res, m[1], parseInt(m[2], 10));
         return;
       }
@@ -638,6 +707,11 @@ export function startRemoteServer(): void {
       // fuori è 403, così il telefono distingue "PC giusto, finestra chiusa"
       // da "host che non è MasterHype" (404/conn refused/captive portal).
       if (u.pathname === '/pair' && req.method === 'POST') {
+        // Header custom + Origin ammessa (Fase 1.4): una pagina web ostile
+        // durante la finestra di pairing non può leggere il device token.
+        if (!pairRequestAllowed(req.headers, req.headers.host)) {
+          json(res, 403, { e: 'pairing chiuso' }); return;
+        }
         void readBody(req, 4096).then((body) => {
           // Client sparito (o corpo oltre il tetto → socket distrutto): niente
           // pairing — si consumerebbe una consegna della finestra e resterebbe
@@ -667,12 +741,8 @@ export function startRemoteServer(): void {
         return;
       }
       if (u.pathname.startsWith('/api/')) {
-        const auth = authed(req);
-        if (!auth) {
-          const throttled = authThrottled(req);
-          json(res, throttled ? 429 : 401, { e: throttled ? 'troppi tentativi' : 'token mancante o errato' });
-          return;
-        }
+        const auth = authedOr429(req, res);
+        if (!auth) return;
         // /api/info è il probe di salute: NON valida il profilo — un client con
         // device non associato/profilo eliminato deve comunque scoprire che il
         // PC è vivo (poi le chiamate dati rispondono 401 → scelta profilo).

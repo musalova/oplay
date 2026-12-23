@@ -512,8 +512,8 @@
     `device:register`: legato a UN `user_id`. Il profilo della richiesta è il
     BINDING — `X-MH-User` viene IGNORATO; la risposta porta `X-MH-Bound-User`
     così il client ri-allinea `conf.user` se il PC ha riassegnato il device.
-    `user_id NULL` = pairato ma non associato: può solo `users:list`/`users:create`
-    (BOOTSTRAP_CHANNELS) e `device:claim`. Gli orfani inattivi >30gg vengono
+    `user_id NULL` = pairato ma non associato: può solo `users:list`,
+    `device:claim` e `device:whoami` (livello bootstrap, Fase 1.1). Gli orfani inattivi >30gg vengono
     potati dalla manutenzione (un pairing abbandonato non resta valido). Un
     device non legato che chiama un
     canale dati con `X-MH-User` valido fa claim IMPLICITO (compatibilità con
@@ -526,7 +526,7 @@
     via `device:setUser`. Revoca = `device:revoke` (DELETE dalla tabella → 401).
     Eliminare un profilo slega i suoi device (`unbindUserDevices`) → tornano
     "da associare", NON ri-pairing.
-- `users:setCurrent` è desktop-only (NON nella mappa handlers → 404 da remoto);
+- `users:setCurrent` è desktop-only (allowlist remota → 403 da remoto);
   il profilo di un dispositivo remoto è il binding del suo token — `conf.user`
   sul client è solo cache/UI, riallineata da `X-MH-Bound-User`.
 - Header `X-MH-User` inesistente/non numerico → 401 'profilo non valido' sulle
@@ -554,7 +554,7 @@
   ritrovarsi il codice admin in `mh-settings-cache`). Il placeholder è
   strippato in `sanitizeRemoteSettings` — un salva-impostazioni dal telefono
   non può sovrascrivere il segreto vero col placeholder. `remote:info`
-  (espone `token` per il QR desktop) è in `ADMIN_ONLY_CHANNELS`. Se si
+  (espone `token` per il QR desktop) è livello admin nell'allowlist. Se si
   aggiunge un campo segreto a Settings va messo in SECRET_SETTINGS.
 - Timeout per-canale (`CALL_TIMEOUTS` in renderer/remote.ts): 10s default decide
   "PC morto"; i canali che fan-out sul PC (search 40s, rec:*/trends 45s,
@@ -575,8 +575,20 @@
   -NotAfter (Get-Date).AddYears(5) -TextExtension
   @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')`. Senza la
   sezione signtoolOptions electron-builder ≥26.18 salta la firma in silenzio.
-- Canali che agiscono sul PC fisico sono bloccati da remoto (deny-list in remote.ts):
-  `lib:import` (path arbitrari), `sys:openFolder` (finestre Explorer sull'host).
+- **Allowlist canali remoti con livelli** (`remoteGuards.ts`, Fase 1.1):
+  `REMOTE_CHANNEL_LEVELS` classifica OGNI canale IPC come bootstrap/device/
+  admin; i non classificati e i `DESKTOP_ONLY_CHANNELS` (`lib:import`,
+  `sys:openFolder`, eventi, `app:updInstall`, `users:setCurrent`…) sono
+  default-deny 403 da remoto, admin incluso. Burn/erase, `lib:remove`
+  globale, gestione coda download, export su disco, `app:updCheck`,
+  `users:create` sono admin: un device token bound NON li può chiamare.
+  Aggiungere un canale IPC senza classificarlo rompe
+  `tests/remote-allowlist.test.ts` (matrice canali×livelli) — è voluto.
+  `/media/*` e SSE richiedono binding (o admin): device non associato → 403.
+  CORS non è più `*`: Origin eco solo se same-host o localhost (Capacitor);
+  `/pair` richiede header `X-MH-Pair: 1` + Origin ammesso. Argomenti remoti
+  validati in `src/main/validate.ts` (TrackRef/videoId/limiti) prima degli
+  handler; settings validati tipi/range in `validateSettingsPatch`.
 - Eliminare un profilo: vietato il proprio (guard handler) e l'ultimo rimasto
   (guard servizio). `deleteUser` pulisce TUTTE le tabelle personali + prefs/picks.
 - Renderer: `myUserId()` in remote.ts (conf.user su remoto, 'mh-user' su desktop).
@@ -598,7 +610,7 @@
 
 ## Remoto / Android
 
-- Il PC è il server di casa: `src/main/remote.ts` (HTTP :48484, CORS aperto — l'auth
+- Il PC è il server di casa: `src/main/remote.ts` (HTTP :48484, CORS ristretto — l'auth
   è il token: codice condiviso admin `settings.remoteToken` OPPURE token per-device
   dalla tabella `devices`, vedi Multi-utente) e `src/main/handlers.ts` = mappa condivisa IPC↔HTTP
 - **Niente TLS su LAN — scelta documentata**: traffico in chiaro su 0.0.0.0.
@@ -1148,7 +1160,7 @@
   autoDownload + autoInstallOnAppQuit (si installa all'uscita dal tray), check a
   boot+20s e ogni 6h, MAI in dev (`!app.isPackaged` → phase 'disabled' onesto) e
   MAI durante una masterizzazione (installAppUpdate rifiuta se isBurning).
-  `app:updInstall` è desktop-only (deny-list remota: riavvia il PC-server).
+  `app:updInstall` è desktop-only (allowlist remota: riavvia il PC-server).
   Stato broadcast via `app:updEvent` → `useDesktopUpdate` + UpdateCard
   ("Più tardi" = installazione silenziosa alla prossima uscita).
 - **Dati locali standalone** (`renderer/src/localData.ts`): store per-profilo
@@ -1865,6 +1877,14 @@ lascia la web app (Safari o PWA Home-screen) muta o bloccata:
   download, attese playlist → tmp + fsync + rename. settings.json ha la copia
   `.bak` dell'ultimo avvio riuscito: un file troncato da un blackout ripiega
   lì invece di azzerare cartella libreria/chiavi/codice del PC.
+  **Segreti a riposo** (Fase 1.6): i `SECRET_SETTINGS` in settings.json/.bak
+  sono cifrati con Electron `safeStorage` (DPAPI su Windows), formato campo
+  `enc:v1:<base64>`; in memoria restano in chiaro. Migrazione automatica al
+  primo boot (principale E .bak riscritti cifrati). Fallback dichiarato:
+  cifratura non disponibile/basic_text → chiaro come prima. Copiare
+  settings.json su altro PC/utente NON migra i segreti (decifratura fallita
+  → segreto vuoto, token rigenerato). Downgrade a versioni pre-Fase1:
+  leggerebbero `enc:v1:…` come valore letterale.
 - **Server remoto**: codice admin confrontato con `timingSafeEqual` sugli
   sha256; `/pair` (unica route anonima) legge al massimo 4KB e non minta
   device se il client è sparito; upload omonimi in parallelo → 409.

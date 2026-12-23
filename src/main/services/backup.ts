@@ -66,76 +66,116 @@ export function exportBackup(u: number): BackupFile {
   };
 }
 
+// Cap import (Fase 1.5): ordini di grandezza sopra l'uso umano, coerenti col
+// body remoto da 5MB — un backup oltre questi limiti non è un backup, è un
+// vettore per riempire DB/coda download. Rifiuto intero, mai troncamento.
+export const BACKUP_CAPS = { taste: 20_000, remoteLikes: 10_000, playlists: 500, tracksPerPlaylist: 5_000, tracksTotal: 10_000 } as const;
+const VID_OK = /^[\w:.-]{1,128}$/; // chiave DB: niente slash/controlli; il formato stretto lo impone enqueue
+const capStr = (v: unknown, max: number): string | undefined =>
+  typeof v === 'string' && v.length <= max ? v : undefined;
+const capNum = (v: unknown, min: number, max: number): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined;
+const capThumb = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.length <= 2048 && v.startsWith('https://') ? v : undefined;
+
 // Merge, non sostituzione: i pesi si sommano (cap ±10), i like si uniscono,
 // le playlist vengono create solo se non esiste già una con lo stesso nome.
 // Tutto viene importato nel profilo `u` richiedente — anche un backup v1
 // (mono-utente) finisce nel profilo corrente.
+// Validazione completa PRIMA di scrivere + transazione unica (Fase 1.5):
+// un errore a metà non lascia più import parziale non auto-riparabile, e i
+// download dei mancanti partono DOPO il commit (side-effect non annullabili).
 export function importBackup(raw: unknown, u: number, onMissing?: MissingTrackFn): { taste: number; likes: number; playlists: number } {
   const b = raw as Partial<BackupFile>;
-  if (b?.app !== 'masterhype' || !Array.isArray(b.taste)) throw new Error('File di backup non valido');
+  if (!b || typeof b !== 'object' || b.app !== 'masterhype' || !Array.isArray(b.taste)) {
+    throw new Error('File di backup non valido');
+  }
+  const tasteIn = b.taste;
+  const likesIn = Array.isArray(b.remoteLikes) ? b.remoteLikes : [];
+  const playlistsIn = Array.isArray(b.playlists) ? b.playlists : [];
+  const tracksTotal = playlistsIn.reduce((n, p) => n + (Array.isArray(p?.tracks) ? p.tracks.length : 0), 0);
+  if (tasteIn.length > BACKUP_CAPS.taste || likesIn.length > BACKUP_CAPS.remoteLikes
+    || playlistsIn.length > BACKUP_CAPS.playlists || tracksTotal > BACKUP_CAPS.tracksTotal
+    || playlistsIn.some((p) => Array.isArray(p?.tracks) && p.tracks.length > BACKUP_CAPS.tracksPerPlaylist)) {
+    throw new Error('Backup troppo grande: supera i limiti di importazione');
+  }
   const db = getDb();
   let nTaste = 0, nLikes = 0, nPl = 0;
+  const missing: { plId: number; t: { videoId: string; title: string; artist: string; thumbnail?: string; durationS?: number }; pos: number }[] = [];
 
   const now = Date.now();
-  // Entrambi i lati decadono prima di sommarsi: lo stored all'ultimo segnale
-  // (decade fino a ora, come bumpTaste) e il peso del backup all'export —
-  // uno snapshot vecchio non deve resuscitare gusti al 100%.
-  const backupTs = typeof b.exportedAt === 'number' && b.exportedAt > 0 ? b.exportedAt : now;
+  const backupTs = typeof b.exportedAt === 'number' && Number.isFinite(b.exportedAt) && b.exportedAt > 0
+    ? Math.min(b.exportedAt, now) : now;
   const getTaste = db.prepare('SELECT weight, updated_at FROM taste_profile WHERE kind=? AND value=? AND user_id=?');
   const upTaste = db.prepare(
     `INSERT INTO taste_profile (kind, value, weight, updated_at, user_id) VALUES (?,?,?,?,?)
      ON CONFLICT(kind, value, user_id) DO UPDATE SET weight = excluded.weight, updated_at = excluded.updated_at`);
-  for (const t of b.taste) {
-    if (!t.kind || !t.value || typeof t.weight !== 'number') continue;
-    const prev = getTaste.get(t.kind, t.value, u) as { weight: number; updated_at: number } | undefined;
-    const w = (prev ? decayedWeight(prev.weight, prev.updated_at, now) : 0) + decayedWeight(t.weight, backupTs, now);
-    upTaste.run(t.kind, t.value, Math.max(-10, Math.min(10, w)), now, u); nTaste++;
-  }
-
-  // Brano già in libreria → like su track_likes (cuore subito visibile);
-  // assente o nel cestino → remote_likes, da cui addTrack lo raccoglie al
-  // (ri)download. Reimportare un backup vecchio DOPO aver scaricato il brano
-  // non lascia più un remote_like penzolante.
   const findTrack = db.prepare('SELECT id FROM tracks WHERE video_id=? AND deleted_at IS NULL');
   const insTrackLike = db.prepare('INSERT OR IGNORE INTO track_likes (track_id,user_id,ts) VALUES (?,?,?)');
   const insLike = db.prepare(
     `INSERT INTO remote_likes (video_id, title, artist, thumbnail, duration_s, ts, user_id)
      VALUES (?,?,?,?,?,?,?) ON CONFLICT(video_id, user_id) DO NOTHING`);
-  for (const l of b.remoteLikes ?? []) {
-    if (!l.videoId || !l.title || !l.artist) continue;
-    const t = findTrack.get(l.videoId) as { id: number } | undefined;
-    if (t) insTrackLike.run(t.id, u, l.ts ?? Date.now());
-    else insLike.run(l.videoId, l.title, l.artist, l.thumbnail ?? null, l.durationS ?? null, l.ts ?? Date.now(), u);
-    nLikes++;
-  }
-
   const findPl = db.prepare('SELECT id FROM playlists WHERE name=? AND kind=? AND user_id=?');
   const insPl = db.prepare('INSERT INTO playlists (name, kind, created_at, user_id) VALUES (?,?,?,?)');
   const insPt = db.prepare(
     `INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?,?,?)
      ON CONFLICT(playlist_id, track_id) DO NOTHING`);
-  for (const p of b.playlists ?? []) {
-    if (!p.name || !Array.isArray(p.tracks)) continue;
-    const kind = ['cd-audio', 'cd-mp3', 'lista'].includes(p.kind ?? '') ? p.kind! : 'lista';
-    const exist = findPl.get(p.name, kind, u) as { id: number } | undefined;
-    if (exist) continue; // stessa playlist già presente: non duplicare
-    const plId = (insPl.run(p.name, kind, Date.now(), u).lastInsertRowid as number);
-    let pos = 0;
-    for (const tr of p.tracks) {
-      // Tracce già in libreria: ricollegate subito. Le altre (backup portato su
-      // un PC nuovo, o fatto dal telefono) vengono scaricate e aggiunte al 'done'.
-      // pos avanza SEMPRE, anche per i mancanti: riserva il loro posto — il
-      // download che finisce in disordine si inserisce alla SUA posizione
-      // (con shift), non in coda: prima l'ordine della playlist importata
-      // si distruggeva ([A,B,C,D] con B,D da scaricare diventava A,C,B,D).
-      const myPos = pos++;
-      const t = tr.videoId ? findTrack.get(tr.videoId) as { id: number } | undefined : undefined;
-      if (t) insPt.run(plId, t.id, myPos);
-      else if (onMissing && tr.videoId && !tr.videoId.startsWith('local:') && tr.title && tr.artist) {
-        try { onMissing(plId, { videoId: tr.videoId, title: tr.title, artist: tr.artist, thumbnail: tr.thumbnail, durationS: tr.durationS }, myPos); } catch { /* */ }
-      }
+
+  db.exec('BEGIN');
+  try {
+    for (const t of tasteIn) {
+      const kind = capStr(t?.kind, 200);
+      const value = capStr(t?.value, 500);
+      const weight = capNum(t?.weight, -100, 100);
+      if (!kind || !value || weight === undefined) continue;
+      const prev = getTaste.get(kind, value, u) as { weight: number; updated_at: number } | undefined;
+      const w = (prev ? decayedWeight(prev.weight, prev.updated_at, now) : 0) + decayedWeight(weight, backupTs, now);
+      upTaste.run(kind, value, Math.max(-10, Math.min(10, w)), now, u); nTaste++;
     }
-    nPl++;
+    for (const l of likesIn) {
+      const videoId = typeof l?.videoId === 'string' && VID_OK.test(l.videoId) ? l.videoId : undefined;
+      const title = capStr(l?.title, 500);
+      const artist = capStr(l?.artist, 500);
+      if (!videoId || !title || !artist) continue;
+      const ts = capNum(l.ts, 0, now) ?? now;
+      const t = findTrack.get(videoId) as { id: number } | undefined;
+      if (t) insTrackLike.run(t.id, u, ts);
+      else insLike.run(videoId, title, artist, capThumb(l.thumbnail) ?? null, capNum(l.durationS, 0, 86400) ?? null, ts, u);
+      nLikes++;
+    }
+    for (const p of playlistsIn) {
+      const name = capStr(p?.name, 200);
+      if (!name || !Array.isArray(p.tracks)) continue;
+      const kind = ['cd-audio', 'cd-mp3', 'lista'].includes(p.kind ?? '') ? p.kind! : 'lista';
+      const exist = findPl.get(name, kind, u) as { id: number } | undefined;
+      if (exist) continue;
+      const plId = (insPl.run(name, kind, Date.now(), u).lastInsertRowid as number);
+      let pos = 0;
+      for (const tr of p.tracks) {
+        const myPos = pos++;
+        const videoId = typeof tr?.videoId === 'string' && VID_OK.test(tr.videoId) ? tr.videoId : undefined;
+        const t = videoId ? findTrack.get(videoId) as { id: number } | undefined : undefined;
+        if (t) insPt.run(plId, t.id, myPos);
+        else if (onMissing && videoId && !videoId.startsWith('local:')) {
+          const title = capStr(tr.title, 500);
+          const artist = capStr(tr.artist, 500);
+          if (title && artist) {
+            missing.push({
+              plId, pos: myPos,
+              t: { videoId, title, artist, thumbnail: capThumb(tr.thumbnail), durationS: capNum(tr.durationS, 0, 86400) },
+            });
+          }
+        }
+      }
+      nPl++;
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* niente da annullare */ }
+    throw e;
   }
+  // Download dei mancanti solo a import committato: un rollback non deve
+  // lasciare download accodati per playlist inesistenti.
+  if (onMissing) for (const m of missing) { try { onMissing(m.plId, m.t, m.pos); } catch { /* */ } }
   return { taste: nTaste, likes: nLikes, playlists: nPl };
 }

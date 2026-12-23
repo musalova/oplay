@@ -64,6 +64,14 @@ function loadConf(): RemoteConf | null {
   if (q && location.protocol.startsWith('http')) {
     let prev: RemoteConf | null = null;
     try { const s = localStorage.getItem(CONF_KEY); if (s) prev = JSON.parse(s) as RemoteConf; } catch { /* */ }
+    // ?token= NON sovrascrive un pairing esistente diverso (Fase 1.4): un
+    // link malevolo alla web app non deve sostituire base/token del device
+    // (DoS/confusione profilo). Primo pairing o stesso token: passa. Per
+    // ri-pairare con un codice nuovo si passa dal gate/flusso ?pair=.
+    if (prev?.token && prev.token !== q) {
+      history.replaceState(null, '', location.pathname);
+      return prev;
+    }
     const c: RemoteConf = { base: location.origin, token: q, alts: prev?.alts, user: prev?.user };
     try { localStorage.setItem(CONF_KEY, JSON.stringify(c)); } catch { /* */ }
     history.replaceState(null, '', location.pathname); // pulisce il token dalla barra
@@ -445,7 +453,7 @@ export async function redeemPairParam(): Promise<void> {
   try {
     const res = await fetch(`${location.origin}/pair`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1' },
       body: JSON.stringify({ name: deviceLabel(), code }),
     });
     const j = (await res.json().catch(() => null)) as { t?: unknown } | null;
@@ -574,7 +582,7 @@ export async function requestPair(base: string, name: string, code?: string): Pr
   try {
     const res = await fetch(`${base.replace(/\/+$/, '')}/pair`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MH-Pair': '1' },
       body: JSON.stringify({ name, code }),
       signal: ac.signal,
     });

@@ -16,5 +16,5 @@
       "@shared/*": ["./src/shared/*"]
     }
   },
-  "include": ["src", "electron.vite.config.ts", "tests"]
+  "include": ["src", "electron.vite.config.ts", "capacitor.config.ts", "vitest.config.ts", "tests"]
 }

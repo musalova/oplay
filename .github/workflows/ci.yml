@@ -20,18 +20,23 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
+      - name: Typecheck relay cloud
+        run: npx tsc -p tsconfig.cloud.json
       - name: Lint
-        run: npx eslint .
-      - name: Tests
-        run: npx vitest run
+        run: npm run lint
+      # Test + coverage main/shared con soglie informative (vitest.config.ts)
+      - name: Tests + coverage
+        run: npx vitest run --coverage
       - name: Build (main + preload + renderer)
         run: npm run build
       # Le dipendenze che finiscono nel prodotto devono restare a 0
@@ -43,18 +48,23 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - run: npm ci && npm run build
       - name: Sync Capacitor (genera cordova.variables.gradle e assets)
         run: npx cap sync android
-      - name: Compila il plugin nativo (MediaSession, PlaybackService)
+      # assembleRelease senza keystore.properties = APK unsigned: in CI
+      # serve a verificare packaging/risorse/manifest, non a distribuire.
+      - name: Assemble release (unsigned) + lint Android
         working-directory: android
-        run: ./gradlew.bat :app:compileReleaseJavaWithJavac --no-daemon
+        run: ./gradlew.bat :app:assembleRelease :app:lintRelease --no-daemon

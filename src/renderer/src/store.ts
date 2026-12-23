@@ -1086,7 +1086,12 @@ export const useApp = create<AppState>((set, get) => ({
       let coverUrl = lib.id != null && lib.id > 0 && isOnline() ? mediaUrl('cover', lib.id) : undefined;
       coverUrl ??= await resolveLargeArt(t.thumbnail, t.videoId).catch(() => t.thumbnail);
       if (coverUrl) {
-        try { const c = await fetch(coverUrl); if (c.ok) cover = await c.blob(); } catch { /* */ }
+        try {
+          const c = await fetch(coverUrl, { signal: AbortSignal.timeout(10_000) });
+          // Cap cover (Fase 1.3): una thumbnail ostile/enorme non deve
+          // finire in IndexedDB sul telefono.
+          if (c.ok) { const b = await c.blob(); if (b.size <= 2_000_000) cover = b; }
+        } catch { /* */ }
       }
       const meta = {
         ...t, id: pid, filePath: lib.filePath ?? '',

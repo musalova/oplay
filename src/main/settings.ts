@@ -1,10 +1,11 @@
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 import { join } from 'path';
-import { mkdirSync, existsSync, readdirSync, rmdirSync, renameSync } from 'fs';
+import { mkdirSync, existsSync, readdirSync, rmdirSync, renameSync, unlinkSync } from 'fs';
 import { randomBytes } from 'crypto';
-import type { Settings } from '../shared/types';
+import { SECRET_SETTINGS, type Settings } from '../shared/types';
 import { writeFileAtomic, readJsonWithBackup, snapshotBackup } from './fsAtomic';
 import { planLibraryMigration } from './libMigration';
+import { validateSettingsPatch } from './validate';
 
 let settings: Settings;
 
@@ -47,14 +48,77 @@ const defaults = (): Settings => ({
 // riscritto interamente a ogni salvataggio — cresceva per sempre. Il filtro
 // vale anche per il file letto al boot: le chiavi piantate in passato muoiono
 // al primo avvio.
-let knownKeys: Set<string> | undefined;
-const pickKnown = (obj: unknown): Partial<Settings> => {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
-  knownKeys ??= new Set(Object.keys(defaults()));
-  const out: Record<string, unknown> = {};
-  for (const k of Object.keys(obj)) if (knownKeys.has(k)) out[k] = (obj as Record<string, unknown>)[k];
-  return out as Partial<Settings>;
+// Whitelist chiavi + validazione tipi/range (validate.ts): un patch remoto
+// con valori avvelenati (audioQuality oggetto, remotePort stringa…) non si
+// persiste più — prima rompeva Innertube/ffmpeg a ogni boot finché non si
+// editava settings.json a mano. Vale anche per il file letto al boot.
+const pickKnown = (obj: unknown): Partial<Settings> => validateSettingsPatch(obj);
+
+// ---- Segreti a riposo con safeStorage (Fase 1.6) ----
+// In memoria e verso i consumatori i segreti restano in chiaro; SOLO la
+// serializzazione su settings.json li cifra (DPAPI su Windows, keychain su
+// macOS, keyring su Linux). Formato per campo: enc:v1:<base64>. Fallback
+// dichiarato: cifratura non disponibile (o backend basic_text) → chiaro come
+// prima, mai boot rotto. Decifratura fallita (userData copiato su altro
+// PC/utente) → segreto vuoto: token rigenerato, account da riconnettere.
+export interface SecretCrypto {
+  available(): boolean;
+  encrypt(plain: string): string; // ritorna base64
+  decrypt(b64: string): string;
+}
+const realCrypto: SecretCrypto = {
+  available: () => {
+    try {
+      if (typeof safeStorage?.isEncryptionAvailable !== 'function') return false;
+      if (!safeStorage.isEncryptionAvailable()) return false;
+      const backend = (safeStorage as { getSelectedStorageBackend?: () => string })
+        .getSelectedStorageBackend?.();
+      return backend !== 'basic_text';
+    } catch { return false; }
+  },
+  encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+  decrypt: (b64) => safeStorage.decryptString(Buffer.from(b64, 'base64')),
 };
+const ENC_PREFIX = 'enc:v1:';
+
+export function serializeSettings(s: Settings, crypto: SecretCrypto = realCrypto): string {
+  const out: Record<string, unknown> = { ...s };
+  if (crypto.available()) {
+    for (const k of SECRET_SETTINGS) {
+      const v = out[k];
+      if (typeof v === 'string' && v && !v.startsWith(ENC_PREFIX)) {
+        try { out[k] = ENC_PREFIX + crypto.encrypt(v); } catch { /* fallback chiaro */ }
+      }
+    }
+  }
+  return JSON.stringify(out, null, 2);
+}
+
+export function deserializeSettings(
+  raw: unknown,
+  crypto: SecretCrypto = realCrypto,
+): { value: Record<string, unknown>; hadPlaintextSecrets: boolean } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { value: {}, hadPlaintextSecrets: false };
+  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
+  let hadPlaintextSecrets = false;
+  for (const k of SECRET_SETTINGS) {
+    const v = out[k];
+    if (typeof v !== 'string' || !v) continue;
+    if (v.startsWith(ENC_PREFIX)) {
+      try { out[k] = crypto.decrypt(v.slice(ENC_PREFIX.length)); }
+      catch { out[k] = ''; } // altro PC/utente: segreto perso, non crash
+    } else hadPlaintextSecrets = true;
+  }
+  return { value: out, hadPlaintextSecrets };
+}
+
+function persistSettings(file: string): void {
+  writeFileAtomic(file, serializeSettings(settings));
+  // Anche il .bak deve essere la copia cifrata: un .bak pre-migrazione in
+  // chiaro vanificherebbe la cifratura del principale.
+  snapshotBackup(file);
+}
+
 
 // Rinomina della cartella musica decisa in initSettings ma con rewrite dei
 // file_path ancora da eseguire (il DB non è aperto a quel punto: lo consuma
@@ -73,12 +137,17 @@ export function initSettings(): Settings {
   // File corrotto (blackout a metà scrittura, disco pieno): si ripiega sulla
   // copia dell'ultimo avvio riuscito invece di azzerare tutto — cartella
   // libreria, chiavi Spotify/Last.fm e codice del PC sopravvivono.
+  try { unlinkSync(`${file}.tmp`); } catch { /* residuo di scrittura interrotta */ }
   const loaded = readJsonWithBackup<unknown>(file);
-  const saved = loaded && loaded.value && typeof loaded.value === 'object' && !Array.isArray(loaded.value)
-    ? loaded.value as Partial<Settings> : {};
+  // Decifra PRIMA di validare: i blob enc:v1: superano i cap di lunghezza
+  // delle chiavi in chiaro e verrebbero scartati dalla validazione.
+  const { value: savedRaw, hadPlaintextSecrets } = deserializeSettings(loaded?.value);
+  const saved = savedRaw as Partial<Settings>;
   settings = { ...defaults(), ...pickKnown(saved) };
-  if (loaded?.fromBackup) writeFileAtomic(file, JSON.stringify(settings, null, 2)); // ripara il principale
-  else if (loaded) snapshotBackup(file);
+  if (loaded?.fromBackup) persistSettings(file); // ripara il principale
+  else if (loaded && hadPlaintextSecrets && realCrypto.available()) {
+    persistSettings(file); // migrazione: principale e .bak cifrati
+  } else if (loaded) snapshotBackup(file);
   // Migrazione identità MasterHype→OPLAY: la musica scaricata viveva in
   // Musica\MasterHype. Vale solo per chi non ha MAI personalizzato la cartella
   // (chi l'ha scelta a mano la tiene, com'è giusto). La rinomina è istantanea
@@ -114,11 +183,11 @@ export function initSettings(): Settings {
           pendingLibRewrite = { from: legacyLib, to: freshLib };
           if (settings.libraryDir === legacyLib) {
             settings.libraryDir = freshLib; // legacy materializzato: ripunta alla cartella nuova
-            writeFileAtomic(file, JSON.stringify(settings, null, 2));
+            persistSettings(file);
           }
         } catch {
           settings.libraryDir = legacyLib; // rename impossibile: si resta dove la musica c'è
-          writeFileAtomic(file, JSON.stringify(settings, null, 2));
+          persistSettings(file);
         }
       }
     } catch { /* stat fallita: niente migrazione, il default nuovo vale da sé */ }
@@ -128,7 +197,7 @@ export function initSettings(): Settings {
   // Token di pairing per il server LAN: generato una volta, poi stabile
   if (!settings.remoteToken) {
     settings.remoteToken = randomBytes(12).toString('base64url'); // 16 caratteri (96 bit): è la credenziale admin su HTTP LAN
-    writeFileAtomic(file, JSON.stringify(settings, null, 2));
+    persistSettings(file);
   }
   return settings;
 }
@@ -147,7 +216,7 @@ export function setSettings(patch: Partial<Settings>): Settings {
   const clean = pickKnown(patch);
   if (!Object.keys(clean).length) return settings; // solo chiavi ignote: niente da salvare
   settings = { ...settings, ...clean };
-  writeFileAtomic(join(app.getPath('userData'), 'settings.json'), JSON.stringify(settings, null, 2));
+  persistSettings(join(app.getPath('userData'), 'settings.json'));
   // Drive removibile assente: non deve far fallire il salvataggio delle altre opzioni
   if (clean.libraryDir) try { mkdirSync(settings.libraryDir, { recursive: true }); } catch { /* */ }
   try { onSettingsChanged(clean); } catch { /* hook non deve rompere il salvataggio */ }

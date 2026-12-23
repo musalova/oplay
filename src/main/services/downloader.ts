@@ -91,6 +91,25 @@ export function onDownloadDone(fn: (job: DownloadJob) => void): () => void {
   doneListeners.add(fn);
   return () => doneListeners.delete(fn);
 }
+// Listener "slot liberato" (done O error): serve a ri-accodare le attese
+// playlist rimandate per coda piena (Fase 1.5).
+const settledListeners = new Set<(job: DownloadJob) => void>();
+export function onDownloadSettled(fn: (job: DownloadJob) => void): () => void {
+  settledListeners.add(fn);
+  return () => settledListeners.delete(fn);
+}
+
+// Tetto coda (Fase 1.5): sopra il cap offline del telefono (300) e sopra un
+// bulk "scarica tutti" realistico; a 2 paralleli sono già ore di lavoro e
+// GB di MP3 potenziali. Senza tetto, enqueue remoti illimitati gonfiavano
+// download-queue.json (riscritto a ogni emit) e listJobs.
+export const MAX_QUEUE = 500;
+export class QueueFullError extends Error {
+  constructor() { super(`Coda download piena (${MAX_QUEUE}): riprova quando si libera`); }
+}
+export function pendingDownloads(): number {
+  return [...jobs.values()].filter((j) => !['done', 'error'].includes(j.status)).length;
+}
 
 // Coda persistente: i job non finiti sopravvivono a riavvio/aggiornamento
 // del PC (prima si perdevano in silenzio — anche quelli chiesti dal
@@ -112,7 +131,8 @@ export function restoreQueue(): number {
     const saved = JSON.parse(readFileSync(queueFile(), 'utf-8')) as { track: TrackRef; userId?: number }[];
     let n = 0;
     for (const s of Array.isArray(saved) ? saved : []) {
-      if (s?.track?.videoId) { enqueue(s.track, s.userId ?? 1); n++; }
+      // Restore: lavoro già accettato in passato, bypassa il cap coda
+      if (s?.track?.videoId) { try { enqueue(s.track, s.userId ?? 1, { bypassCap: true }); n++; } catch { /* track invalida nel file coda */ } }
     }
     return n;
   } catch { return 0; }
@@ -122,7 +142,10 @@ function emit(job: DownloadJob): void {
   notify(IPC.downloadEvent, { ...job });
   persistQueue();
   if (job.status === 'done') for (const fn of doneListeners) { try { fn({ ...job }); } catch { /* listener non deve rompere la coda */ } }
-  if (job.status === 'done' || job.status === 'error') pruneFinished();
+  if (job.status === 'done' || job.status === 'error') {
+    pruneFinished();
+    for (const fn of settledListeners) { try { fn({ ...job }); } catch { /* */ } }
+  }
 }
 
 // L'app vive nel tray per settimane: senza tetto i job finiti restavano in
@@ -175,7 +198,12 @@ export function clearFinished(): number {
   return n;
 }
 
-export function enqueue(track: TrackRef, u = 1): DownloadJob {
+export function enqueue(track: TrackRef, u = 1, opts?: { bypassCap?: boolean }): DownloadJob {
+  // Difesa in profondità: videoId fuori formato non entra in URL yt-dlp né
+  // in path cover (traversal via ../../ nel nome file copertina).
+  if (!/^[A-Za-z0-9_-]{11}$/.test(track?.videoId ?? '') && !/^audius:[\w-]{1,64}$/.test(track?.videoId ?? '')) {
+    throw new Error('videoId non valido');
+  }
   // Già in coda o in lavorazione: riusa il job esistente
   const active = [...jobs.values()].find(
     (j) => j.track.videoId === track.videoId && !['done', 'error'].includes(j.status));
@@ -186,6 +214,7 @@ export function enqueue(track: TrackRef, u = 1): DownloadJob {
     // Job sintetico "done": niente emit (evita il toast "Scaricato" spurio) e niente riga in Download
     return { id: randomUUID(), track, status: 'done', percent: 100, filePath: existing.filePath };
   }
+  if (!opts?.bypassCap && pendingDownloads() >= MAX_QUEUE) throw new QueueFullError();
   const job: DownloadJob = { id: randomUUID(), track, status: 'queued', percent: 0, userId: u };
   jobs.set(job.id, job);
   queue.push(job.id);
@@ -604,7 +633,7 @@ export async function importPhoneCopy(
   srcPath: string,
   meta: { videoId: string; title?: string; artist?: string; durationS?: number },
 ): Promise<{ id: number; created: boolean } | null> {
-  if (!meta.videoId) return null;
+  if (!/^[A-Za-z0-9_-]{11}$/.test(meta.videoId ?? '')) return null;
   // Già in libreria col vero videoId (scaricato sul PC nel frattempo, o
   // upload ripetuto): la copia è ridondante — si risponde l'id esistente.
   const existing = findByVideoId(meta.videoId);

@@ -33,7 +33,12 @@ export default function QrScanner({ onCode, onClose }: { onCode: (text: string) 
         return;
       }
       const v = videoRef.current;
-      if (!alive || !v) return;
+      if (!alive || !v) {
+        // Smontato mentre getUserMedia era in volo: il cleanup è già girato
+        // con stream=null — senza questo stop la fotocamera restava accesa.
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       v.srcObject = stream;
       await v.play().catch(() => {});
       const canvas = document.createElement('canvas');
@@ -41,9 +46,12 @@ export default function QrScanner({ onCode, onClose }: { onCode: (text: string) 
       const loop = () => {
         if (!alive) return;
         if (v.videoWidth && ctx) {
-          canvas.width = v.videoWidth;
-          canvas.height = v.videoHeight;
-          ctx.drawImage(v, 0, 0);
+          // Decode a max 640px di larghezza: jsQR a piena risoluzione 1280+
+          // brucia CPU/batteria senza migliorare la lettura di un QR vicino.
+          const scale = Math.min(1, 640 / v.videoWidth);
+          canvas.width = Math.round(v.videoWidth * scale);
+          canvas.height = Math.round(v.videoHeight * scale);
+          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
           const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
           if (code?.data) { alive = false; onCode(code.data); return; }

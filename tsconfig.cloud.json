@@ -1,0 +1,14 @@
+{
+  // Typecheck del relay Cloudflare (Fase 1.7): fuori dal tsconfig principale
+  // perché gira su workerd (niente Node/Electron), ma deve restare tipizzato.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["cloud/relay/src", "src/shared/updateFeed.ts"]
+}

@@ -415,7 +415,7 @@ export default function ConnectGate() {
                   <label className="block">
                     <span className="text-xs text-dim flex items-center gap-1.5 mb-1"><User size={12} /> Codice di pairing</span>
                     <input value={token} onChange={(e) => setToken(e.target.value)}
-                      placeholder="8 caratteri" autoCapitalize="off" autoCorrect="off"
+                      placeholder="codice mostrato sul PC" autoCapitalize="off" autoCorrect="off"
                       className="w-full bg-panel2 border border-line rounded-lg px-3 py-2.5 text-sm outline-none focus:border-accent font-mono tracking-widest" />
                   </label>
                   <button onClick={connect} disabled={busy}

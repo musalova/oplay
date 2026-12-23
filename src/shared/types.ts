@@ -168,6 +168,33 @@ export interface MhDevice {
   lastSeen: number;
 }
 
+// Impostazioni modificabili SOLO dal desktop: toccano il PC fisico o la sua
+// sicurezza (feed update = EXE arbitrario, token/porta, cartella libreria,
+// credenziali account, velocità masterizzazione, update strumenti).
+// Fonte unica main↔renderer: il server le strippa in scrittura da remoto
+// (remoteGuards), il telefono non le accoda nemmeno offline (pendingSync).
+export const DESKTOP_ONLY_SETTINGS = [
+  'updateUrl', 'autoUpdateApp', 'libraryDir', 'currentUser',
+  'remoteEnabled', 'remotePort', 'remoteToken', 'autostart',
+  'keepAwake', // tocca lo stato fisico del PC: un device remoto non decide la sospensione
+  'spotifyClientId', 'autoUpdateTools', 'burnSpeed',
+] as const;
+
+// Credenziali che non devono MAI lasciare il PC: remoteToken è la credenziale
+// admin (chi la legge scala a admin), le chiavi Spotify/Last.fm sono segreti
+// dell'account. Niente in risposte API remote, localStorage o backup device.
+export const SECRET_SETTINGS = [
+  'remoteToken', 'spotifyClientSecret', 'spotifyRefreshToken', 'lastfmApiKey',
+] as const;
+
+// Copia delle Settings sicura da persistere sul dispositivo (cache offline):
+// segreti svuotati — la forma resta Settings, i valori veri restano sul PC.
+export function settingsForLocalCache(s: Settings): Settings {
+  const out = { ...s };
+  for (const k of SECRET_SETTINGS) out[k] = '';
+  return out;
+}
+
 export interface Settings {
   libraryDir: string;
   audioQuality: '320' | '256' | '192';

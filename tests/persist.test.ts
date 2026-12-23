@@ -242,4 +242,13 @@ describe('queueSettings — patch impostazioni offline', () => {
     expect(q).toHaveLength(1);
     expect(q[0].patch).toEqual({ audioQuality: '192', normalizeAudio: true });
   });
+  it('mai segreti/desktop-only nella coda locale', () => {
+    pending.queueSettings({
+      audioQuality: '256', remoteToken: 'x', spotifyClientSecret: 'sec',
+      spotifyRefreshToken: 'rt', lastfmApiKey: 'lfm', spotifyClientId: 'id',
+      autoUpdateTools: false, burnSpeed: 48,
+    });
+    const q = JSON.parse(LS.getItem('mh-pending-settings:u1')!) as { patch: Record<string, unknown> }[];
+    expect(q[0].patch).toEqual({ audioQuality: '256' });
+  });
 });

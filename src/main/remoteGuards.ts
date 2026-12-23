@@ -1,23 +1,13 @@
 // Guardie pure (niente electron) del server remoto — testabili in vitest.
-import { AUDIO_EXTS } from '../shared/types';
+import { AUDIO_EXTS, DESKTOP_ONLY_SETTINGS, SECRET_SETTINGS } from '../shared/types';
 
-// Impostazioni modificabili SOLO dal desktop: toccano il PC fisico o la sua
-// sicurezza. updateUrl da remoto = il PC installerebbe un EXE arbitrario;
-// currentUser aggirerebbe users:setCurrent; token/porta/server staccherebbero
-// gli altri dispositivi; libraryDir farebbe scrivere file ovunque.
-export const DESKTOP_ONLY_SETTINGS = [
-  'updateUrl', 'autoUpdateApp', 'libraryDir', 'currentUser',
-  'remoteEnabled', 'remotePort', 'remoteToken', 'autostart',
-  'keepAwake', // tocca lo stato fisico del PC: un device remoto non decide la sospensione
-] as const;
+export { DESKTOP_ONLY_SETTINGS, SECRET_SETTINGS };
 
-// Credenziali che non devono MAI lasciare il PC via API remota: remoteToken è
-// la credenziale admin (chi la legge scala a admin), le chiavi Spotify/Last.fm
-// sono segreti dell'account. Un device token qualunque leggeva settings:get
-// completo → privilege escalation totale.
-export const SECRET_SETTINGS = [
-  'remoteToken', 'spotifyClientSecret', 'spotifyRefreshToken', 'lastfmApiKey',
-] as const;
+// Le liste DESKTOP_ONLY_SETTINGS/SECRET_SETTINGS vivono in shared/types
+// (fonte unica col renderer). updateUrl da remoto = il PC installerebbe un
+// EXE arbitrario; currentUser aggirerebbe users:setCurrent; token/porta/
+// server staccherebbero gli altri dispositivi; libraryDir farebbe scrivere
+// file ovunque; le credenziali account si impostano solo dal desktop.
 
 // Placeholder mostrato al posto del segreto: la UI salva i campi così come li
 // riceve → in scrittura va strippato o sovrascriverebbe il segreto vero.
@@ -36,9 +26,9 @@ export function sanitizeRemoteSettings(patch: unknown): Record<string, unknown> 
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return {};
   const out: Record<string, unknown> = { ...(patch as Record<string, unknown>) };
   for (const k of DESKTOP_ONLY_SETTINGS) delete out[k];
-  // Il placeholder redatto non è un valore: ignorarlo (senza, un salva-
-  // impostazioni dal telefono sovrascriverebbe il segreto vero con '••••').
-  for (const k of SECRET_SETTINGS) if (out[k] === REDACTED) delete out[k];
+  // Segreti mai scrivibili da remoto, placeholder o valore vero che sia:
+  // un device pairato non sostituisce refresh token/chiavi dell'account.
+  for (const k of SECRET_SETTINGS) delete out[k];
   return out;
 }
 

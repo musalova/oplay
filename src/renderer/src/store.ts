@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { TrackRef, LibraryTrack, DownloadJob, BurnProgress, Settings, SuggestedTrack, RemoteLike, MhUser } from '../../shared/types';
+import { settingsForLocalCache } from '../../shared/types';
 import { api, isRemote, mediaUrl } from './api';
 import { primeAudioUnlock } from './audioUnlock';
 import { isOnline, myUserId, setLocalUserId, resyncWhen, isStandalone, remoteBase, remoteToken, claimProfile, watchClaimWindow, markPcFresh } from './remote';
@@ -269,12 +270,21 @@ export const useApp = create<AppState>((set, get) => ({
     try {
       const s = await api().settings.get();
       set({ settings: s });
-      try { localStorage.setItem('mh-settings-cache', JSON.stringify(s)); } catch { /* quota */ }
+      try { localStorage.setItem('mh-settings-cache', JSON.stringify(settingsForLocalCache(s))); } catch { /* quota */ }
     } catch {
       // Offline/non pairato: ultima copia vista (le impostazioni sono globali
       // del PC, non per-profilo); gli schermi usano comunque settings?.
       if (isRemote()) {
-        try { const c = localStorage.getItem('mh-settings-cache'); if (c) set({ settings: JSON.parse(c) as Settings }); } catch { /* */ }
+        try {
+          const c = localStorage.getItem('mh-settings-cache');
+          if (c) {
+            // Scrub: cache scritte da versioni vecchie possono contenere i
+            // segreti in chiaro — si riscrive ripulita e si usa quella.
+            const clean = settingsForLocalCache(JSON.parse(c) as Settings);
+            set({ settings: clean });
+            localStorage.setItem('mh-settings-cache', JSON.stringify(clean));
+          }
+        } catch { /* */ }
       }
     }
   },

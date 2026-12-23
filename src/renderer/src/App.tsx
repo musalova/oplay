@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { FolderInput, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useApp } from './store';
+import { settingsForLocalCache } from '../../shared/types';
 import { api, isRemote } from './api';
 import { isOnline, onConnectivity, onReconnected, retryNow, setLocalUserId, hasRemoteConf, pcFreshAt } from './remote';
 import { drainPending, pendingCount } from './pendingSync';
@@ -223,7 +224,7 @@ export default function App() {
     // mh-pref via remote:prefs:event. Il payload porta lo stato intero.
     const offSettings = api().settings.onEvent((s) => {
       useApp.setState({ settings: s });
-      try { localStorage.setItem('mh-settings-cache', JSON.stringify(s)); } catch { /* quota */ }
+      try { localStorage.setItem('mh-settings-cache', JSON.stringify(settingsForLocalCache(s))); } catch { /* quota */ }
     });
     // Rientro in Wi-Fi / PC riacceso: risincronizza preferenze e memoria
     // condivisa (libreria, like, tracklist CD, coda se il player è fermo).

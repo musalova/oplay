@@ -16,6 +16,7 @@ import { usePersistedState } from '../persist';
 import { ACCENTS, ACCENT_KEY, MOTION_KEY, applyAppearance, type AccentId } from '../appearance';
 import { displayTag } from '../../../shared/taste';
 import type { Settings, IssueStats, AppInfo, MhDevice } from '../../../shared/types';
+import { settingsForLocalCache } from '../../../shared/types';
 
 // Etichette leggibili per i tipi di evento della telemetria
 const KIND_LABEL: Record<string, string> = {
@@ -762,7 +763,7 @@ export default function Settings() {
   // dalla lista "Dispositivi collegati".
   const rotateToken = async () => {
     const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-    const t = Array.from(crypto.getRandomValues(new Uint8Array(6))).map((b) => abc[b & 63]).join('');
+    const t = Array.from(crypto.getRandomValues(new Uint8Array(12))).map((b) => abc[b & 63]).join(''); // 16 caratteri, come la generazione in settings.ts
     await save({ remoteToken: t });
     setConfirmRotate(false);
     loadRemote();
@@ -813,7 +814,7 @@ export default function Settings() {
         queueSettings(patch);
         const merged = { ...s, ...patch };
         useApp.setState({ settings: merged });
-        try { localStorage.setItem('mh-settings-cache', JSON.stringify(merged)); } catch { /* quota */ }
+        try { localStorage.setItem('mh-settings-cache', JSON.stringify(settingsForLocalCache(merged))); } catch { /* quota */ }
         toast(`${pcGone()} — impostazione applicata ${resyncWhen()}`, 'info');
       } else {
         setS(s); // errore applicativo: revert dello stato ottimistico

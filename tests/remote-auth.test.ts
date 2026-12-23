@@ -16,6 +16,8 @@ const ADMIN = 'ADMINTOK-condiviso';
 // Tabella profili mutabile: un test elimina id=1 per verificare il ripiego
 // di reqUser sul primo esistente (admin senza X-MH-User).
 const usersTable = vi.hoisted(() => ({ ids: [1, 2, 3] }));
+// Ultima patch arrivata all'handler settings:set (dopo sanitize remoto)
+const lastSettingsPatch = vi.hoisted(() => ({ v: null as Record<string, unknown> | null }));
 
 vi.mock('electron', () => ({ app: { getPath: () => TMP, getVersion: () => '0.0.0-test', isPackaged: false } }));
 vi.mock('../src/main/settings', () => ({
@@ -26,7 +28,12 @@ vi.mock('../src/main/handlers', () => ({
     [IPC.usersList]: () => [{ id: 1, name: 'P1' }, { id: 2, name: 'P2' }, { id: 3, name: 'P3' }],
     [IPC.usersCurrent]: (u: number) => u,
     [IPC.libraryRemoteLikes]: (u: number) => [{ videoId: `like-di-u${u}` }],
-    [IPC.settingsSet]: (u: number, p: unknown) => p, // eco: verifica sanitize
+    // Come in produzione: ritorna le settings COMPLETE (segreti inclusi) —
+    // è remote.ts a dover redigere la risposta anche per settings:set.
+    [IPC.settingsSet]: (u: number, p: Record<string, unknown>) => {
+      lastSettingsPatch.v = p;
+      return { remoteToken: ADMIN, spotifyClientSecret: 'sec', spotifyRefreshToken: 'rt', lastfmApiKey: 'lfm', audioQuality: '320', ...p };
+    },
     // Segreti finti: verificano che la redazione avvenga in remote.ts, non nel
     // chiamante (in produzione l'handler restituisce getSettings() completo).
     [IPC.settingsGet]: () => ({ remoteToken: ADMIN, spotifyClientSecret: 'sec', spotifyRefreshToken: 'rt', lastfmApiKey: 'lfm', audioQuality: '320' }),
@@ -237,8 +244,11 @@ describe('server remoto — auth a due livelli (admin / device token)', () => {
   it('deny-list remota (path/finestre PC) e users:setCurrent mai esposti', async () => {
     expect((await call(IPC.libraryImport, [['/etc/passwd']])).status).toBe(403);
     expect((await call('users:setCurrent', [2])).status).toBe(404);
-    const r = await call(IPC.settingsSet, [{ remoteToken: 'HACKED', theme: 'dark' }]);
-    expect((r.r as Record<string, unknown>).remoteToken).toBeUndefined(); // sanitize
+    const r = await call(IPC.settingsSet, [{ remoteToken: 'HACKED', spotifyRefreshToken: 'rt-hacked', theme: 'dark' }]);
+    expect(lastSettingsPatch.v?.remoteToken).toBeUndefined(); // sanitize in scrittura
+    expect(lastSettingsPatch.v?.spotifyRefreshToken).toBeUndefined();
+    expect(lastSettingsPatch.v?.theme).toBe('dark');
+    expect((r.r as Record<string, unknown>).remoteToken).toBe('••••••••'); // risposta redatta
   });
 
   it('i segreti delle settings non escono via API (escalation chiusa)', async () => {
@@ -257,6 +267,17 @@ describe('server remoto — auth a due livelli (admin / device token)', () => {
     // ritrovarsi nel localStorage di un telefono
     const sa = (await call(IPC.settingsGet, [])).r as Record<string, unknown>;
     expect(sa.remoteToken).toBe('••••••••');
+    // Regressione Fase 0: settings:set con patch vuota NON deve restituire
+    // le settings complete (era il leak della credenziale admin).
+    const set = (await call(IPC.settingsSet, [{}], devTok, 1)).r as Record<string, unknown>;
+    expect(set.remoteToken).toBe('••••••••');
+    expect(set.spotifyClientSecret).toBe('••••••••');
+    expect(set.spotifyRefreshToken).toBe('••••••••');
+    expect(set.lastfmApiKey).toBe('••••••••');
+    expect(set.audioQuality).toBe('320');
+    const setAdmin = (await call(IPC.settingsSet, [{ country: 'US' }])).r as Record<string, unknown>;
+    expect(setAdmin.remoteToken).toBe('••••••••'); // nemmeno admin via API
+    expect(setAdmin.country).toBe('US');
     // remote:info espone il token → admin-only (era aperto a ogni device!)
     expect((await call(IPC.remoteInfo, [], devTok)).status).toBe(403);
     expect(((await call(IPC.remoteInfo, [])).r as { token: string }).token).toBe(ADMIN);

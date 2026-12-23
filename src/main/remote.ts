@@ -497,7 +497,9 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, auth: Auth):
       let out = await (fn as (...a: unknown[]) => unknown)(u, ...args);
       // I segreti non escono mai via API — nemmeno verso un chiamante admin:
       // il codice condiviso autenticato resta sul PC, niente in localStorage.
-      if (c === IPC.settingsGet) out = redactRemoteSettings(out);
+      // Anche settings:set: l'handler ritorna le settings COMPLETE, senza
+      // redazione un device pairato leggeva remoteToken+chiavi con patch {}.
+      if (c === IPC.settingsGet || c === IPC.settingsSet) out = redactRemoteSettings(out);
       // Il client riconcilia il profilo salvato col binding reale del token
       // (un device legato a u2 che chiede u3 deve accorgersi che resta u2)
       if (!auth.admin) res.setHeader('X-MH-Bound-User', String(u));

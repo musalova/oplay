@@ -595,7 +595,7 @@ export function localStats(base?: AppStats | null): AppStats {
 // sono dell'apparecchio — importarli porterebbe un muto su un telefono nuovo).
 // I brani scaricati (IndexedDB) non entrano: pesano GB —
 // l'indice sì, e le righe senza file vengono ripulite al primo reconcile.
-const SKIP_KEYS = /^(mh-remote-conf|mh-was-online|mh-update-|mh-home-cache|mh-trends-cache|mh-auto-cache|mh-device-)/;
+const SKIP_KEYS = /^(mh-remote-conf|mh-settings-cache|mh-was-online|mh-update-|mh-home-cache|mh-trends-cache|mh-auto-cache|mh-device-)/;
 export interface DeviceBackup { app: 'masterhype-device'; version: 1; exportedAt: number; user: number; keys: Record<string, string> }
 export function exportDeviceBackup(): DeviceBackup {
   const keys: Record<string, string> = {};

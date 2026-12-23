@@ -1,6 +1,6 @@
 import { api } from './api';
 import { myUserId, isOnline, callRemote } from './remote';
-import { IPC } from '../../shared/types';
+import { IPC, DESKTOP_ONLY_SETTINGS, SECRET_SETTINGS } from '../../shared/types';
 import type { TrackRef, Playlist, Settings, RemoteLike, LibraryTrack } from '../../shared/types';
 import { compactPlOps, overlayPlaylists, pendingTasteResetTs } from './localData';
 import { compactEvents, compactListens, compactLikes, clearLocalAgg } from './localAgg';
@@ -232,9 +232,13 @@ export function queueDownload(t: TrackRef): void {
 // Patch delle impostazioni fatta offline: single-slot, le chiavi scritte per
 // ultime vincono. Al reconnect si applica il merge una volta sola.
 export function queueSettings(patch: Partial<Settings>): void {
+  // Mai segreti/desktop-only nella coda locale: il server li stripperebbe
+  // comunque al drain, e in localStorage non devono restare in chiaro.
   const cur = read<PendingSettings>(K_SET());
   const merged = cur.reduce((acc, x) => ({ ...acc, ...x.patch }), {} as Partial<Settings>);
-  write(K_SET(), [{ patch: { ...merged, ...patch }, ts: Date.now() }]);
+  const clean: Record<string, unknown> = { ...merged, ...patch };
+  for (const k of [...DESKTOP_ONLY_SETTINGS, ...SECRET_SETTINGS]) delete clean[k];
+  write(K_SET(), [{ patch: clean as Partial<Settings>, ts: Date.now() }]);
 }
 
 // Download in attesa del PC — mostrati nella schermata Download come

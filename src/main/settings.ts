@@ -127,7 +127,7 @@ export function initSettings(): Settings {
   try { mkdirSync(settings.libraryDir, { recursive: true }); } catch { /* drive mancante */ }
   // Token di pairing per il server LAN: generato una volta, poi stabile
   if (!settings.remoteToken) {
-    settings.remoteToken = randomBytes(6).toString('base64url'); // 8 caratteri, leggibile
+    settings.remoteToken = randomBytes(12).toString('base64url'); // 16 caratteri (96 bit): è la credenziale admin su HTTP LAN
     writeFileAtomic(file, JSON.stringify(settings, null, 2));
   }
   return settings;

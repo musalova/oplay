@@ -32,6 +32,11 @@
     "electron-updater": "6.8.11",
     "youtubei.js": "^17.2.0"
   },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
+  },
   "devDependencies": {
     "@capacitor/android": "^7.6.9",
     "@capacitor/cli": "^7.6.9",

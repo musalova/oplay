@@ -11,8 +11,9 @@
 // Ordine di upload consigliato: prima exe/apk, POI latest.yml/app-update.json
 // (i manifest per ultimi: nessun client vede una versione i cui file mancano).
 import { spawnSync } from 'child_process';
-import { existsSync, mkdirSync, copyFileSync, readFileSync, rmSync, statSync, readdirSync, unlinkSync } from 'fs';
+import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, rmSync, statSync, readdirSync, unlinkSync } from 'fs';
 import { join } from 'path';
+import { tmpdir } from 'os';
 
 const root = join(import.meta.dirname, '..');
 const run = (cmd, args) => {
@@ -49,11 +50,66 @@ const files = [
 ];
 for (const [src] of files) if (!existsSync(src)) { console.error('File di release mancante:', src); process.exit(1); }
 
+// ---- Verifica APK release: mai pubblicare un APK debug per sbaglio ----
+// Senza keystore build-android.mjs ripiega su assembleDebug con solo un
+// warning: qui la release si ferma. ATTENZIONE: la chiave release È la
+// vecchia chiave debug (stessa privata, vedi AGENTS.md "Firma APK"), quindi
+// il certificato dice CN=Android Debug anche nelle release vere — il
+// discriminante è android:debuggable (aapt), keytool conferma la firma.
+// Strumenti mancanti = stop esplicito, mai verifica saltata in silenzio.
+function findTool(candidates) {
+  for (const c of candidates) if (c && existsSync(c)) return c;
+  return null;
+}
+function verifyApkRelease(apkPath) {
+  const home = process.env.USERPROFILE ?? '';
+  const keytool = findTool([
+    process.env.JAVA_HOME && join(process.env.JAVA_HOME, 'bin', 'keytool.exe'),
+    ...[21, 22, 23].map((v) => join(home, `jdk-${v}`, 'bin', 'keytool.exe')),
+    'C:\\Program Files\\Android\\Android Studio\\jbr\\bin\\keytool.exe',
+  ]);
+  const sdk = process.env.ANDROID_HOME || join(process.env.LOCALAPPDATA ?? '', 'Android', 'Sdk');
+  let aapt = null;
+  try {
+    const bt = join(sdk, 'build-tools');
+    const vers = readdirSync(bt).sort().reverse();
+    aapt = findTool(vers.map((v) => join(bt, v, 'aapt.exe')));
+  } catch { /* SDK assente */ }
+  if (!keytool || !aapt) {
+    console.error(`!! Verifica APK impossibile: ${!keytool ? 'keytool (JDK) non trovato' : 'aapt (Android SDK build-tools) non trovato'} — release fermata.`);
+    process.exit(1);
+  }
+  {
+    const r = spawnSync(keytool, ['-printcert', '-jarfile', apkPath], { encoding: 'utf8' });
+    if (r.status !== 0) {
+      const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+      console.error('!! APK non firmato o illeggibile (keytool):', out.trim().split('\n').slice(0, 3).join(' '));
+      process.exit(1);
+    }
+  }
+  {
+    const r = spawnSync(aapt, ['dump', 'xmltree', apkPath, 'AndroidManifest.xml'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+    if (r.status !== 0) {
+      console.error('!! aapt non legge il manifest APK — release fermata.');
+      process.exit(1);
+    }
+    if (/android:debuggable[^\n]*0xffffffff/.test(out)) {
+      console.error('!! APK debuggable=true (build debug, keystore mancante?): release fermata.');
+      process.exit(1);
+    }
+  }
+  console.log('APK verificato: firma release, non debuggable');
+}
+verifyApkRelease(join(root, 'build', 'apk', 'OPLAY-Android.apk'));
+
+// Binari prima, manifest per ultimi (vedi sopra): stesso ordine per la
+// copia locale e per l'upload GitHub.
+const isManifest = (n) => /\.(yml|json)$/.test(n);
+const orderedFiles = [...files.filter((f) => !isManifest(f[1])), ...files.filter((f) => isManifest(f[1]))];
 const publish = (dir) => {
   mkdirSync(dir, { recursive: true });
-  // Binari prima, manifest per ultimi (vedi sopra)
-  const isManifest = (n) => /\.(yml|json)$/.test(n);
-  for (const [src, name] of [...files.filter((f) => !isManifest(f[1])), ...files.filter((f) => isManifest(f[1]))]) copyFileSync(src, join(dir, name));
+  for (const [src, name] of orderedFiles) copyFileSync(src, join(dir, name));
 };
 
 const feed = join(rel, 'feed');
@@ -111,24 +167,34 @@ async function publishGithub() {
       body: JSON.stringify({ tag_name: tag, name: `OPLAY ${pkg.version}`, body: notes }),
     })).json();
     if (!release?.id) throw new Error(`creazione release fallita: ${JSON.stringify(release).slice(0, 300)}`);
-  } else {
-    console.log(`\n> GitHub: release ${tag} esiste — aggiorno gli asset`);
-    const assets = (await (await gh(`/releases/${release.id}/assets?per_page=100`)).json()) ?? [];
-    for (const a of assets) {
-      if (files.some(([, n]) => n === a.name)) await gh(`/releases/assets/${a.id}`, { method: 'DELETE' });
-    }
   }
+  const assets = release.id
+    ? ((await (await gh(`/releases/${release.id}/assets?per_page=100`)).json()) ?? [])
+    : [];
   const up = release.upload_url.replace(/\{[^}]*\}/, '');
-  for (const [src, name] of files) {
+  for (const [src, name] of orderedFiles) {
+    // GitHub non ammette asset omonimi: si cancella il vecchio SOLO subito
+    // prima di ricaricare quel file (manifest per ultimi → il feed vecchio
+    // resta coerente finché i nuovi binari non sono tutti su).
+    const old = assets.find((a) => a.name === name);
+    if (old) await gh(`/releases/assets/${old.id}`, { method: 'DELETE' });
     console.log(`> upload ${name}`);
     // fetch/undici bufferizza il body in RAM e ha bodyTimeout ~300s: su un exe
     // da ~250MB l'upload muore a meta' ("fetch failed"). Sopra i 64MB si passa
     // a curl: stream da disco, niente timeout, retry nativo.
     if (statSync(src).size > 64 * 1e6) {
-      const r = spawnSync('curl', ['-sfS', '--retry', '3', '--retry-all-errors', '-X', 'POST',
-        '-H', `Authorization: Bearer ${TOKEN}`, '-H', 'Content-Type: application/octet-stream',
-        '--data-binary', `@${src}`, `${up}?name=${encodeURIComponent(name)}`], { stdio: ['ignore', 'ignore', 'inherit'] });
-      if (r.status !== 0) throw new Error(`upload ${name}: curl exit ${r.status}`);
+      // Token mai in argv (visibile nella lista processi): header in un file
+      // di config curl temporaneo, cancellato subito dopo.
+      const cfg = join(tmpdir(), `oplay-curl-${process.pid}-${Date.now()}.cfg`);
+      writeFileSync(cfg, `header = "Authorization: Bearer ${TOKEN.replace(/["\\]/g, '')}"\n`, { mode: 0o600 });
+      try {
+        const r = spawnSync('curl', ['-sfS', '--retry', '3', '--retry-all-errors', '-K', cfg, '-X', 'POST',
+          '-H', 'Content-Type: application/octet-stream',
+          '--data-binary', `@${src}`, `${up}?name=${encodeURIComponent(name)}`], { stdio: ['ignore', 'ignore', 'inherit'] });
+        if (r.status !== 0) throw new Error(`upload ${name}: curl exit ${r.status}`);
+      } finally {
+        try { unlinkSync(cfg); } catch { /* già rimosso */ }
+      }
       continue;
     }
     const r = await fetch(`${up}?name=${encodeURIComponent(name)}`, {
@@ -163,7 +229,10 @@ if (cands.length) {
       }
     }
   }
-  if (!done) console.error('\n!! Publish GitHub fallito con tutti i token — il feed locale resta valido:', join(feed));
+  if (!done) {
+    console.error('\n!! Publish GitHub fallito con tutti i token — il feed locale resta valido:', join(feed));
+    process.exitCode = 1; // mai exit 0 con la release non pubblicata
+  }
 } else {
   console.log('\nPublish GitHub saltato: nessun token (GH_TOKEN o Git Credential Manager) — GH_REPO=' + GH_REPO);
 }

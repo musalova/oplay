@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { sanitizeRemoteSettings, safeUploadName, redactRemoteSettings, REDACTED } from '../src/main/remoteGuards';
-import { AUDIO_EXTS } from '../src/shared/types';
+import { AUDIO_EXTS, settingsForLocalCache, type Settings } from '../src/shared/types';
 import { normalizeFeed, feedApkManifest } from '../src/shared/updateFeed';
 
 // Un client col token (telefono, browser sulla LAN) non deve poter cambiare
@@ -20,14 +20,16 @@ describe('impostazioni da remoto', () => {
     expect(sanitizeRemoteSettings(['a'])).toEqual({});
     expect(sanitizeRemoteSettings('x')).toEqual({});
   });
-  it('il placeholder redatto non sovrascrive il segreto vero', () => {
-    // La UI salva i campi così come li riceve: '••••••••' strippato in
-    // scrittura o il remoteToken vero diventerebbe il placeholder.
+  it('segreti e chiavi account mai scrivibili da remoto (placeholder o veri)', () => {
+    // Né il placeholder redatto (sovrascriverebbe il segreto vero) né valori
+    // veri: un device pairato non sostituisce refresh token/chiavi Spotify
+    // o Last.fm, né tocca client id, update strumenti o velocità CD.
     const out = sanitizeRemoteSettings({
-      spotifyClientSecret: REDACTED, lastfmApiKey: REDACTED,
-      spotifyClientId: 'nuovo-id', country: 'IT',
+      spotifyClientSecret: REDACTED, lastfmApiKey: 'chiave-vera',
+      spotifyRefreshToken: 'rt-vero', spotifyClientId: 'nuovo-id',
+      autoUpdateTools: false, burnSpeed: 48, country: 'IT',
     });
-    expect(out).toEqual({ spotifyClientId: 'nuovo-id', country: 'IT' });
+    expect(out).toEqual({ country: 'IT' });
   });
 });
 
@@ -53,6 +55,23 @@ describe('settings:get verso i remoti — redazione segreti', () => {
   it('input non-oggetto passa invariato', () => {
     expect(redactRemoteSettings(null)).toBe(null);
     expect(redactRemoteSettings('x')).toBe('x');
+  });
+});
+
+describe('cache settings sul dispositivo', () => {
+  it('settingsForLocalCache svuota i segreti e tiene il resto', () => {
+    const s = {
+      remoteToken: 'abc123XYZ', spotifyClientSecret: 'sec', spotifyRefreshToken: 'rt',
+      lastfmApiKey: 'lfm', spotifyClientId: 'pub-id', audioQuality: '320',
+    } as unknown as Settings;
+    const out = settingsForLocalCache(s);
+    expect(out.remoteToken).toBe('');
+    expect(out.spotifyClientSecret).toBe('');
+    expect(out.spotifyRefreshToken).toBe('');
+    expect(out.lastfmApiKey).toBe('');
+    expect(out.spotifyClientId).toBe('pub-id');
+    expect(out.audioQuality).toBe('320');
+    expect(s.remoteToken).toBe('abc123XYZ'); // originale intatto
   });
 });
 

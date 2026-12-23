@@ -223,10 +223,12 @@ describe('gusti, recenti e backup locali', () => {
   });
   it('backup dispositivo: niente token del PC, code unite al ripristino', () => {
     data.set('mh-remote-conf', JSON.stringify({ base: 'http://x', token: 'SEGRETO' }));
+    data.set('mh-settings-cache', JSON.stringify({ remoteToken: 'SEGRETO2', spotifyClientSecret: 'SEGRETO3' }));
     data.set('mh-pref-volume', '0.5');
     data.set('mh-pending-likes:u1', JSON.stringify([{ videoId: 'a' }]));
     const b = exportDeviceBackup();
     expect(JSON.stringify(b)).not.toContain('SEGRETO');
+    expect(b.keys['mh-settings-cache']).toBeUndefined(); // cache settings mai nel backup
     data.clear();
     data.set('mh-pending-likes:u1', JSON.stringify([{ videoId: 'z' }]));
     data.set('mh-pref-volume', '0.9');

@@ -62,6 +62,12 @@
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
+            <!-- Ricerca vocale Android Auto/Assistant: arriva a
+                 MediaSession.Callback.onPlayFromSearch (già implementato) -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </service>
 
         <!-- Android Auto riconosce l'app come multimediale -->
@@ -78,7 +84,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- Scanner QR di pairing in-app (getUserMedia nella WebView) -->
+    <!-- Scanner QR di pairing in-app (getUserMedia nella WebView).
+         required=false: la camera serve solo allo scanner, l'app deve
+         restare installabile su device/ChromeOS senza camera. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />

@@ -117,7 +117,12 @@ public final class LocalRelay {
             String v;
             if ((v = up.getHeaderField("Content-Type")) != null) sb.append("Content-Type: ").append(v).append("\r\n");
             if ((v = up.getHeaderField("Content-Range")) != null) sb.append("Content-Range: ").append(v).append("\r\n");
-            len = up.getContentLengthLong();
+            // getContentLengthLong() è API 24, minSdk è 23: parse manuale
+            // dell'header (stesso valore, anche oltre i 2GB di getContentLength).
+            String cl = up.getHeaderField("Content-Length");
+            if (cl != null) {
+                try { len = Long.parseLong(cl.trim()); } catch (NumberFormatException ignored) {}
+            }
             if (len >= 0) sb.append("Content-Length: ").append(len).append("\r\n");
             sb.append("Accept-Ranges: bytes\r\n");
         } else {

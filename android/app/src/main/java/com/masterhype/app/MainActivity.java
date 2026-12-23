@@ -49,13 +49,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onBackPressed() {
         WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-        if (wv == null) { defaultBack(); return; }
+        if (wv == null) { super.onBackPressed(); return; }
         wv.evaluateJavascript(
             "window.__mhBack ? !!window.__mhBack() : false",
-            (v) -> { if (!"true".equals(v)) defaultBack(); });
-    }
-
-    private void defaultBack() {
-        super.onBackPressed();
+            (v) -> { if (!"true".equals(v)) super.onBackPressed(); });
     }
 }

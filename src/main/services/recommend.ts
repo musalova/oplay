@@ -1,6 +1,7 @@
 import { upNext, searchSongs, charts } from './ytmusic';
 import { deezerRelatedArtists, deezerArtistTop, deezerChart, lastfmSimilarArtists, lastfmSimilarTracks, tagTopArtists, tagTopTracks, spotifyConnected, spotifyNewReleases, artistGenreTags, mbTagsOffline, itunesArtistGenre } from './sources';
 import { preScoreCand, scoreCand } from './stationScore';
+import { noteResolveOutcome, resolutionsPaused } from './resolveHealth';
 
 import { tasteProfile, listTracks, remoteLikes, negativeTracks, recentlyPlayed } from './library';
 import { contextBoosts, cooccurring, trackAffinity, artistRawNames } from './engine';
@@ -233,7 +234,7 @@ type VidSearchOutcome =
   | { settled: true; best?: TrackRef }
   | { settled: false; reason: 'timeout' | 'error' };
 
-async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 20000): Promise<void> {
+export async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 20000): Promise<void> {
   const missing = cands.filter((c) => !c.videoId).slice(0, limit);
   if (!missing.length) return;
   const db = getDb();
@@ -249,6 +250,10 @@ async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 200
     }
     todo.push(c);
   }
+  // Circuit breaker: in pausa (tarpitting rilevato) il batch non parte
+  // nemmeno — martellare alimenta il tarpit. I candidati restano senza
+  // videoId e a valle si serve la cache esistente.
+  if (resolutionsPaused()) { console.log('[resolve] batch saltato: breaker in pausa'); return; }
   // Budget duro: sotto throttling YT una searchSongs può impiegare decine di
   // secondi — senza cap, 45+ ricerche sforavano ogni timeout del client. Chi
   // non si risolve in tempo resta senza videoId e viene scartato a valle.
@@ -257,6 +262,7 @@ async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 200
   let done = 0;
   await mapLimit(todo, 4, async (c) => {
     if (Date.now() > deadline) { dbg(`deadline skip ${c.artist}`); return; }
+    if (resolutionsPaused()) { dbg(`breaker skip ${c.artist}`); return; }
     const t0 = Date.now();
     try {
       // Timeout duro per-item: una searchSongs che pende (parser Innertube in
@@ -268,6 +274,7 @@ async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 200
           .catch((): VidSearchOutcome => ({ settled: false, reason: 'error' })),
         new Promise<VidSearchOutcome>((r) => setTimeout(() => r({ settled: false, reason: 'timeout' }), 18000)),
       ]);
+      noteResolveOutcome(outcome.settled);
       if (!outcome.settled) {
         // Rete lenta/throttling/parser in stallo: esito ignoto. Mai scriverlo
         // come negativo persistente — al prossimo giro si riprova.

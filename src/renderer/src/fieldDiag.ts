@@ -69,7 +69,7 @@ export async function drainFieldDiag(): Promise<{ sent: number }> {
   const rest: QueuedIssue[] = [];
   for (let i = 0; i < cur.length; i++) {
     const it = cur[i];
-    try { await callRemote<unknown>(IPC.issuesReport, it.kind, it.d); sent++; }
+    try { await callRemote<unknown>(IPC.issuesReport, it.kind, it.d, it.ts); sent++; }
     catch {
       if (!isOnline()) { rest.push(it, ...cur.slice(i + 1)); break; } // rete giù: stop
       if ((it.tries ?? 0) < 2) rest.push({ ...it, tries: (it.tries ?? 0) + 1 });

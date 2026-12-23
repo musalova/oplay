@@ -877,10 +877,10 @@ export async function playStream(videoId: string, artist: string, title: string)
 // detail porta il perché (codice media error + secondi suonati): i burst
 // episodici in produzione erano invisibili alla diagnosi — "cosa" è morto
 // si sapeva, "come" no.
-export function noteStreamDead(videoId: string, artist?: string, title?: string, detail?: string): void {
+export function noteStreamDead(videoId: string, artist?: string, title?: string, detail?: string, ts?: number): void {
   urlCache.delete(videoId);
   markBadStream(videoId, artist, title);
-  report('stream-dead', { artist, title, videoId, message: `URL risolto ma errore in riproduzione${detail ? ` — ${detail}` : ''}` });
+  report('stream-dead', { artist, title, videoId, message: `URL risolto ma errore in riproduzione${detail ? ` — ${detail}` : ''}` }, ts);
 }
 
 // ---- Normalizzazione volume in anteprima ----

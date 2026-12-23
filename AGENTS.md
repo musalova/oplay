@@ -229,6 +229,16 @@
 ## Architettura
 
 - `src/shared/types.ts` — tipi + canali IPC (fonte di verità dei contratti)
+- **Circuit breaker risoluzioni** (services/resolveHealth.ts): 5 fallimenti
+  consecutivi (timeout/errore — un risultato vuoto è comunque una RISPOSTA e
+  resetta) → 10min di pausa per i batch di resolveVideoIds. Il martellamento
+  alimenta il tarpitting che lo causa: in pausa le generazioni servono la
+  cache esistente. Il playback resta sempre libero di tentare (l'utente
+  aspetta) — il breaker taglia solo il lavoro non urgente. Test:
+  tests/resolve-health.test.ts.
+- **Feedback healing obbligatorio**: ogni riparazione stream riporta
+  'stream-heal' (healed true/false + latenza + percorso) — senza, la colonna
+  healed restava 0 per sempre e l'efficacia del healing era invisibile.
 - **Assistente "componi CD" RIMOSSO (fine dicembre 2026)**: feature viva ma
   mai usata dall'utente — potata interamente (schermata, rec:assistant,
   offlineAssistant, promptParse, 5 file di test). I bottoni hero "Componi un
@@ -278,6 +288,11 @@
   avvelenate (tutto nello stesso minuto = stessa sessione), decadimento
   ripartito dal drain. Il `ts` controlla: ora/giorno per i contextBoosts,
   finestra 30min dei co-ascolti, ancora del decadimento, ordering.
+  **Stessa invariante sul canale diagnostico** (fieldDiag → issuesReport):
+  il ts del gesto viaggia come terzo argomento e telemetry.report lo usa —
+  prima TUTTI gli stream-dead di una coda si timbravano al secondo del drain
+  e l'analisi dei "burst settimanali" era distorta dal pattern dei reconnect
+  (8 eventi nello stesso secondo = artefatto batch, non morte simultanea).
   `localData.trackBaseKey`/`engine.normArtist`/`ytparse.normTxt` sono alias di
   compatibilità verso il condiviso.
   `cleanTitle(title, artist)` è l'UNICO punto di pulizia titoli da upload YT

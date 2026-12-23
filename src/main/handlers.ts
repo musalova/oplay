@@ -525,9 +525,9 @@ export const handlers: Record<string, Handler> = {
     writeFileSync(out, telemetry.exportReport(), 'utf-8');
     return out;
   },
-  [IPC.issuesReport]: (_u: number, kind: string, d: { message?: string; artist?: string; title?: string; videoId?: string; query?: string }) => {
-    if (kind === 'stream-dead' && d.videoId) downloader.noteStreamDead(d.videoId, d.artist, d.title, d.message);
-    else telemetry.report(kind, d);
+  [IPC.issuesReport]: (_u: number, kind: string, d: { message?: string; artist?: string; title?: string; videoId?: string; query?: string; healed?: boolean }, ts?: number) => {
+    if (kind === 'stream-dead' && d.videoId) downloader.noteStreamDead(d.videoId, d.artist, d.title, d.message, ts);
+    else telemetry.report(kind, d, ts);
   },
   // Metriche cascata stream raccolte sul dispositivo (coda mh-stream-clients)
   [IPC.streamStats]: (_u: number, rows: telemetry.ClientSampleIn[]) => telemetry.recordClientStats(rows),

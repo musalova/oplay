@@ -711,6 +711,7 @@ export default function PlayerBar() {
     // La segnalazione invalida la cache URL del PC (noteStreamDead): va
     // ATTESA prima di ri-risolvere — altrimenti in race la heal ripesca lo
     // STESSO URL morto dalla cache e la riparazione non ripara niente.
+    const healStart = Date.now();
     void (async () => {
       const me = lastMediaErr.current;
       const meDetail = me.at && Date.now() - me.at < 60_000
@@ -741,9 +742,21 @@ export default function PlayerBar() {
       }
       if (st2.player.playing) resilientPlay(a, playbackStillWanted);
       if (r.videoId !== vid) st2.healVideoId(vid, r.videoId);
+      // Circuito chiuso: la riparazione esiste nella telemetria solo se
+      // riportata — senza questa riga healed resta 0 per sempre e non si può
+      // sapere dal campo se il healing funziona davvero.
+      const via = r.local ? 'copia locale' : r.videoId !== vid ? 'versione alternativa' : 'nuovo URL';
+      void api().diag.report('stream-heal', {
+        videoId: vid, artist: t.artist, title: t.title, healed: true,
+        message: `riparato in ${((Date.now() - healStart) / 1000).toFixed(1)}s — ${via}${healPos > 5 ? `, ripresa da ${healPos.toFixed(0)}s` : ''}`,
+      }).catch(() => {});
       st2.toast('Stream riparato automaticamente', 'info');
-    }).catch(() => {
+    }).catch((e) => {
       const st = useApp.getState();
+      void api().diag.report('stream-heal', {
+        videoId: vid, artist: t.artist, title: t.title, healed: false,
+        message: `fallita in ${((Date.now() - healStart) / 1000).toFixed(1)}s — ${e instanceof Error ? e.message.slice(0, 120) : 'risoluzione fallita'}`,
+      }).catch(() => {});
       if (st.player.current?.videoId !== vid) return;
       errOrSkip();
     });

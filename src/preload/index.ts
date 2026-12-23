@@ -148,7 +148,7 @@ const api = {
     clear: (): Promise<void> => ipcRenderer.invoke(IPC.issuesClear),
     exportReport: (): Promise<string | null> => ipcRenderer.invoke(IPC.issuesExport),
     reportText: (): Promise<string> => ipcRenderer.invoke(IPC.issuesReportText),
-    report: (kind: string, d: { message?: string; artist?: string; title?: string; videoId?: string; query?: string }): Promise<void> =>
+    report: (kind: string, d: { message?: string; artist?: string; title?: string; videoId?: string; query?: string; healed?: boolean }): Promise<void> =>
       ipcRenderer.invoke(IPC.issuesReport, kind, d),
     streamStats: (rows: { client: string; ms: number; ok: boolean; device?: string }[]): Promise<void> =>
       ipcRenderer.invoke(IPC.streamStats, rows),

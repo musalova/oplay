@@ -20,12 +20,17 @@ export interface IssueData {
   healed?: boolean;
 }
 
-export function report(kind: string, d: IssueData = {}): void {
+export function report(kind: string, d: IssueData = {}, ts?: number): void {
   try {
     const db = getDb();
+    // Il ts arriva dal campo (telefono offline che drena al reconnect): eventi
+    // futuri o assurdi si clampano — un orologio rotto non deve avvelenare la
+    // sequenza temporale della telemetria.
+    const now = Date.now();
+    const at = ts && ts > 0 && ts <= now ? ts : now;
     db.prepare(`INSERT INTO issues (ts, kind, message, artist, title, video_id, query, healed)
                 VALUES (?,?,?,?,?,?,?,?)`)
-      .run(Date.now(), kind, d.message?.slice(0, 400) ?? null, d.artist ?? null,
+      .run(at, kind, d.message?.slice(0, 400) ?? null, d.artist ?? null,
         d.title ?? null, d.videoId ?? null, d.query ?? null, d.healed ? 1 : 0);
     // Rotazione: tieni gli ultimi MAX_ISSUES
     db.prepare(`DELETE FROM issues WHERE id < (SELECT MIN(id) FROM (SELECT id FROM issues ORDER BY id DESC LIMIT ?))`)

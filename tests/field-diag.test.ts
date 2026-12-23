@@ -51,7 +51,12 @@ describe('fieldDiag — telemetria dal campo', () => {
     expect(h.remote[0]).toContain('diag:streamStats');
     expect(h.remote[0]).toContain('"client":"WEB"');
     expect(h.remote[0]).toContain('"device":"android"');
-    expect(h.remote[1]).toBe('diag:report:["stream-dead",{"videoId":"v1","artist":"A","title":"T"}]');
+    // Invariante timestamp: il ts del gesto viaggia come terzo argomento —
+    // senza, gli eventi offline erano tutti timbrati all'ora del drain e i
+    // "burst" erano artefatti del reconnect invece che della realtà.
+    const m = /^diag:report:\["stream-dead",\{"videoId":"v1","artist":"A","title":"T"\},(\d+)\]$/.exec(h.remote[1]);
+    expect(m, `shape inattesa: ${h.remote[1]}`).toBeTruthy();
+    expect(Math.abs(Date.now() - Number(m![1]))).toBeLessThan(5000);
   });
 
   it('offline → il drain non invia niente e conserva la coda', async () => {

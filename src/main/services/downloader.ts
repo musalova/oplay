@@ -874,10 +874,13 @@ export async function playStream(videoId: string, artist: string, title: string)
 }
 
 // Segnalato dal renderer quando un URL risolto muore in fase di play (403 ecc.)
-export function noteStreamDead(videoId: string, artist?: string, title?: string): void {
+// detail porta il perché (codice media error + secondi suonati): i burst
+// episodici in produzione erano invisibili alla diagnosi — "cosa" è morto
+// si sapeva, "come" no.
+export function noteStreamDead(videoId: string, artist?: string, title?: string, detail?: string): void {
   urlCache.delete(videoId);
   markBadStream(videoId, artist, title);
-  report('stream-dead', { artist, title, videoId, message: 'URL risolto ma errore in riproduzione' });
+  report('stream-dead', { artist, title, videoId, message: `URL risolto ma errore in riproduzione${detail ? ` — ${detail}` : ''}` });
 }
 
 // ---- Normalizzazione volume in anteprima ----

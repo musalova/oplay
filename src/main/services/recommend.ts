@@ -1,5 +1,7 @@
 import { upNext, searchSongs, charts } from './ytmusic';
 import { deezerRelatedArtists, deezerArtistTop, deezerChart, lastfmSimilarArtists, lastfmSimilarTracks, tagTopArtists, tagTopTracks, spotifyConnected, spotifyNewReleases, artistGenreTags, mbTagsOffline, itunesArtistGenre } from './sources';
+import { preScoreCand, scoreCand } from './stationScore';
+
 import { tasteProfile, listTracks, remoteLikes, negativeTracks, recentlyPlayed } from './library';
 import { contextBoosts, cooccurring, trackAffinity, artistRawNames } from './engine';
 import { getSettings } from '../settings';
@@ -810,9 +812,23 @@ async function stationForYou(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
       trackAff(t, c.artist, c.title) * 0.4;
     return { c, s };
   }).sort((a, b) => b.s - a.s);
-  const best = freshFirst(scored).filter((x) => x.s > -0.3).slice(0, 45);
+  const eligible = freshFirst(scored).filter((x) => x.s > -0.3);
+  const best = eligible.slice(0, 45);
   await resolveVideoIds(best.map((x) => x.c), 45, 15000);
-  const playable = best.filter((x) => x.c.videoId);
+  // Backfill a ondate come stationQuery (P1.5 — il fix di dicembre non era
+  // mai stato portato qui): sotto stress (rate-limit, rete lenta) la prima
+  // infornata perde pezzi e la stazione personale usciva corta — misurato
+  // in audit: 7 brani invece di 32. La riserva oltre i 45 si paga solo
+  // quando serve, budget proprio, mai nel percorso felice.
+  let playable = best.filter((x) => x.c.videoId);
+  if (playable.length < 20) {
+    const extra = eligible.slice(45, 75);
+    if (extra.length) {
+      await resolveVideoIds(extra.map((x) => x.c), 30, 10000);
+      best.push(...extra);
+      playable = best.filter((x) => x.c.videoId);
+    }
+  }
   // Bucket per artista (cap 3): i familiari in testa per peso, l'esplorazione
   // entra ogni ~4 posizioni ma ordinata per score — gli affini più vicini ai
   // gusti hanno la precedenza, non l'estrazione casuale.
@@ -1153,6 +1169,11 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   const prof = process.env.MH_AUDIT_TAGS
     ? (phase: string) => console.log(`[station:${def.id}] ${phase} @${((Date.now() - profT0) / 1000).toFixed(1)}s`)
     : () => {};
+  // Funnel unico di generazione (P1.5): UNA riga finale con l'attrito di
+  // ogni stadio — la prossima regressione si isola leggendo dove il numero
+  // crolla, invece di ricostruire il percorso da log sparsi. Le tappe si
+  // compilano lungo la pipeline; l'emissione è in coda, dietro MH_AUDIT_TAGS.
+  const funnel: Record<string, number> = {};
   const t = tasteCtx(u);
   const map = new Map<string, Candidate>();
   const wantTags = STATION_TAGS[def.id] ?? (def.genre ? [def.genre] : undefined);
@@ -1247,17 +1268,16 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     const junked = [...map.values()].filter((c) => !candOk(t, c)).length;
     console.log(`[station:${def.id}] pool-grezzo=${map.size} fonti=${[...bySrc.entries()].map(([s, n]) => `${s}:${n}`).join(',')} junk/filtro=${junked}`);
   }
+  funnel.raccolti = map.size;
   let cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev));
+  funnel.filtrati = cands.length;
   // Pre-score economico (fonte+rank, niente rete): ordina CHI vale un lookup
   // — su pool gonfiati dal refill verificare tutti sforava i 45s del telefono.
+  // La matematica è pura e inchiodata dai test (stationScore.ts — P1.5):
+  // qui resta solo l'adattamento dal candidato al contratto di input.
   const preScore = (c: Candidate) =>
-    (c.rank != null ? 1 - Math.min(1, c.rank / 40) : 0)
-    + (c.sources.has('tag') || c.sources.has('tagtracks') ? 1 : 0)
-    + (c.sources.has('seed') || c.sources.has('tilt') ? 0.8 : 0)
-    + (c.sources.has('rel') ? 0.4 : 0)
-    + (c.sources.has('query') ? 0.25 : 0)
-    + (c.sources.has('upn') ? 0.15 : 0)
-    - (c.seen ? 0.5 : 0); // i lookup vanno prima ai freschi
+    preScoreCand({ rank: c.rank, sources: c.sources, artistTaste: 0, tagAffinity: 0,
+      trackAff: 0, unverified: false, seasonal: false, seen: !!c.seen, jitter: 0 }); // i lookup vanno prima ai freschi
   // Affinità coi gusti anche dentro il tema: a parità di query salgono gli
   // artisti nei generi che l'utente ama e scendono quelli che skippa.
   // tags/prim vivono FUORI da rankAndScore: il refill re-score riusa i lookup
@@ -1307,35 +1327,30 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
       // Rank normalizzato su 50 e clampato: la seconda query parte da rank 30
       // — con /30 i suoi brani finivano SOTTOZERO (fino a -0.63) pur essendo
       // la formulazione "music" che attrae tracce migliori delle compilation.
-      const s = (c.rank != null ? 1 - Math.min(1, c.rank / 50) : 0)
-        + Math.max(-1, Math.min(1, (t.artistW.get(a) ?? 0) / t.maxA)) * 1.1
-        + (c.sources.has('tilt') ? 0.9 : 0)
-        + (c.sources.has('tag') || c.sources.has('tagtracks') ? 0.8 : 0)
-        + (c.sources.has('upn') ? 0.5 : 0)
-        + tagAffinity(t, tags.get(a) ?? []) * 0.7
-        + trackAff(t, c.artist, c.title) * 0.4
-        // Accordo tra fonti indipendenti: lo stesso brano proposto dal
-        // catalogo del tag E dalla query E dai top Deezer è corroborato in
-        // tema e qualità — non una comparsa singola.
-        + Math.min(1, (c.sources.size - 1) / 2) * 0.5
-        + (unverified(c) ? -0.7 : 0)
-        // Stagionali in fondo: a dicembre YouTube allaga le query di genere
-        // di musica natalizia e la stazione Rock si riempiva di 'Happy Xmas'
-        // (osservato in audit reale). Malus forte, non filtro: restano ultima
-        // spiaggia se il pool non ha altro.
-        + (isSeasonalTitle(c.title) ? -2.5 : 0)
-        // Jitter di selezione: il pool è deterministico (stesse fonti, stessi
-        // pesi) — senza rumore la classifica è IDENTICA a ogni generazione e,
-        // quando la memoria dei serviti riammette i già-visti, rientra sempre
-        // lo stesso ordine di testa ("stesse canzoni, scaletta diversa").
-        // 0.55 rimescola DENTRO le bande di qualità (invertiti solo i pari
-        // merito, mai un ottimo candidato con uno scarso): la rotazione pesca
-        // sottoinsiemi diversi dello stesso pool a tema.
-        + Math.random() * 0.55;
+      // Pura e inchiodata dai test (stationScore.ts): la scala dei pesi è
+      // documentata là — ritoccare un peso senza aggiornare i test fallisce
+      // la suite invece di emergere come regressione di rotazione/tema.
+      // Jitter ×0.55: rimescola DENTRO le bande di qualità (invertiti solo i
+      // pari merito, mai un ottimo candidato con uno scarso) — senza rumore
+      // la classifica era IDENTICA a ogni generazione e la memoria dei
+      // serviti riammetteva sempre la stessa testa ("stesse canzoni").
+      // Stagionali (isSeasonalTitle): malus forte, non filtro — a dicembre
+      // YouTube allaga le query di musica natalizia; restano ultima spiaggia.
+      const s = scoreCand({
+        rank: c.rank, sources: c.sources,
+        artistTaste: (t.artistW.get(a) ?? 0) / t.maxA,
+        tagAffinity: tagAffinity(t, tags.get(a) ?? []),
+        trackAff: trackAff(t, c.artist, c.title),
+        unverified: unverified(c),
+        seasonal: isSeasonalTitle(c.title),
+        seen: !!c.seen, jitter: Math.random(),
+      });
       return { c, s };
     }).sort((a, b) => b.s - a.s));
   };
   let scored = await rankAndScore();
+  funnel.scored = scored.length;
+  funnel.freschiPreRefill = scored.filter((x) => !x.c.seen).length;
   prof(`score-done scored=${scored.length}`);
   // Espansione di ampiezza via correlati: la scaletta serve 20 posti e la
   // rotazione tra rigenerazioni ne consuma altri — un pool raccolto di 14-17
@@ -1400,6 +1415,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
       }
     });
     if (added) {
+      funnel.refill = added;
       cands = applyPrevCands([...map.values()].filter((c) => candOk(t, c)), prevOf(prev));
       scored = await rankAndScore();
     }
@@ -1427,12 +1443,14 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
       const p = await itunesArtistGenre(name).catch(() => null);
       if (p) prim.set(norm(name), p);
     });
+    const preVeto = scored.length;
     scored = scored.filter((x) => {
       const a = norm(x.c.artist);
       if ((tags.get(a) ?? []).length) return true;       // con tag ha già deciso il gate
       const p = prim.get(a);
       return !p || wantHitsStrict([p], wantTags) >= 1;    // primario noto fuori tema → fuori
     });
+    funnel.veto = preVeto - scored.length;
   }
   prof('veto-done');
   // Risoluzione a ondate con backfill: una sola infornata da 30 perdeva
@@ -1473,8 +1491,14 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   }
   // round-robin sparpaglia gli artisti, flowOrder riordina entro finestre
   // corte per continuità di genere — la scaletta resta a tema E scorre liscia.
+  funnel.usabili = usable.length;
   const seq = dedupBase(roundRobin(windowShuffle([...byArtist.values()], 4)));
-  return flowOrder(seq, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).slice(0, 20).map(toRef);
+  const lineup = flowOrder(seq, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).slice(0, 20).map(toRef);
+  funnel.scaletta = lineup.length;
+  if (process.env.MH_AUDIT_TAGS) {
+    console.log(`[station:${def.id}] funnel raccolti=${funnel.raccolti ?? 0} → filtrati=${funnel.filtrati ?? 0} → scored=${funnel.scored ?? 0} (freschi=${funnel.freschiPreRefill ?? 0}) → refill+${funnel.refill ?? 0} → veto-${funnel.veto ?? 0} → usabili=${funnel.usabili ?? 0} → scaletta=${funnel.scaletta} in ${((Date.now() - profT0) / 1000).toFixed(1)}s`);
+  }
+  return lineup;
 }
 
 export async function stationTracks(u: number, stationId: string, prev?: TrackRef[]): Promise<TrackRef[]> {

@@ -97,6 +97,34 @@
   youtubei.js — solo il codice, la sessione Innertube resta pigra (costa
   richieste vere). Non chiamarla in remoto pairato: 4G è prezioso.
 
+## Pipeline stazioni — contratto stadi (P1.5, NON regredire)
+
+- `stationQuery` è la pipeline in stadi: raccolta (semi tag + query + tilt in
+  parallelo) → filtro junk/prev → preScore → lookup tag + genreGate → score →
+  refill correlati (se freschi < 34) → veto primario iTunes → risoluzione a
+  ondate → assemblaggio (cap 3/artista, round-robin, windowShuffle, flowOrder).
+- **La matematica di scoring è PURA in `stationScore.ts`** (preScoreCand/
+  scoreCand): niente rete/DB/stato, jitter iniettato. Scala documentata lì —
+  ritoccare un peso senza aggiornare tests/station-score.test.ts fallisce la
+  suite. MAI reintrodurre la formula inline in recommend.ts.
+- **Varianza ambientale degli audit stazioni**: gli audit colpiscono rete
+  live — quando la risoluzione videoId degrada (misurato: 12-15s/brano invece
+  di 0.5-2s sotto rate-limit YouTube dopo giornate di audit intensivi) le
+  scalette escono corte e l'audit fallisce a raffica (6/14) per poi tornare
+  verde (14/15) a codice INVARIATO. Prima di sospettare una regressione:
+  rilanciare, e leggere il funnel — se `raccolti` è alto ma `usabili` basso
+  è meteo di rete, non scoring. L'audit è uno smoke test da interpretare,
+  non un gate booleano.
+- **Risoluzione SEMPRE a ondate con backfill** in ogni percorso di generazione
+  (stationQuery E stationForYou): una sola infornata sotto stress perde pezzi
+  e la scaletta esce corta — misurato in audit: per-te 7 brani invece di 32.
+  La riserva si paga solo quando serve. Nuovi percorsi futuri: stesso pattern,
+  mai una singola infornata.
+- **Funnel unico**: con MH_AUDIT_TAGS=1 ogni generazione chiude con UNA riga
+  `funnel raccolti=… → filtrati=… → scored=… (freschi=…) → refill+… → veto-…
+  → usabili=… → scaletta=… in Ns` — l'attrito per stadio. La diagnosi di una
+  regressione parte da lì: dove il numero crolla è lo stadio colpevole.
+
 ## Anno in musica (0.7.9+) — invarianti, NON regredire
 
 - `library.yearReview(u, year)` = aggregazione anno SOLARE assoluto (non 365

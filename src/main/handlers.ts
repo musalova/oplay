@@ -527,7 +527,7 @@ export const handlers: Record<string, Handler> = {
     return out;
   },
   [IPC.issuesReport]: (_u: number, kind: string, d: { message?: string; artist?: string; title?: string; videoId?: string; query?: string }) => {
-    if (kind === 'stream-dead' && d.videoId) downloader.noteStreamDead(d.videoId, d.artist, d.title);
+    if (kind === 'stream-dead' && d.videoId) downloader.noteStreamDead(d.videoId, d.artist, d.title, d.message);
     else telemetry.report(kind, d);
   },
   // Metriche cascata stream raccolte sul dispositivo (coda mh-stream-clients)

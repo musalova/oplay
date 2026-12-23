@@ -63,6 +63,7 @@ export default function PlayerBar() {
   // "che si interrompe da sola"). Ogni riparazione riprende dalla posizione
   // raggiunta, non da zero. Reset al cambio di rete.
   const healRecs = useRef(new Map<string, { heals: number[]; strictAt: number }>());
+  const lastMediaErr = useRef<{ code: number; at: number }>({ code: 0, at: 0 });
   // Freno allo skip-cascade: se OGNI brano fallisce di fila (PC/rete/stream
   // rotti) la coda veniva svuotata a colpi di toast + next. Contiamo gli
   // errori consecutivi — reset quando un brano suona ≥30s — e dopo 3 di
@@ -711,7 +712,10 @@ export default function PlayerBar() {
     // ATTESA prima di ri-risolvere — altrimenti in race la heal ripesca lo
     // STESSO URL morto dalla cache e la riparazione non ripara niente.
     void (async () => {
-      await api().diag.report('stream-dead', { videoId: vid, artist: t.artist, title: t.title }).catch(() => {});
+      const me = lastMediaErr.current;
+      const meDetail = me.at && Date.now() - me.at < 60_000
+        ? `mediaErr=${me.code} dopo ${playedS.toFixed(0)}s suonati` : undefined;
+      await api().diag.report('stream-dead', { videoId: vid, artist: t.artist, title: t.title, message: meDetail }).catch(() => {});
       return srcOf(t, /*skipPc*/ true);
     })().then(async (r) => {
       const st = useApp.getState();
@@ -863,6 +867,11 @@ export default function PlayerBar() {
     if (isPrimingAudio(e.currentTarget)) return; // errore sul clip silenzioso: non è lo stream vero
     if (e.currentTarget !== el()) return;
     setLoading(false);
+    // Cattura il PERCHÉ prima che l'elemento venga ricaricato dalla heal:
+    // MEDIA_ERR 2=rete caduta a metà, 3=decode, 4=sorgente rifiutata (403 ecc.).
+    // È il dato che decide se un burst è guerra YouTube o rete dell'utente.
+    const a = e.currentTarget;
+    lastMediaErr.current = { code: a.error?.code ?? 0, at: Date.now() };
     const t = useApp.getState().player.current;
     if (!t) return;
     if (attemptHeal(t)) return;

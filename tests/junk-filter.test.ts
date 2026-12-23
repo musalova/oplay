@@ -158,3 +158,26 @@ describe('junkTrack — durata come prova sul brano (regressione cache techno re
     expect(junkTrack('Pink Floyd', 'Shine On You Crazy Diamond', 26 * 60)).toBe(false);
   });
 });
+
+describe('junkTrack — "LIVE @" nudo sotto i 30min (regressione cache techno dic 2026)', () => {
+  // Caso reale: "Tita Lau LIVE @ Get Closer, 338 London, UK Tech House / House /
+  // Techno" servito come brano della stazione techno — un upload da concerto di
+  // ~20min scivolava sotto il veto JUNK_SET_S (30min) e il cue parentetico non
+  // copre il "LIVE @" nudo nel titolo.
+  it('upload da concerto oltre i 13min con LIVE @ nudo: junk', () => {
+    expect(junkTrack('Tita Lau', 'Tita Lau LIVE @ Get Closer, 338 London, UK Tech House / House / Techno', 20 * 60)).toBe(true);
+    expect(junkTrack('Solomun', 'Solomun LIVE @ Tomorrowland 2024', 15 * 60)).toBe(true);
+  });
+  it('vie di salvezza: live-track corto, durata ignota, fonte verificata', () => {
+    // un live-track singolo sta sotto gli 8min — non è il pattern del set
+    expect(junkTrack('Tita Lau', 'Tita Lau LIVE @ Get Closer', 6 * 60)).toBe(false);
+    // senza durata niente prova: conservativo (era il buco, ma vietato vietare a caso)
+    expect(junkTrack('Tita Lau', 'Tita Lau LIVE @ Get Closer', undefined)).toBe(false);
+    // fonte verificata (chart/playlist ufficiale): sopravvive come per gli altri veto
+    expect(junkTrack('Tita Lau', 'Tita Lau LIVE @ Get Closer', 20 * 60, { verifiedArtist: true })).toBe(false);
+  });
+  it('parole che contengono "live" non scattano: niente falso positivo su Olive/Alive', () => {
+    expect(junkTrack('Olive', 'Olive @ the moon', 20 * 60)).toBe(false);
+    expect(junkTrack('Alive Band', 'Alive @ heart', 20 * 60)).toBe(false);
+  });
+});

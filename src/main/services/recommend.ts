@@ -234,7 +234,7 @@ type VidSearchOutcome =
   | { settled: true; best?: TrackRef }
   | { settled: false; reason: 'timeout' | 'error' };
 
-export async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 20000): Promise<void> {
+export async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 20000, gentle = false): Promise<void> {
   const missing = cands.filter((c) => !c.videoId).slice(0, limit);
   if (!missing.length) return;
   const db = getDb();
@@ -257,12 +257,21 @@ export async function resolveVideoIds(cands: Candidate[], limit: number, budgetM
   // Budget duro: sotto throttling YT una searchSongs può impiegare decine di
   // secondi — senza cap, 45+ ricerche sforavano ogni timeout del client. Chi
   // non si risolve in tempo resta senza videoId e viene scartato a valle.
+  // Modalità gentle (generazioni in background — nessuno sta aspettando):
+  // seriale e cadenzata (~1 ricerca ogni 2-4s) invece di 4 alla volta a raffica.
+  // Il burst da 30 ricerche in 20s è il profilo che scatena il tarpitting YouTube
+  // (risposte rallentate a 15-18s, osservato in produzione dic 2026) — e il
+  // tarpit uccide la generazione stessa che lo provoca: circolo vizioso rotto
+  // alla radice. Il budget si auto-scala per coprire la coda cadenzata.
+  if (gentle) budgetMs = Math.min(Math.max(budgetMs, todo.length * 4200), 6 * 60_000);
   const deadline = Date.now() + budgetMs;
   const dbg = process.env.MH_AUDIT_TAGS ? (s: string) => console.log(`[resolve] ${s}`) : () => {};
   let done = 0;
-  await mapLimit(todo, 4, async (c) => {
+  await mapLimit(todo, gentle ? 1 : 4, async (c) => {
     if (Date.now() > deadline) { dbg(`deadline skip ${c.artist}`); return; }
     if (resolutionsPaused()) { dbg(`breaker skip ${c.artist}`); return; }
+    if (gentle) await new Promise((r) => setTimeout(r, 2200 + Math.random() * 1300));
+    if (Date.now() > deadline || resolutionsPaused()) return;
     const t0 = Date.now();
     try {
       // Timeout duro per-item: una searchSongs che pende (parser Innertube in
@@ -594,7 +603,7 @@ async function artistTagsOf(artists: string[], max = 30): Promise<Map<string, st
 // segnali — co-ascolti tuoi (segnale più forte), Deezer, Last.fm — rankati
 // per forza e affinità coi tuoi tag. Un simile fuori dai tuoi generi non vale
 // quanto uno che ci sta dentro: "vicino ai gusti", non "simile a caso".
-async function stationForYou(u: number, prev?: TrackRef[]): Promise<TrackRef[]> {
+async function stationForYou(u: number, prev?: TrackRef[], gentle = false): Promise<TrackRef[]> {
   const t = tasteCtx(u);
   const weightOf = (a: string) => (t.artistW.get(norm(a)) ?? 0) * (1 + 0.6 * (t.ctx.get(norm(a)) ?? 0));
   const top = tasteProfile(u, 'artist').filter((r) => r.weight > 0.5)
@@ -664,7 +673,7 @@ async function stationForYou(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
   }).sort((a, b) => b.s - a.s);
   const eligible = freshFirst(scored).filter((x) => x.s > -0.3);
   const best = eligible.slice(0, 45);
-  await resolveVideoIds(best.map((x) => x.c), 45, 15000);
+  await resolveVideoIds(best.map((x) => x.c), 45, 15000, gentle);
   // Backfill a ondate come stationQuery (P1.5 — il fix di dicembre non era
   // mai stato portato qui): sotto stress (rate-limit, rete lenta) la prima
   // infornata perde pezzi e la stazione personale usciva corta — misurato
@@ -674,7 +683,7 @@ async function stationForYou(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
   if (playable.length < 20) {
     const extra = eligible.slice(45, 75);
     if (extra.length) {
-      await resolveVideoIds(extra.map((x) => x.c), 30, 10000);
+      await resolveVideoIds(extra.map((x) => x.c), 30, 10000, gentle);
       best.push(...extra);
       playable = best.filter((x) => x.c.videoId);
     }
@@ -728,7 +737,7 @@ async function stationForYou(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
 // "Novità per te": chart + nuove uscite ordinate per pertinenza ai gusti.
 // Contano il rank nella chart, i tag Last.fm e — senza chiave — i co-ascolti
 // coi tuoi artisti (mai più una scaletta quasi casuale come prima).
-async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> {
+async function stationNovita(u: number, prev?: TrackRef[], gentle = false): Promise<TrackRef[]> {
   const t = tasteCtx(u);
   const country = getSettings().country;
   const [ytChart, dzChart, spNew] = await Promise.all([
@@ -782,7 +791,7 @@ async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
     return { c, s };
   }).sort((a, b) => b.s - a.s);
   const best = freshFirst(scored).filter((x) => x.s > -0.5).slice(0, 40);
-  await resolveVideoIds(best.map((x) => x.c), 40, 15000);
+  await resolveVideoIds(best.map((x) => x.c), 40, 15000, gentle);
   // Re-filtro junk con la durata ORA nota: i semi senza durationS risolti in
   // video lunghi (DJ set/mix/compilation) escono qui, non in scaletta.
   const clean = best.filter((x) => !junkTrack(x.c.artist, x.c.title, x.c.durationS, junkOptsFor(t, x.c.artist, x.c.title, candVerified(x.c))));
@@ -1032,7 +1041,7 @@ async function genreGate(
   return { gated, hardOut };
 }
 
-async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Promise<TrackRef[]> {
+async function stationQuery(u: number, def: StationDef, prev?: TrackRef[], gentle = false): Promise<TrackRef[]> {
   const profT0 = Date.now();
   const prof = process.env.MH_AUDIT_TAGS
     ? (phase: string) => console.log(`[station:${def.id}] ${phase} @${((Date.now() - profT0) / 1000).toFixed(1)}s`)
@@ -1238,7 +1247,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
     // espande cambia a ogni generazione invece di essere sempre la stessa —
     // il grafo dei correlati coperto cresce invece di ripetersi identico.
     const early = scored.slice(0, 15);
-    await resolveVideoIds(early.map((x) => x.c), 15, 8000);
+    await resolveVideoIds(early.map((x) => x.c), 15, 8000, gentle);
     const seen = new Set(cands.map((c) => c.key));
     let added = 0;
     // Due canali di correlato sui SOPRAVVISSUTI al gate (a tema per costruzione):
@@ -1332,7 +1341,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   for (let wave = 0; wave < 2 && usable.length < 24 && cursor < scored.length; wave++) {
     const batch = scored.slice(cursor, cursor + 30);
     cursor += batch.length;
-    await resolveVideoIds(batch.map((x) => x.c), 30, 12000);
+    await resolveVideoIds(batch.map((x) => x.c), 30, 12000, gentle);
     if (wave === 0) prof(`resolve-done resolved=${batch.filter((x) => x.c.videoId).length}`);
     let junked = 0, unresolved = 0;
     for (const x of batch) {
@@ -1369,7 +1378,7 @@ async function stationQuery(u: number, def: StationDef, prev?: TrackRef[]): Prom
   return lineup;
 }
 
-export async function stationTracks(u: number, stationId: string, prev?: TrackRef[]): Promise<TrackRef[]> {
+export async function stationTracks(u: number, stationId: string, prev?: TrackRef[], gentle = false): Promise<TrackRef[]> {
   const ex = prevOf(prev);
   switch (stationId) {
     case 'preferiti': {
@@ -1384,16 +1393,16 @@ export async function stationTracks(u: number, stationId: string, prev?: TrackRe
         .sort((a, b) => b.s - a.s)
         .map((x) => x.t), ex, 20)
         .filter((t) => { const k = baseKey(t.artist, t.title); if (seenB.has(k)) return false; seenB.add(k); return true; });
-      return all.length ? all : stationForYou(u, prev);
+      return all.length ? all : stationForYou(u, prev, gentle);
     }
-    case 'per-te': return stationForYou(u, prev);
-    case 'novita-te': return stationNovita(u, prev);
+    case 'per-te': return stationForYou(u, prev, gentle);
+    case 'novita-te': return stationNovita(u, prev, gentle);
     case 'scoperte': return applyPrev(stationFilter((await suggest(u, 30)).map(toRef), u), ex, 20);
     case 'classifiche': return applyPrev(stationFilter(await charts(getSettings().country).catch(() => [] as TrackRef[]), u), ex, 20);
     default: {
       const def = STATIONS.find((s) => s.id === stationId);
-      if (!def || (!def.query && !def.genre)) return stationForYou(u, prev);
-      return stationQuery(u, def, prev);
+      if (!def || (!def.query && !def.genre)) return stationForYou(u, prev, gentle);
+      return stationQuery(u, def, prev, gentle);
     }
   }
 }

@@ -229,6 +229,24 @@
 ## Architettura
 
 - `src/shared/types.ts` — tipi + canali IPC (fonte di verità dei contratti)
+- **Risoluzione gentle vs burst (NON confondere)**: resolveVideoIds ha due
+  profili. Burst (default, concorrenza 4): percorsi foreground — l'utente
+  aspetta (prima apertura stazione, rigenera esplicito, suggest, radio).
+  Gentle (4o argomento true, solo refreshStationInBackground): seriale
+  cadenzata ~1 ricerca/2-4s, budget auto-scalato (n*4.2s, cap 6min).
+  Motivo — produzione dic 2026: il burst da 30 ricerche in 20s scatena il
+  tarpitting YouTube (risposte a 15-18s) che uccide la generazione stessa:
+  cache techno ferma al 15/12 per 7+ giorni nonostante 52 aperture schermata
+  e refresh ogni 45min, generazioni con `!t.length` silenti. In background
+  nessuno aspetta: 2-3 minuti per la prossima scaletta sono gratis.
+- **vid_cache warming (manutenzione giornaliera in db.ts)**: gli eventi di
+  ascolto portano TUTTI video_id+thumbnail reali — risoluzioni già pagate e
+  verificate dall'uso. Il warming le riversa in vid_cache (INSERT OR IGNORE,
+  fetched_at = ts del gesto): ~1950 brani/90gg in produzione. Le generazioni
+  trovano il materiale familiare già risolto = meno ricerche live.
+- **Telemetria generazione**: 'station-gen-empty' segnala ogni generazione
+  background a zero brani — prima il fallimento era silenzioso e la cache
+  restava stantia senza traccia. Frequenza reale = salute della scoperta.
 - **Circuit breaker risoluzioni** (services/resolveHealth.ts): 5 fallimenti
   consecutivi (timeout/errore — un risultato vuoto è comunque una RISPOSTA e
   resetta) → 10min di pausa per i batch di resolveVideoIds. Il martellamento

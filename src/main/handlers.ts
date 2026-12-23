@@ -91,14 +91,24 @@ function refreshStationInBackground(u: number, id: string): void {
   const epoch = stationEpoch.get(key) ?? 0;
   const hit = cachedStationTracks(u, id);
   const prev = hit ? [...hit.tracks, ...histRefs(hit.hist)] : undefined;
-  stationTracks(u, id, prev)
+  // gentle=true: nessuno sta aspettando — la risoluzione seriale cadenzata
+  // (~1 ricerca ogni 2-4s) non scatena il tarpitting YouTube che uccideva le
+  // generazioni batch (produzione, dic 2026: cache stantia 7+ giorni).
+  stationTracks(u, id, prev, true)
     .then((t) => {
       if (process.env.MH_AUDIT_TAGS) {
         const exN = prev?.length ?? 0;
         const overlap = hit ? t.filter((x) => hit.tracks.some((h) => h.artist === x.artist && h.title === x.title)).length : -1;
         console.log(`[bg-gen] ${id}: prodotti=${t.length} esclusioni=${exN} overlap-con-cache=${overlap} epoca-stabile=${(stationEpoch.get(key) ?? 0) === epoch}`);
       }
-      if (!t.length) return;
+      if (!t.length) {
+        // Generazione fallita in silenzio = cache perennemente stantia e
+        // scoperta morta senza traccia (produzione dic 2026: 7+ giorni).
+        // Ora lascia un segno in telemetria — la frequenza reale diventa
+        // misurabile invece che indovinata.
+        telemetry.report('station-gen-empty', { message: id });
+        return;
+      }
       if ((stationEpoch.get(key) ?? 0) !== epoch) {
         // Nel frattempo è stata servita/scritta un'altra scaletta: questa è
         // nata senza escluderla — pubblicarla riciclerebbe brani. La butto e

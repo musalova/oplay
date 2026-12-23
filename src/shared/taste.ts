@@ -579,6 +579,12 @@ export const junkTrack = (artist: string, title: string, durationS?: number, opt
   // il nome del DJ) passavano con titoli da megamix ("…Techno/Trance Classics
   // Vinyl Mix", 1h) dentro le stazioni — osservato nella cache reale.
   if (!o.verifiedArtist && longCompilation) return true;
+  // "LIVE @ Venue, City" nudo (non tra parentesi): upload da concerto/DJ set.
+  // Sotto i 30min scappa al veto JUNK_SET_S — osservato nella cache reale:
+  // "Tita Lau LIVE @ Get Closer, 338 London, UK Tech House / House / Techno"
+  // servito come brano della stazione techno. La durata lunga è la prova:
+  // un live-track singolo vero sta quasi sempre sotto gli 8 minuti.
+  if (!o.verifiedArtist && durationS != null && durationS > JUNK_LONG_S && /\blive\s*@\s*\S/i.test(title)) return true;
   if (!o.verifiedArtist && durationS != null && durationS > JUNK_SET_S) return true;
   const evidence = !!o.channelEvidence || longCompilation;
   return junkArtist(artist, { ...o, channelEvidence: evidence });

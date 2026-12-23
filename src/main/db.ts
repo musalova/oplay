@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { app } from 'electron';
 import { join } from 'path';
 import { mkdirSync, existsSync, unlinkSync } from 'fs';
-import { PLACEHOLDER_ARTISTS } from '../shared/taste';
+import { PLACEHOLDER_ARTISTS, trackKey } from '../shared/taste';
 
 let db: DatabaseSync;
 
@@ -424,6 +424,27 @@ export function runMaintenance(): void {
       deleted += Number(db.prepare(
         'DELETE FROM devices WHERE user_id IS NULL AND COALESCE(last_seen, created_at) < ?')
         .run(Date.now() - ORPHAN_DEVICE_MS).changes);
+      // Warming vid_cache dalla storia ascolti: ogni evento porta il video_id
+      // REALE suonato — è una risoluzione YouTube già pagata e verificata
+      // dall'uso. Riproporla in vid_cache la rende gratuita per le generazioni
+      // future (semi per-te, brani familiari nelle scalette): meno ricerche
+      // live = meno pressione sul rate-limit che tarpitta le generazioni.
+      // INSERT OR IGNORE: mai sovrascrivere righe esistenti (negative o piu'
+      // fresche); fetched_at = ts del gesto, così il TTL resta onesto.
+      try {
+        const warm = db.prepare(
+          `SELECT artist, title, video_id, MAX(duration_s) ds, MAX(ts) mts,
+                  MAX(CASE WHEN thumbnail IS NOT NULL AND thumbnail != '' THEN thumbnail END) th
+           FROM events
+           WHERE video_id IS NOT NULL AND video_id != '' AND ts > ?
+           GROUP BY artist, title`).all(Date.now() - 90 * 86_400_000) as
+          { artist: string; title: string; video_id: string; ds: number | null; mts: number; th: string | null }[];
+        const insW = db.prepare('INSERT OR IGNORE INTO vid_cache (k,video_id,thumbnail,duration_s,fetched_at) VALUES (?,?,?,?,?)');
+        for (const r of warm) {
+          if (!r.artist || !r.title) continue;
+          try { insW.run(trackKey(r.artist, r.title), r.video_id, r.th, r.ds, r.mts); } catch { /* riga singola non fatale */ }
+        }
+      } catch { /* warming best-effort */ }
       db.exec('COMMIT');
     } catch {
       try { db.exec('ROLLBACK'); } catch { /* niente da annullare */ }

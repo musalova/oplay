@@ -330,5 +330,9 @@
   "0.7.9": [
     "Il tuo anno in musica: minuti davvero ascoltati, artisti e brani del cuore, scoperte, il giorno record e la streak — con una card pronta da condividere",
     "I generi musicali tornano nelle statistiche: prima restavano vuoti perché il riconoscimento dipendeva da una chiave che quasi nessuno configura"
+  ],
+  "0.7.10": [
+    "La tua stazione personale resta piena anche quando la connessione fa le bizze: se le prime proposte si perdono per strada, ora ne arrivano di riserva",
+    "Quando la musica si interrompe, l'app ora annota esattamente cosa è successo — così i prossimi miglioramenti colpiscono il problema giusto"
   ]
 }

@@ -183,14 +183,11 @@
 - `npx tsc --noEmit` — typecheck
 - `npx vitest run` — test (TUTTI offline/deterministici: niente fetch reali a
   YouTube/Deezer/iTunes/MusicBrainz nella suite di default — CI compresa)
-- `npm run test:live` — i test di RETE reali (assistant-live/assistant-prompt):
-  sono gated da `describe.skipIf(!process.env.MH_LIVE)`; lo script imposta
-  `MH_LIVE=1`. Regola: ogni test che tocca rete esterna va dietro lo stesso
-  gate o deve mockare `fetch`/`sources`/`ytmusic` (tutti offline/deterministici: nessuna chiamata di rete)
-- `npm run test:live` — test di rete VERI (Deezer/YouTube Music): sono gated via
-  `describe.skipIf(!MH_LIVE)` nei file `tests/assistant-live|assistant-prompt`,
-  questo script li forza con `MH_LIVE=1`. Flaky/rate-limitabili per natura: mai
-  in CI. `node scripts/test-live.mjs <file>` per un solo file.
+- `npm run test:live` — test di rete VERI (tests/offline-live): sono gated via
+  `describe.skipIf(!MH_LIVE)`, questo script li forza con `MH_LIVE=1`.
+  Flaky/rate-limitabili per natura: mai in CI. Regola: ogni test che tocca rete
+  esterna va dietro lo stesso gate o deve mockare `fetch`/`sources`/`ytmusic`.
+  `node scripts/test-live.mjs <file>` per un solo file.
 - `node scripts/make-icon.mjs` — rigenera TUTTE le icone dal logo sorgente `logo/oplay.svg`
   (simbolo OPLAY anello aperto + Play neon: TILE 84,84 lato 1880; ≤32px TIGHT 290,290 lato 1468): `build/icon.ico` multi-size (≤32px crop stretto), `resources/icon.png`, `public/icon-192/512.png` + `apple-touch-icon.png` (180px opaca iOS, + copie in assets APK),
   mipmap Android square/round/`ic_launcher_foreground` (disco sfumato 72%, safe zone 66%),
@@ -232,6 +229,13 @@
 ## Architettura
 
 - `src/shared/types.ts` — tipi + canali IPC (fonte di verità dei contratti)
+- **Assistente "componi CD" RIMOSSO (fine dicembre 2026)**: feature viva ma
+  mai usata dall'utente — potata interamente (schermata, rec:assistant,
+  offlineAssistant, promptParse, 5 file di test). I bottoni hero "Componi un
+  CD" ora aprono il compositore manuale (cd). VIBE_TAGS sopravvive inline in
+  recommend.ts per il tilt delle stazioni generiche. Se serve ripristinarla:
+  git history pre-rimozione. Le note whatsnew ≤0.7.x la citano ancora: sono
+  storia, non riferimenti rotti.
 - `src/shared/taste.ts` — UNICA fonte per normalizzatori (`normText`/`normTag`),
   chiavi brano (`trackKey` esatta / `trackBaseKey` fuzzy), `baseTitleOf`, pesi
   segnali (`signalWeight`), classificazione ascolti (`listenClass`/
@@ -366,7 +370,7 @@
   pipeline) e la pausa arma UN auto-retry a 45s via percorso loadFailedVid —
   la musica deve tornare da sola, non aspettare l'utente.
 - `src/main/services/` — `ytmusic.ts` (youtubei.js), `downloader.ts` (yt-dlp+ffmpeg), `library.ts`,
-  `sources.ts` (Deezer/Last.fm/Spotify), `recommend.ts` (scoring+assistente), `trends.ts`, `burner.ts`.
+  `sources.ts` (Deezer/Last.fm/Spotify), `recommend.ts` (scoring stazioni/radio/suggest), `trends.ts`, `burner.ts`.
   **Invariante `taste_profile`**: `weight` è il peso "a `updated_at`" — OGNI
   scrittura (bumpTaste, importBackup) decade prima il peso memorizzato fino a
   ora via `decayedWeight` (shared/taste.ts, UNICA formula: half-life 45gg
@@ -510,7 +514,7 @@
   aggiunge un campo segreto a Settings va messo in SECRET_SETTINGS.
 - Timeout per-canale (`CALL_TIMEOUTS` in renderer/remote.ts): 10s default decide
   "PC morto"; i canali che fan-out sul PC (search 40s, rec:*/trends 45s,
-  assistant 60s, yt:* dettagli 30s) hanno budget proprio. Su timeout il catch fa
+  yt:* dettagli 30s) hanno budget proprio. Su timeout il catch fa
   un probe /api/info prima di marcare offline: PC vivo → la chiamata fallisce
   SOLA (niente banner, niente fallback diretto ytCall); PC muto → offline+retry.
 - Installer NSIS: l'app è tray-resident (la X nasconde) → `build/installer.nsh`
@@ -800,7 +804,7 @@
   staticamente (remote→direct→fieldDiag sarebbe ciclo): il drain usa
   `import('./remote')` lazy.
 - Fallback funzionalità server-side (`offlineRec.ts`): con PC spento rec.suggest/
-  autoplaylist/stazioni/radio/assistente/trends si approssimano da libreria+like
+  autoplaylist/stazioni/radio/trends si approssimano da libreria+like
   cachate + directSearch/directCharts/directUpNext. Le scalette generate dal PC
   si conservano in `mh-auto-cache:u<id>:<key>` (prima scelta offline), i trends in
   `mh-trends-cache:u<id>`. `addDownload`/`downloadToCd` a PC spento accodano in
@@ -1598,8 +1602,8 @@
   (dedup YT): `openTop` ha un TrackRef sintetico di fallback — senza, il tap
   su "Risultato principale" non faceva nulla.
 - **Pattern touch**: `opacity-0 group-hover:opacity-100` lascia i bottoni
-  INVISIBILI MA TAPPABILI su mobile (coda in NowPlaying, swap/togli in
-  Assistant, dismiss in Downloads) → su azioni reali aggiungere sempre
+  INVISIBILI MA TAPPABILI su mobile (coda in NowPlaying, dismiss in
+  Downloads) → su azioni reali aggiungere sempre
   `max-md:opacity-100` (o l'intero pannello `max-md:hidden` di proposito).
 - **Onestà messaggi standalone**: un catch di `addDownload`/`importFiles` scatta
   SOLO a PC vivo (offline non rilancia — accoda) → il toast non può dare la
@@ -1915,13 +1919,6 @@ distacco. Regressione coperta da tests/taste-parity/taste-fold/local-data.
   catalogo. La conoscenza artista→genere (spillGenres) è la STESSA cache
   `mh-itunes-genres` del gate: UNICA copia in memoria write-through con
   merge-on-write — mai due mappe parallele (si cancellavano a vicenda).
-- **Assistente offline in parità strutturale** (offlineRec.offlineAssistant):
-  stesso parser del prompt del PC (shared/promptParse.ts — VIBE_TAGS inclusi,
-  fonte unica), seed in testa che bypassano il vibe, esclusioni a parole
-  intere, negativi/bloccati fuori, tilt vibe via generi locali, preferiti che
-  rispettano il vibe, miscelazione discoveryPct, cap 3/artista, dedupe
-  titolo-base, tetto minuti. La differenza residua dal PC è solo il pool di
-  partenza (YouTube diretto vs Deezer/Last.fm) — dichiarata in explanation.
 - **Stazione per-te offline**: tasteOrder (peso artista × boost contestuale
   ×1+0.6·ctx, affinità brano decaduta) + interleaveExplore con co-ascolti
   locali ogni ~4 posizioni — mai più shuffle cieco.

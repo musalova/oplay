@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Disc3, RefreshCw, Flame, Usb, Eraser, ArrowUpFromLine, AlertTriangle, CheckCircle2, GripVertical, Save, ClipboardList, Loader2, Sparkles } from 'lucide-react';
+import { Disc3, RefreshCw, Flame, Usb, Eraser, ArrowUpFromLine, AlertTriangle, CheckCircle2, GripVertical, Save, ClipboardList, Loader2 } from 'lucide-react';
 import { motion, Reorder, useDragControls } from 'framer-motion';
 import { useApp } from '../store';
 import { usePersistedState } from '../persist';
@@ -222,13 +222,7 @@ export default function CdBuilder() {
 
   return (
     <div className="p-4 md:p-8 overflow-y-auto h-full">
-      <SectionTitle title="CD" sub="Componi la tracklist e masterizza per la macchina"
-        action={
-          <button onClick={() => useApp.getState().nav('assistant')}
-            className="text-xs px-3.5 py-2 rounded-full bg-gradient-to-r from-accent to-accent2 text-white font-semibold flex items-center gap-1.5 shadow-lg shadow-accent/25 hover:scale-105 transition-transform">
-            <Sparkles size={13} /> Componi con l'assistente
-          </button>
-        } />
+      <SectionTitle title="CD" sub="Componi la tracklist e masterizza per la macchina" />
 
       {/* Drive picker */}
       <div className="bg-panel/85 border border-line/80 rounded-2xl p-4 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">

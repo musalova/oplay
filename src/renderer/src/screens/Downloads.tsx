@@ -99,7 +99,7 @@ export default function Downloads() {
       )}
       {downloads.length === 0 && !pending.length ? (
         phoneBusy ? null : <Empty icon={<Download size={36} />} title={isRemote() ? 'Nessun download sul PC' : 'Nessun download'}
-          sub={isRemote() ? 'Scarica in libreria (PC) o sul telefono dal menu di ogni brano.' : 'Scarica brani da Cerca, Home o Assistente.'} />
+          sub={isRemote() ? 'Scarica in libreria (PC) o sul telefono dal menu di ogni brano.' : 'Scarica brani da Cerca o dalla Home.'} />
       ) : downloads.length === 0 ? null : (
         <div className="space-y-2">
           {[...downloads].reverse().map((j) => (

@@ -228,7 +228,7 @@ try {
     return shot(name);
   };
 
-  const screens = ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'assistant', 'downloads', 'settings'];
+  const screens = ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'downloads', 'settings'];
   const pass = async (label, w, h, mobile = true) => {
     console.log(`\n===== ${label} ${w}x${h} =====`);
     await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });

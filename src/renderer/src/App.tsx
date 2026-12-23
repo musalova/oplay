@@ -27,13 +27,12 @@ const Library = lazy(() => import('./screens/Library'));
 const Playlists = lazy(() => import('./screens/Playlists'));
 const CdBuilder = lazy(() => import('./screens/CdBuilder'));
 const Trends = lazy(() => import('./screens/Trends'));
-const Assistant = lazy(() => import('./screens/Assistant'));
 const Downloads = lazy(() => import('./screens/Downloads'));
 const Settings = lazy(() => import('./screens/Settings'));
 
 const screens = {
   home: Home, stations: Stations, search: Search, library: Library, playlists: Playlists,
-  cd: CdBuilder, trends: Trends, assistant: Assistant, downloads: Downloads, settings: Settings,
+  cd: CdBuilder, trends: Trends, downloads: Downloads, settings: Settings,
 };
 
 // I chunk delle schermate lazy sono precaricati a idle nel mount effect
@@ -175,7 +174,7 @@ export default function App() {
     idle(() => {
       void import('./screens/Home'); void import('./screens/Stations'); void import('./screens/Search');
       void import('./screens/Library'); void import('./screens/Playlists'); void import('./screens/CdBuilder');
-      void import('./screens/Trends'); void import('./screens/Assistant'); void import('./screens/Downloads');
+      void import('./screens/Trends'); void import('./screens/Downloads');
       void import('./screens/Settings');
     });
     void api().downloads.list().then((d) => useApp.setState({ downloads: d })).catch(() => {});

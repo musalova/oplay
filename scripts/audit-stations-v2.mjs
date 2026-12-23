@@ -15,6 +15,14 @@ const userDir = mkdtempSync(join(tmpdir(), 'mh-audit-'));
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const proc = spawn(electronBin, [join(root, 'out', 'main', 'index.js'), '--remote-debugging-port=9224', `--user-data-dir=${userDir}`], { env });
+// stdout/stderr del main conservati su file: quando una generazione fallisce
+// il funnel ([prev]/[gen]) è l'unico modo di distinguere regressione da meteo.
+import { createWriteStream } from 'node:fs';
+const mainLog = join(tmpdir(), 'stations-v2-main.log');
+const mainOut = createWriteStream(mainLog);
+proc.stdout?.pipe(mainOut);
+proc.stderr?.pipe(mainOut);
+console.log('main stdout →', mainLog);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`); ok ? pass++ : fail++; };

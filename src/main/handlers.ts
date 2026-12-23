@@ -2,7 +2,7 @@ import { writeFileSync, readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { app, shell } from 'electron';
 import { IPC } from '../shared/types';
-import type { Settings, TrackRef, Playlist, AssistantRequest, LibraryTrack, AppInfo } from '../shared/types';
+import type { Settings, TrackRef, Playlist, LibraryTrack, AppInfo } from '../shared/types';
 import * as appUpdate from './services/appUpdate';
 import { getSettings, setSettings } from './settings';
 import * as ytmusic from './services/ytmusic';
@@ -12,7 +12,7 @@ import * as burner from './services/burner';
 import * as sources from './services/sources';
 import * as users from './services/users';
 import * as devices from './services/devices';
-import { suggest, assistant, stationTracks, stationContinue, radioForArtist, radioForGenre, autoPlaylist, rankSearchResults } from './services/recommend';
+import { suggest, stationTracks, stationContinue, radioForArtist, radioForGenre, autoPlaylist, rankSearchResults } from './services/recommend';
 import { parseStationRow, mergeStationHist, histRefs, type StationHistEntry } from './services/stationHist';
 import { handleResolveReply } from './services/rendererResolve';
 import { trackBaseKey } from '../shared/taste';
@@ -472,7 +472,6 @@ export const handlers: Record<string, Handler> = {
   [IPC.playlistAddRef]: (u: number, plId: number, t: TrackRef) => { const r = addRefToPlaylist(u, plId, t); notify(IPC.libraryChanged, null); return r; },
 
   [IPC.recommend]: (u: number) => suggest(u),
-  [IPC.assistant]: (u: number, req: AssistantRequest) => assistant(u, req),
   // `prev` = scaletta già mostrata (Rigenera): il motore la esclude dal pool
   // così la nuova generazione porta brani freschi, non lo stesso set.
   [IPC.station]: (u: number, id: string, prev?: TrackRef[]) => stationWithDeadline(u, id, prev),

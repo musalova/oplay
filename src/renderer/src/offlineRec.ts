@@ -1,13 +1,12 @@
 import { STATIONS } from '../../shared/types';
-import type { AssistantRequest, AssistantResult, LibraryTrack, RemoteLike, SuggestedTrack, TrackRef, TrendItem } from '../../shared/types';
-import { myUserId, isStandalone } from './remote';
-import { localTaste, mergeTaste, localSkipKeys, trackBaseKey, localAffinity, localContextBoosts, localCooc, knownLibrary, localRecent } from './localData';
+import type { LibraryTrack, RemoteLike, SuggestedTrack, TrackRef, TrendItem } from '../../shared/types';
+import { myUserId } from './remote';
+import { localTaste, mergeTaste, localSkipKeys, trackBaseKey, localAffinity, localContextBoosts, localCooc, localRecent } from './localData';
 import { normText, normTag, trackKey, trackLooseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
-import { parsePrompt, VIBE_TAGS } from '../../shared/promptParse';
 import { spillGenreOf, gcGet, gcHas, gcSet } from './spillGenres';
 
 // Approssimazioni locali delle funzioni "taste" che normalmente calcola il PC
-// (suggest, autoplaylist, stazioni, radio, assistente, trends). Con il PC spento
+// (suggest, autoplaylist, stazioni, radio, trends). Con il PC spento
 // il telefono ricostruisce risultati ragionevoli da: cache dell'ultima scaletta
 // generata dal PC, libreria/likes cachate e ricerca diretta su YouTube.
 // Tutto è scope-ato per profilo come il resto dei dati locali.
@@ -280,7 +279,7 @@ async function orderPool(list: TrackRef[], warmBudget = 12): Promise<TrackRef[]>
   if (list.length) {
     const artists = [...new Set(list.map((x) => x.artist ?? '').filter(Boolean))];
     await Promise.race([
-      vibeGenresFor(artists, warmBudget).catch(() => new Map<string, string | null>()),
+      warmGenres(artists, warmBudget).catch(() => new Map<string, string | null>()),
       new Promise((r) => setTimeout(r, 2500)),
     ]);
   }
@@ -957,35 +956,11 @@ export async function offlineContinue(videoId: string, artist: string, ctx?: str
   return flowOrder(anchored, flowTagsOf, (x) => x.artist ?? '', 4).slice(0, 15);
 }
 
-// ---- assistente ----
-// Parità strutturale col PC (recommend.assistant), non più una ricerca nuda:
-// stesso parser del prompt (shared/promptParse), seed in testa che bypassano
-// il vibe, esclusioni a parole intere, brani negativi/artisti bloccati fuori,
-// tilt per vibe via conoscenza di genere locale (iTunes/MusicBrainz/ID3 — al
-// posto dei tag Last.fm che il telefono non ha), preferiti che rispettano il
-// vibe, miscelazione scoperte/familiari col discoveryPct, cap 3 per artista,
-// dedupe sul titolo base, tetto minuti. Le fonti sono dirette (ricerca/upNext
-// YouTube dal telefono): la differenza residua rispetto al PC è il pool di
-// partenza — lì suggest() attinge a Deezer/Last.fm, qui a YouTube + gusti.
-
-// Il genere noto di un artista copre il tag del vibe? Match tollerante in
-// entrambe le direzioni: 'rock' copre 'hard rock' e viceversa; i tag di
-// decennio ('90s') non matchano mai un genere — ci pensa la query a portarli.
-const genreHitsVibe = (genre: string | null | undefined, tags: string[]): boolean => {
-  if (!genre || !tags.length) return false;
-  const gl = genre.toLowerCase();
-  const first = gl.split(/[|/,]/)[0]?.trim() ?? '';
-  return tags.some((raw) => {
-    const t = raw.toLowerCase();
-    return t.length > 2 && (gl.includes(t) || (first.length > 2 && t.includes(first)));
-  });
-};
-
 // Genere dell'artista dalla conoscenza locale: prima la cache sincrona
 // (spillGenres condivide mh-itunes-genres col gate), poi — se serve — il
 // lookup di rete con breaker/pacing già collaudati nel gate. Mai oltre il
-// budget: l'assistente è un gesto utente, non un batch.
-async function vibeGenresFor(artists: string[], budget = 18): Promise<Map<string, string | null>> {
+// budget: l'ordinamento attende un gesto utente, non un batch.
+async function warmGenres(artists: string[], budget = 18): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>();
   const missing: string[] = [];
   for (const a of artists) {
@@ -1012,148 +987,6 @@ async function vibeGenresFor(artists: string[], budget = 18): Promise<Map<string
     await new Promise((r) => setTimeout(r, 850));
   }
   return out;
-}
-
-export async function offlineAssistant(req: AssistantRequest): Promise<AssistantResult> {
-  const parsed = req.prompt?.trim() ? parsePrompt(req.prompt) : { extraTags: [], seeds: [], excluded: [] };
-  const vibe = parsed.vibe ?? req.vibe;
-  const seeds = [...(req.seedArtists ?? []), ...parsed.seeds].slice(0, 4);
-  const excluded = new Set([...(req.excludeArtists ?? []), ...parsed.excluded].map(normText));
-  const tags = [...new Set([...(VIBE_TAGS[vibe] ?? []), ...parsed.extraTags])];
-
-  // Libreria + like cachati: i "preferiti" dell'assistente (PC: owned =
-  // liked || playCount>1). Match a parole intere come sul PC: "senza Max
-  // Pezzali" non tocca "Max".
-  // knownLibrary: copia PC + righe solo-telefono − soft-delete in coda — un
-  // preferito scaricato sul telefono è un "tuo preferito" anche per il CD.
-  const lib = knownLibrary();
-  const likesCache = (() => {
-    try { return JSON.parse(localStorage.getItem(`mh-likes-cache:u${myUserId()}`) ?? '[]') as RemoteLike[]; }
-    catch { return [] as RemoteLike[]; }
-  })();
-  const isExcluded = (a: string): boolean => {
-    const na = normText(a);
-    if (!na) return false;
-    for (const e of excluded) if (artistNameContained(e, na)) return true;
-    return false;
-  };
-
-  // Query di scoperta: i tag estratti dal prompt/vibe portano il tema meglio
-  // del prompt grezzo (che contiene connettori e nomi — rumore per YouTube).
-  const qTags = [...parsed.extraTags, ...(VIBE_TAGS[vibe ?? ''] ?? []).slice(0, 2)];
-  const q = qTags.length ? `${[...new Set(qTags)].slice(0, 3).join(' ')} hits`
-    : req.prompt?.trim() || req.vibe || 'top hits';
-
-  // Pool di scoperta: ricerca a tema + correlati upNext dei seed (o dei
-  // preferiti se non ci sono seed — il pool resta vicino ai gusti).
-  const seedTracks: SuggestedTrack[] = [];
-  await Promise.all(seeds.map(async (a) => {
-    const found = await searchPool(a);
-    for (const t of found.filter((x) => artistNameContained(a, x.artist ?? '')).slice(0, 6)) {
-      seedTracks.push({
-        ...t, score: 2, reason: `dal seed "${a}"`, sources: ['seed'],
-      });
-    }
-  }));
-  const likes = likedTracks(lib, likesCache);
-  const upSeeds = seedTracks.length ? seedTracks.slice(0, 2).map((t) => ({ ...t })) : shuffle(likes).slice(0, 2);
-  const poolRaw = dedupe([
-    ...seedTracks.map((t) => ({ ...t })),
-    ...(await searchPool(q)),
-    ...(await upNextPool(upSeeds, Math.min(2, upSeeds.length))),
-  ]);
-  const neg = localSkipKeys();
-  const snap = tasteSnapshot();
-  const poolOk = (await orderPool(poolRaw))
-    .filter((t) => t.videoId && !isExcluded(t.artist ?? '') && !neg.has(trackBaseKey(t.artist ?? '', t.title))
-      && !blockedLocal(snap, t.artist ?? ''));
-
-  // Tilt per vibe: i coerenti in testa, gli altri in coda di riserva (mai
-  // svuotare la tracklist — stessa regola del PC).
-  const allArtists = [...new Set(poolOk.map((t) => t.artist ?? '').filter(Boolean))];
-  const gmap = tags.length ? await vibeGenresFor(allArtists) : new Map<string, string | null>();
-  const byVibe = (cands: SuggestedTrack[]): SuggestedTrack[] => {
-    if (!tags.length) return cands;
-    const match: SuggestedTrack[] = [];
-    const rest: SuggestedTrack[] = [];
-    for (const c of cands) (genreHitsVibe(gmap.get(normText(c.artist ?? '')), tags) ? match : rest).push(c);
-    return [...match, ...rest];
-  };
-
-  const discovered: SuggestedTrack[] = byVibe(poolOk
-    .filter((t) => !seedTracks.some((s) => s.videoId === t.videoId))
-    .map((t) => ({ ...t, score: 1, reason: 'scoperta vicina ai tuoi gusti', sources: ['direct'] })));
-  // I seed guidano: in testa e fuori dal filtro vibe, come sul PC.
-  const seedOk = seedTracks.filter((t) => t.videoId && !isExcluded(t.artist ?? '') && !neg.has(trackBaseKey(t.artist ?? '', t.title)));
-
-  // Preferiti che rispettano il vibe: un CD "chill" non pesca i tuoi metal.
-  const ownedRows = lib.filter((t) => t.liked || t.playCount > 1);
-  const famArtists = [...new Set(ownedRows.map((t) => t.artist ?? '').filter(Boolean))];
-  const gmapFam = tags.length ? await vibeGenresFor(famArtists.filter((a) => !gmap.has(normText(a))), 10) : new Map<string, string | null>();
-  const famGenre = (a: string) => gmap.get(normText(a)) ?? gmapFam.get(normText(a)) ?? spillGenreOf(normText(a));
-  const familiarAll: SuggestedTrack[] = ownedRows
-    .filter((t) => !isExcluded(t.artist ?? '') && !neg.has(trackBaseKey(t.artist ?? '', t.title)))
-    .map((t) => ({
-      videoId: t.videoId, title: t.title, artist: t.artist, durationS: t.durationS,
-      thumbnail: t.thumbnail, source: 'library' as const, score: 1,
-      reason: 'tra i tuoi preferiti', sources: ['libreria'],
-    }));
-  const familiar = tags.length
-    ? [...familiarAll.filter((t) => genreHitsVibe(famGenre(t.artist ?? ''), tags)),
-       ...familiarAll.filter((t) => !genreHitsVibe(famGenre(t.artist ?? ''), tags))]
-    : familiarAll;
-
-  // Miscelazione identica al PC: discoveryPct guida la quota scoperte,
-  // cap 3 per artista, dedupe baseKey, tetto minuti, ricambi in alternates.
-  const targetS = req.targetMinutes > 0 ? req.targetMinutes * 60 : Infinity;
-  const discoveryRatio = vibe === 'scoperte' ? Math.max(0.7, req.discoveryPct / 100) : req.discoveryPct / 100;
-  const discoveredAll = [...seedOk, ...discovered];
-  const tracks: SuggestedTrack[] = [];
-  const alternates: SuggestedTrack[] = [];
-  let total = 0;
-  const seen = new Set<string>();
-  const artistCount = new Map<string, number>();
-  const push = (t: SuggestedTrack): boolean => {
-    const dur = t.durationS ?? 210;
-    const k = trackBaseKey(t.artist ?? '', t.title);
-    const a = normText(t.artist ?? '');
-    if (seen.has(k)) return false;
-    if ((artistCount.get(a) ?? 0) >= 3) { alternates.push(t); return false; }
-    if (total + dur > targetS) { alternates.push(t); return false; }
-    seen.add(k);
-    artistCount.set(a, (artistCount.get(a) ?? 0) + 1);
-    tracks.push(t); total += dur; return true;
-  };
-  const pick = (): void => {
-    const wantNew = tracks.filter((t) => t.source !== 'library').length / Math.max(1, tracks.length) < discoveryRatio;
-    const list = wantNew ? discoveredAll : familiar;
-    for (const t of list) if (push(t)) return;
-    for (const t of wantNew ? familiar : discoveredAll) if (push(t)) return;
-  };
-  for (let i = 0; i < 300 && (total < targetS - 60 || req.targetMinutes === 0) && (discoveredAll.length || familiar.length); i++) {
-    const before = tracks.length;
-    pick();
-    if (tracks.length === before) break;
-    if (req.targetMinutes === 0 && tracks.length >= 30) break;
-  }
-  for (const t of [...discoveredAll, ...familiar]) {
-    if (alternates.length >= 25) break;
-    const k = trackBaseKey(t.artist ?? '', t.title);
-    if (!seen.has(k) && !alternates.some((x) => trackBaseKey(x.artist ?? '', x.title) === k)) alternates.push(t);
-  }
-
-  const fam = tracks.filter((t) => t.source === 'library').length;
-  const parts = [`${tracks.length} brani (~${Math.round(total / 60)} min)`];
-  parts.push(fam ? `${fam} preferiti + ${tracks.length - fam} scoperte` : `${tracks.length} scoperte`);
-  if (tags.length && vibe !== 'scoperte') parts.push(`vibe: ${vibe}`);
-  if (seeds.length) parts.push(`partendo da ${seeds.join(', ')}`);
-  if (excluded.size) parts.push(`senza ${[...excluded].join(', ')}`);
-  const where = isStandalone() ? 'sul telefono' : 'a PC spento';
-  return {
-    tracks, alternates: alternates.slice(0, 25), totalMinutes: Math.round(total / 60),
-    explanation: `Ecco il tuo CD (${where}, gusti locali applicati): ${parts.join(' · ')}.`,
-    parsed: { seeds, excluded: [...excluded], extraTags: parsed.extraTags },
-  };
 }
 
 // ---- trends ----

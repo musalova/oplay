@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Controparte deterministica dei test live (assistant-live / assistant-prompt,
-// sotto MH_LIVE → `npm run test:live`): la pipeline suggest()/assistant() con
-// fixture mockate — nessuna rete. Verifica i filtri che il live copriva solo
-// "a naso": dedup tra fonti, owned/negKeys/artista bloccato fuori, risoluzione
-// videoId via searchSongs, cold-start da chart, esclusione da prompt libero.
+// Pipeline suggest() con fixture mockate — nessuna rete. Verifica i filtri:
+// dedup tra fonti, owned/negKeys/artista bloccato fuori, risoluzione videoId
+// via searchSongs, cold-start da chart.
 
 const { FIX, defaults, CALLS } = vi.hoisted(() => {
   const defaults = () => ({
@@ -91,7 +89,7 @@ vi.mock('../src/main/services/sources', () => ({
   spotifyNewReleases: async () => [],
 }));
 
-import { suggest, assistant, autoPlaylist, takeRotated } from '../src/main/services/recommend';
+import { suggest, autoPlaylist, takeRotated } from '../src/main/services/recommend';
 
 const resetFix = () => {
   Object.assign(FIX, defaults());
@@ -188,28 +186,6 @@ describe('suggest — pipeline deterministica', () => {
     const s = await suggest(1, 10);
     expect(s.every((t) => t.title !== 'Hit Uno')).toBe(true);
     expect(s.some((t) => t.title === 'Deez Hit')).toBe(true);
-  });
-});
-
-describe('assistant — prompt libero deterministico', () => {
-  beforeEach(resetFix);
-
-  it('"senza Jovanotti" esclude i suoi brani anche dagli affini del seed', async () => {
-    const res = await assistant(1, {
-      vibe: 'viaggio', targetMinutes: 0, discoveryPct: 50,
-      prompt: 'per un viaggio con Gianluca Grignani, senza Jovanotti',
-    });
-    expect(res.parsed?.seeds).toContain('Gianluca Grignani');
-    expect(res.parsed?.excluded).toContain('jovanotti');
-    const all = [...res.tracks, ...res.alternates];
-    // Jovanotti entra nel pool come affine del seed: il filtro deve comunque
-    // tagliarlo (sia i brani risolti che quelli del seed esplicito)
-    expect(all.every((t) => !/jovanotti/i.test(t.artist))).toBe(true);
-    // il seed produce brani con videoId risolto
-    const grig = all.find((t) => /grignani/i.test(t.artist) && t.title === 'Rimmel');
-    expect(grig?.videoId).toBe('vGrig');
-    // gli affini NON esclusi restano (Vasco Rossi affine a Grignani)
-    expect(all.some((t) => t.artist === 'Vasco Rossi' && t.title === 'Vivere')).toBe(true);
   });
 });
 

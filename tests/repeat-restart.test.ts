@@ -53,7 +53,7 @@ vi.mock('../src/renderer/src/storePersist', () => ({
   PREF_KEY: 'mh-pref-player',
   QUEUE_KEY: 'mh-pref-queue',
   SCREEN_KEY: 'mh-pref-screen',
-  SCREENS: ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'assistant', 'downloads', 'settings'],
+  SCREENS: ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'downloads', 'settings'],
   savedScreen: () => 'home',
   loadPendingCdSet: () => new Set<string>(),
 }));

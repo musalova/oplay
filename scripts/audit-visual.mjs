@@ -155,7 +155,7 @@ try {
     return shot(name);
   };
 
-  const screens = ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'assistant', 'downloads', 'settings'];
+  const screens = ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'downloads', 'settings'];
   const pass = async (label, w, h, mobile) => {
     console.log(`\n===== ${label} ${w}x${h} =====`);
     // Reload: stato React pulito tra i pass (NowPlaying/sheet aperti nel pass

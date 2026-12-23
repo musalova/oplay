@@ -195,8 +195,8 @@ export function cooccurring(u: number, artist: string, limit = 6): string[] {
 // ---- Affinità per brano: saldo con decadimento ----
 
 // key "artista|titolo-BASE" (trackBaseKey condivisa) → punteggio. Positivo =
-// brano che ami, negativo = che salti. Usato per ordinare preferiti/top e per
-// l'assistente. Pesi e half-life: shared/taste (AFFINITY_WEIGHT — stessa
+// brano che ami, negativo = che salti. Usato per ordinare preferiti/top.
+// Pesi e half-life: shared/taste (AFFINITY_WEIGHT — stessa
 // tabella del telefono). Chiave base: "Song" e "Song (Remastered)" sono lo
 // stesso amore — la chiave esatta spezzava il saldo tra versioni.
 export function trackAffinity(u: number): Map<string, number> {

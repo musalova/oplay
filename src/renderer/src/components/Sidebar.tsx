@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Home, Radio, Search, Library, ListMusic, Disc3, Settings, Check, UserPlus, Heart, Sparkles, TrendingUp, Download, Menu, X, ChevronRight } from 'lucide-react';
+import { Home, Radio, Search, Library, ListMusic, Disc3, Settings, Check, UserPlus, Heart, TrendingUp, Download, Menu, X, ChevronRight } from 'lucide-react';
 import { useApp, Screen } from '../store';
 import { api } from '../api';
 import { isStandalone } from '../remote';
@@ -11,7 +11,7 @@ import type { Playlist } from '../../../shared/types';
 // Navigazione primaria: 6 destinazioni (come Spotify: poche, chiare).
 // Le funzioni "di supporto" vivono DENTRO le destinazioni, non nel menu:
 //   Trend → tab in Cerca · Download → badge/link in Libreria ·
-//   Assistente → pulsante in CD Builder e nell'hero Home · Impostazioni → ingranaggio profilo
+//   Impostazioni → ingranaggio profilo
 const items: { id: Screen; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'search', label: 'Cerca', icon: Search },
@@ -20,17 +20,17 @@ const items: { id: Screen; label: string; icon: typeof Home }[] = [
 ];
 // Schermate raggiungibili dal foglio "Altro" su mobile: quando si è dentro una
 // di queste è il pulsante Altro a restare acceso, non una voce a caso.
-const MORE_SCREENS: Screen[] = ['playlists', 'downloads', 'trends', 'cd', 'assistant', 'settings'];
+const MORE_SCREENS: Screen[] = ['playlists', 'downloads', 'trends', 'cd', 'settings'];
 // Stesse sezioni della dashboard desktop: la struttura mentale non cambia
 // tra i due form factor. CD si nasconde in modalità senza PC.
 const MORE_SECTIONS: { title: string; rows: { id: Screen; label: string; icon: typeof Home }[] }[] = [
   { title: 'Scopri', rows: [{ id: 'trends', label: 'Trend', icon: TrendingUp }] },
   { title: 'Raccolta', rows: [{ id: 'playlists', label: 'Playlist', icon: ListMusic }, { id: 'downloads', label: 'Download', icon: Download }] },
-  { title: 'Crea', rows: [{ id: 'cd', label: 'CD', icon: Disc3 }, { id: 'assistant', label: 'Assistente', icon: Sparkles }] },
+  { title: 'Crea', rows: [{ id: 'cd', label: 'CD', icon: Disc3 }] },
   { title: 'Generale', rows: [{ id: 'settings', label: 'Impostazioni', icon: Settings }] },
 ];
 // Schermate secondarie: evidenziano la voce primaria a cui appartengono
-const PARENT: Partial<Record<Screen, Screen>> = { trends: 'search', downloads: 'library', assistant: 'cd', settings: 'home' };
+const PARENT: Partial<Record<Screen, Screen>> = { trends: 'search', downloads: 'library', settings: 'home' };
 
 // Navigazione desktop: lista PIATTA, una sola scansione visiva — niente
 // astrazioni di gruppo da espandere/comprimere (era il doppio lavoro mentale:
@@ -43,7 +43,6 @@ const FLAT_ITEMS: { id: Screen; label: string; icon: typeof Home }[] = [
   { id: 'library', label: 'Libreria', icon: Library },
   { id: 'playlists', label: 'Playlist', icon: ListMusic },
   { id: 'cd', label: 'CD', icon: Disc3 },
-  { id: 'assistant', label: 'Assistente', icon: Sparkles },
 ];
 
 // Chip profilo in fondo alla sidebar (solo desktop: su mobile i profili
@@ -183,8 +182,8 @@ export default function Sidebar() {
     navRef.current?.querySelector('[data-active="1"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [screen]);
 
-  // es. in Trend resta accesa "Cerca"; senza PC l'assistente è voce primaria
-  const activeId = screen === 'assistant' && isStandalone() ? 'assistant' : PARENT[screen] ?? screen;
+  // es. in Trend resta accesa "Cerca"
+  const activeId = PARENT[screen] ?? screen;
   // `on` esplicito su mobile: lì la voce attiva è già calcolata rispetto a
   // "Altro" (su settings/downloads ecc. si accende Altro, non il genitore) —
   // prima il colore seguiva activeId e restavano accesi DUE tab insieme
@@ -211,7 +210,7 @@ export default function Sidebar() {
       <div className="sidebar-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <nav ref={navRef} aria-label="Navigazione principale" className="flex-1 space-y-1 px-2 max-md:flex max-md:flex-col max-md:space-y-0 max-md:px-0 max-md:py-0">
           {/* Mobile: 4 destinazioni principali + "Altro" (foglio con le sezioni).
-              Prima erano 6 icone piatte e Trend/Download/Assistente/Impostazioni
+              Prima erano 6 icone piatte e Trend/Download/Impostazioni
               non avevano nessuna voce di navigazione. */}
           <div className="md:hidden flex items-stretch flex-1 px-0.5 py-1">
             {items.map(({ id, label, icon: Icon }) => {

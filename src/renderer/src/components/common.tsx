@@ -82,7 +82,7 @@ export function Toasts() {
   );
 }
 
-// Link "← Torna a …" per le schermate secondarie (Trend, Download, Assistente,
+// Link "← Torna a …" per le schermate secondarie (Trend, Download,
 // Impostazioni): non stanno nel menu, quindi devono dire da dove si è arrivati.
 export function BackLink({ to, label }: { to: Screen; label: string }) {
   const nav = useApp((s) => s.nav);
@@ -212,7 +212,6 @@ const SCREEN_LOADING: Record<Screen, { label: string; layout: LoadingLayout }> =
   playlists: { label: 'Apro le tue playlist…', layout: 'grid' },
   cd: { label: 'Preparo il tuo CD…', layout: 'rows' },
   trends: { label: 'Apro le tendenze…', layout: 'rows' },
-  assistant: { label: 'Preparo l’assistente…', layout: 'rows' },
   downloads: { label: 'Apro i download…', layout: 'rows' },
   settings: { label: 'Apro le impostazioni…', layout: 'rows' },
 };

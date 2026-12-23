@@ -209,23 +209,6 @@ export interface AppInfo {
   feed?: string;
 }
 
-export interface AssistantRequest {
-  vibe: string; // es. 'energico', 'chill', 'anni90', 'scoperte'
-  targetMinutes: number; // 74/80 per audio CD, 0 = mp3
-  discoveryPct: number; // 0-100 quota brani nuovi
-  prompt?: string; // testo libero: "rock anni 90 per un viaggio con Ligabue, senza Jovanotti"
-  seedArtists?: string[]; // "parti da questi artisti"
-  excludeArtists?: string[]; // "senza questi"
-}
-
-export interface AssistantResult {
-  tracks: SuggestedTrack[];
-  alternates: SuggestedTrack[]; // ricambi per "sostituisci" sul risultato
-  totalMinutes: number;
-  explanation: string;
-  parsed?: { seeds: string[]; excluded: string[]; extraTags: string[] }; // cosa ha capito dal prompt
-}
-
 export interface AppStats {
   trackCount: number;
   totalMinutes: number;
@@ -490,7 +473,6 @@ export const IPC = {
   playlistReorder: 'pl:reorder',      // convergenza ordine post-drain (telefono vince)
   playlistExport: 'pl:export',
   recommend: 'rec:suggest',
-  assistant: 'rec:assistant',
   station: 'rec:station',
   stationNext: 'rec:next',          // continuazione radio con contesto stazione
   radio: 'rec:radio',

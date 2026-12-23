@@ -7,11 +7,9 @@ import { contextBoosts, cooccurring, trackAffinity, artistRawNames } from './eng
 import { getSettings } from '../settings';
 import { getDb } from '../db';
 import { mapLimit } from './util';
-import type { TrackRef, SuggestedTrack, AssistantRequest, AssistantResult, StationDef } from '../../shared/types';
+import type { TrackRef, SuggestedTrack, StationDef } from '../../shared/types';
 import { STATIONS } from '../../shared/types';
 import { normText as norm, normTag, trackKey as key, trackBaseKey as baseKey, trackLooseKey as looseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, cleanTitle, isPlaceholderArtist, isSeasonalTitle, UMBRELLA_TAGS, tagOverlap, flowOrder, themeAnchorDelta, type JunkFilterOpts } from '../../shared/taste';
-import { parsePrompt, VIBE_TAGS } from '../../shared/promptParse';
-export { parsePrompt }; // re-export: i test e ipc lo importano da qui
 
 // ---- Ricerca ordinata sui gusti ----
 // I risultati di YouTube Music arrivano in ordine "globale". Ricalcoliamo:
@@ -287,7 +285,7 @@ async function resolveVideoIds(cands: Candidate[], limit: number, budgetMs = 200
   });
 }
 
-// Shelf/assistente: cap duro per artista — un solo nome non può occupare
+// Shelf: cap duro per artista — un solo nome non può occupare
 // tutta la proposta anche quando le fonti lo restituiscono molte volte.
 const SUGGEST_ARTIST_CAP = 3;
 const capPerArtist = <T>(rows: T[], artistOf: (x: T) => string, cap = SUGGEST_ARTIST_CAP): T[] => {
@@ -416,161 +414,6 @@ function buildReason(c: Candidate, sources: string[], tags: string[]): string {
   if (sources.length > 1) parts.push(`confermato da ${sources.length} fonti`);
   if (tags.length) parts.push(`tag: ${tags.slice(0, 2).join(', ')}`);
   return parts.length ? parts.join(' · ') : `perché ascolti ${c.artist}`;
-}
-
-// ---- Assistente: compila una tracklist per CD ----
-// VIBE_TAGS vive in shared/promptParse.ts — fonte unica PC+telefono.
-export async function assistant(u: number, req: AssistantRequest): Promise<AssistantResult> {
-  const pool = await suggest(u, 80);
-  const taste = tasteCtx(u);
-  const owned = listTracks(u).filter((t) => t.liked || t.playCount > 1);
-
-  // --- Interpreta il prompt libero ---
-  const parsed = req.prompt?.trim() ? parsePrompt(req.prompt) : { extraTags: [], seeds: [], excluded: [] };
-  const vibe = parsed.vibe ?? req.vibe;
-  const seeds = [...(req.seedArtists ?? []), ...parsed.seeds].slice(0, 4);
-  const excluded = new Set([...(req.excludeArtists ?? []), ...parsed.excluded].map(norm));
-  const tags = [...new Set([...(VIBE_TAGS[vibe] ?? []), ...parsed.extraTags])];
-
-  // --- Seed artisti: i loro top brani entrano in testa al pool ---
-  const seedTracks: SuggestedTrack[] = [];
-  // Gli affini dei seed restano Candidate (con `key`) finché non passano da
-  // resolveVideoIds: entrare in pool con videoId '' li faceva scartare TUTTI
-  // dal filtro poolOk. Map condivisa tra i seed: un affine a due seed conta
-  // una volta sola (il reason tiene il primo seme che lo ha trovato).
-  const simCands = new Map<string, { c: Candidate; seed: string }>();
-  await mapLimit(seeds, 3, async (a) => {
-    try {
-      for (const t of (await deezerArtistTop(a)).slice(0, 6)) {
-        const isSeedArtist = artistNameContained(a, t.artist);
-        seedTracks.push({
-          videoId: '', title: t.title, artist: t.artist, source: 'ytmusic', score: isSeedArtist ? 2 : 1.3,
-          reason: isSeedArtist ? `dal seed "${a}"` : `associato a ${a} su Deezer`, sources: ['seed'],
-        });
-      }
-      // e i simili del seed arricchiscono il pool
-      const map = new Map<string, Candidate>();
-      await candidatesFromArtist(a, map, taste);
-      for (const c of map.values()) if (!simCands.has(c.key)) simCands.set(c.key, { c, seed: a });
-    } catch { /* seed non risolto */ }
-  });
-  // Risolvi i videoId (senza → scartati; artista verificato): seed tracks con
-  // ricerca fresca, affini via vid_cache come suggest/stazioni (i top dei
-  // simili non si ripagano a ogni CD). In parallelo: due code YT indipendenti.
-  const sims = [...simCands.values()];
-  await Promise.all([
-    mapLimit(seedTracks, 4, async (t) => {
-      try {
-        const best = (await searchSongs(`${t.artist} ${t.title}`))[0];
-        if (best && artistMatches(t.artist, best.artist)) {
-          t.videoId = best.videoId; t.thumbnail = best.thumbnail; t.durationS = best.durationS;
-        }
-      } catch { /* resta senza */ }
-    }),
-    resolveVideoIds(sims.map((x) => x.c), 60),
-  ]);
-  for (const { c, seed } of sims) {
-    if (!c.videoId) continue;
-    pool.push({
-      videoId: c.videoId, title: c.title, artist: c.artist,
-      thumbnail: c.thumbnail, durationS: c.durationS, source: 'ytmusic',
-      score: 1.2, reason: `artista affine a ${seed}`, sources: [...c.sources],
-    });
-  }
-  // Ri-ordina il pool: i candidati arricchiti dai seed (score 1.2) devono salire
-  if (seeds.length) pool.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-
-  // Esclusione robusta a parole intere: "senza Jovanotti" blocca anche
-  // "Jovanotti feat. X" e "Lorenzo Jovanotti", ma "senza Max Pezzali" non
-  // tocca "Max" e "senza Sanremo" non tocca "R.E.M." (senza guardia <3:
-  // "senza U2" è una richiesta esplicita e va onorata).
-  const isExcluded = (a: string) => {
-    const na = norm(a);
-    if (!na) return false;
-    for (const e of excluded) if (artistNameContained(e, na)) return true;
-    return false;
-  };
-  // I seed dell'utente hanno priorità assoluta: stanno in testa e bypassano il filtro vibe
-  const seedOk = seedTracks.filter((t) => t.videoId && !isExcluded(t.artist));
-  const poolOk = pool.filter((t) => t.videoId && !isExcluded(t.artist));
-
-  // Filtra per vibe via tag artista: i coerenti col vibe vanno in testa,
-  // gli altri restano come coda di riserva (mai svuotare la tracklist).
-  const byVibe = async (cands: SuggestedTrack[]): Promise<SuggestedTrack[]> => {
-    if (!tags.length) return cands;
-    const match: SuggestedTrack[] = [];
-    const rest: SuggestedTrack[] = [];
-    await mapLimit(cands, 8, async (c) => {
-      const t = await artistGenreTags(c.artist);
-      (t.length && t.some((x) => tags.includes(x)) ? match : rest).push(c);
-    });
-    return [...match, ...rest];
-  };
-
-  const discovered = [...seedOk, ...(await byVibe(poolOk.filter((t) => t.source !== 'library')))];
-  // Anche i preferiti rispettano la vibe: un CD "chill" non pesca i tuoi preferiti metal.
-  // E i brani che salti sempre (skip > play) non entrano mai nella tracklist.
-  const negKeys = new Set(negativeTracks(u).map((t) => baseKey(t.artist, t.title)));
-  const familiar: SuggestedTrack[] = await byVibe(
-    owned
-      .filter((t) => !isExcluded(t.artist) && !negKeys.has(baseKey(t.artist, t.title)))
-      .map((t) => ({
-        videoId: t.videoId, title: t.title, artist: t.artist, durationS: t.durationS,
-        thumbnail: t.thumbnail, source: 'library' as const, score: 1,
-        reason: 'tra i tuoi preferiti', sources: ['libreria'],
-      })));
-
-  const targetS = req.targetMinutes > 0 ? req.targetMinutes * 60 : Infinity;
-  const discoveryRatio = vibe === 'scoperte' ? Math.max(0.7, req.discoveryPct / 100) : req.discoveryPct / 100;
-
-  const tracks: SuggestedTrack[] = [];
-  const alternates: SuggestedTrack[] = [];
-  let total = 0;
-  const seen = new Set<string>();
-  const artistCount = new Map<string, number>();
-  const push = (t: SuggestedTrack) => {
-    const dur = t.durationS ?? 210;
-    const k = baseKey(t.artist, t.title); // base: "Song" e "Song (Live)" non entrano entrambe
-    const a = norm(t.artist);
-    if (seen.has(k)) return false;
-    if ((artistCount.get(a) ?? 0) >= 3) { alternates.push(t); return false; }
-    if (total + dur > targetS) { alternates.push(t); return false; }
-    seen.add(k);
-    artistCount.set(a, (artistCount.get(a) ?? 0) + 1);
-    tracks.push(t); total += dur; return true;
-  };
-
-  const pick = () => {
-    const wantNew = tracks.filter((t) => t.source !== 'library').length / Math.max(1, tracks.length) < discoveryRatio;
-    const list = wantNew ? discovered : familiar;
-    for (const t of list) if (push(t)) return;
-    for (const t of wantNew ? familiar : discovered) if (push(t)) return;
-  };
-  for (let i = 0; i < 300 && (total < targetS - 60 || req.targetMinutes === 0) && (discovered.length || familiar.length); i++) {
-    const before = tracks.length;
-    pick();
-    if (tracks.length === before) break; // pool esaurito
-    if (req.targetMinutes === 0 && tracks.length >= 30) break;
-  }
-  // Ricambi: i candidati scartati per cap/minuti + il resto del pool non ancora visto
-  for (const t of [...discovered, ...familiar]) {
-    if (alternates.length >= 25) break;
-    const k = baseKey(t.artist, t.title);
-    if (!seen.has(k) && !alternates.some((a) => baseKey(a.artist, a.title) === k)) alternates.push(t);
-  }
-
-  const fam = tracks.filter((t) => t.source === 'library').length;
-  const parts = [`${tracks.length} brani (~${Math.round(total / 60)} min)`];
-  parts.push(fam ? `${fam} preferiti + ${tracks.length - fam} scoperte` : `${tracks.length} scoperte`);
-  if (tags.length && vibe !== 'scoperte') parts.push(`vibe: ${vibe}`);
-  if (seeds.length) parts.push(`partendo da ${seeds.join(', ')}`);
-  if (excluded.size) parts.push(`senza ${[...excluded].join(', ')}`);
-  const explanation = 'Ecco il tuo CD: ' + parts.join(' · ') + '.';
-
-  return {
-    tracks, alternates: alternates.slice(0, 25), totalMinutes: Math.round(total / 60), explanation,
-    parsed: { seeds, excluded: [...excluded], extraTags: parsed.extraTags },
-  };
 }
 
 // ---- Stazioni: una coda iniziale da cui parte la radio infinita ----
@@ -939,6 +782,24 @@ async function stationNovita(u: number, prev?: TrackRef[]): Promise<TrackRef[]> 
   const seq = windowShuffle(dedupBase(clean.filter((x) => x.c.videoId).map((x) => x.c)), 5);
   return flowOrder(seq, (c) => tags.get(norm(c.artist)) ?? [], (c) => c.artist, 4).slice(0, 25).map(toRef);
 }
+
+// Tag Last.fm associati a ogni tema: guidano il "tilt" delle stazioni
+// generiche — gli artisti del profilo coerenti col tema entrano in scaletta.
+// (Era shared/promptParse.ts, fonte unica col parser del prompt dell'assistente:
+// rimosso l'assistente resta solo questo uso.)
+const VIBE_TAGS: Record<string, string[]> = {
+  energico: ['energetic', 'workout', 'rock', 'dance', 'edm', 'pump up', 'hard rock', 'metal'],
+  chill: ['chill', 'relax', 'acoustic', 'ambient', 'lo-fi', 'mellow', 'chillout'],
+  viaggio: ['road trip', 'driving', 'rock', 'indie', 'sing along', 'classic rock', 'singer-songwriter'],
+  festa: ['party', 'dance', 'pop', 'edm', 'club', 'disco'],
+  anni90: ['90s', 'pop', 'dance', 'eurodance', 'rock', 'italodance'],
+  scoperte: [], // solo novità
+  allenamento: ['workout', 'energetic', 'edm', 'pump up', 'hip hop', 'hard rock'],
+  romantico: ['romantic', 'love songs', 'ballad', 'acoustic', 'soft rock', 'soul'],
+  sera: ['night', 'chill', 'jazz', 'downtempo', 'mellow', 'ambient', 'trip-hop'],
+  italiana: ['italian', 'italiana', 'cantautori', 'pop italiano', 'italian pop'],
+  estate: ['summer', 'pop', 'reggaeton', 'latin', 'tropical', 'dance'],
+};
 
 // Tag Last.fm associati alle stazioni generiche: guidano il "tilt" —
 // gli artisti del profilo coerenti col tema entrano nella scaletta.

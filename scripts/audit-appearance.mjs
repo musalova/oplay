@@ -90,7 +90,7 @@ try {
   await send('Page.reload');
   await sleep(1800);
   check('appearance survives reload', await ev(`document.documentElement.dataset.accent === 'sunset' && document.documentElement.dataset.motion === 'off'`));
-  const screens = ['home', 'search', 'stations', 'library', 'playlists', 'cd', 'assistant', 'downloads', 'settings'];
+  const screens = ['home', 'search', 'stations', 'library', 'playlists', 'cd', 'downloads', 'settings'];
   for (const [width, height] of [[1365, 900], [768, 1024], [390, 844], [320, 740]]) {
     await viewport(width, height);
     for (const screen of screens) {

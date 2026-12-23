@@ -30,7 +30,7 @@ describe('loading feedback', () => {
   it('provides a labelled loader when no label is passed', () => {
     expect(renderToStaticMarkup(createElement(CenterLoader))).toContain('Preparo il tuo spazio musicale…');
   });
-  it.each(['home', 'search', 'stations', 'library', 'playlists', 'cd', 'trends', 'assistant', 'downloads', 'settings'] as Screen[])('labels the %s lazy screen fallback', (screen) => {
+  it.each(['home', 'search', 'stations', 'library', 'playlists', 'cd', 'trends', 'downloads', 'settings'] as Screen[])('labels the %s lazy screen fallback', (screen) => {
     const html = renderToStaticMarkup(createElement(ScreenLoader, { screen }));
     expect(html).toContain('role="status"');
     expect(html).toContain('data-loading="true"');

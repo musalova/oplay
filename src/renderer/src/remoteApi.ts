@@ -419,7 +419,6 @@ export const remoteApi: MasterHypeApi = {
   },
   rec: {
     suggest: () => call(IPC.recommend),
-    assistant: (r) => call(IPC.assistant, r),
     station: (id, prev) => call(IPC.station, id, prev?.map(stripRef)),
     radio: (k, v, prev) => call(IPC.radio, k, v, prev?.map(stripRef)),
     // Continuazione radio taste-aware: col PC vivo la calcola il motore;

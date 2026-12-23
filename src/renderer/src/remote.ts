@@ -641,7 +641,6 @@ function rewriteMedia(v: unknown): unknown {
 // impiegare MOLTO di più su PC lento o rete congestionata — un timeout
 // applicativo NON deve marcare offline (vedi catch: probe di verità prima).
 const CALL_TIMEOUTS = new Map<string, number>([
-  [IPC.assistant, 60_000],
   [IPC.recommend, 45_000], [IPC.station, 45_000], [IPC.stationNext, 45_000],
   [IPC.radio, 45_000], [IPC.autoplaylist, 45_000], [IPC.recOnboard, 45_000],
   [IPC.trends, 45_000], [IPC.trendsRefresh, 45_000], [IPC.spotifyImport, 45_000],

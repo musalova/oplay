@@ -416,7 +416,7 @@ export default function Home() {
                   className="btn-hero btn-hero-play">
                   <Play size={18} fill="currentColor" /> Riproduci
                 </button>
-                <button onClick={() => nav('assistant')} className="btn-hero btn-hero-ghost">
+                <button onClick={() => nav('cd')} className="btn-hero btn-hero-ghost">
                   <Wand2 size={16} /> Componi un CD
                 </button>
                 {!isStandalone() && (
@@ -459,7 +459,7 @@ export default function Home() {
             <p className="text-dim mt-2 max-w-lg">Cerca un brano o avvia una stazione: la tua musica, pronta per il CD della macchina.</p>
             <div className="flex flex-wrap gap-3 mt-5">
               <button onClick={() => nav('search')} className="btn-hero btn-hero-play"><Play size={18} fill="currentColor" /> Cerca musica</button>
-              <button onClick={() => nav('assistant')} className="btn-hero btn-hero-ghost"><Wand2 size={17} /> Componi un CD</button>
+              <button onClick={() => nav('cd')} className="btn-hero btn-hero-ghost"><Wand2 size={17} /> Componi un CD</button>
             </div>
           </div>
         </div>

@@ -5,7 +5,7 @@
 //      rinomina, sposta, togli) visibili subito e dopo reload
 //   2) gusti/recenti/statistiche dai segnali locali
 //   3) backup del dispositivo esportabile/reimportabile (niente token)
-//   4) UI: niente "CD" né download-sul-PC in standalone, Assistente in nav,
+//   4) UI: niente "CD" né download-sul-PC in standalone,
 //      Download mostra la memoria del telefono, Impostazioni con I tuoi dati
 //   5) [opz.] pairing a un PC vero (MH_PC=http://127.0.0.1:48499 MH_TOKEN=…):
 //      drain → la playlist creata offline nasce sul PC con id vero
@@ -113,7 +113,7 @@ try {
   // ---- 4) UI ----
   await ev(`__app.getState().nav('search')`); await sleep(600);
   const nav = await text();
-  check('nav: "Assistente" al posto di "CD" senza PC', /Assistente/.test(nav) && !/\nCD\n/.test(nav));
+  check('nav senza PC: niente voce "CD" (il masterizzatore non esiste)', !/\nCD\n/.test(nav));
   await ev(`__app.getState().nav('playlists')`); await sleep(1200);
   check('schermata Playlist mostra la playlist offline', (await text()).includes('Viaggio 2026'));
   await ev(`__app.getState().nav('downloads')`); await sleep(800);

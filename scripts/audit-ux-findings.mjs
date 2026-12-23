@@ -98,7 +98,7 @@ const t3 = await ev(`(() => {
 check('Search vergine: Sfoglia senza empty duplicato', t3?.sfoglia === true && t3?.emptyCerca === false, JSON.stringify(t3));
 
 // TEST 4: nessun errore console navigando tutte le schermate
-for (const scr of ['home', 'search', 'library', 'playlists', 'stations', 'cd', 'downloads', 'assistant', 'settings']) {
+for (const scr of ['home', 'search', 'library', 'playlists', 'stations', 'cd', 'downloads', 'settings']) {
   await ev(`window.__app.getState().nav('${scr}')`);
   await sleep(900);
 }

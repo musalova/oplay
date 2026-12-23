@@ -53,7 +53,6 @@ const SCREENS = [
   ['playlists', 'playlist|Playlist'],
   ['cd', 'CD Builder|Masterizza'],
   ['trends', 'Trend'],
-  ['assistant', 'Assistente|vibe|tracklist'],
   ['downloads', 'Download|Scaricat'],
   ['settings', 'Impostazioni|Libreria'],
 ];

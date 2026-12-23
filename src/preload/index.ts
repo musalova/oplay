@@ -2,8 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/types';
 import type {
   Settings, TrackRef, SearchResult, DownloadJob, LibraryTrack, Playlist,
-  SuggestedTrack, TrendItem, DriveInfo, BurnProgress, AssistantRequest,
-  AssistantResult, AppStats, ArtistPage, ListenStats, YearReview, RemoteLike, LyricsResult,
+  SuggestedTrack, TrendItem, DriveInfo, BurnProgress, AppStats, ArtistPage, ListenStats, YearReview, RemoteLike, LyricsResult,
   PlayStreamResult, IssueStats, MhUser, MhDevice, OnboardArtist, AppInfo, AppUpdateState,
 } from '../shared/types';
 
@@ -113,7 +112,6 @@ const api = {
   },
   rec: {
     suggest: (): Promise<SuggestedTrack[]> => ipcRenderer.invoke(IPC.recommend),
-    assistant: (req: AssistantRequest): Promise<AssistantResult> => ipcRenderer.invoke(IPC.assistant, req),
     station: (id: string, prev?: TrackRef[]): Promise<TrackRef[]> => ipcRenderer.invoke(IPC.station, id, prev),
     radio: (kind: 'artist' | 'genre', value: string, prev?: TrackRef[]): Promise<TrackRef[]> => ipcRenderer.invoke(IPC.radio, kind, value, prev),
     next: (videoId: string, artist: string, ctx?: string): Promise<TrackRef[]> => ipcRenderer.invoke(IPC.stationNext, videoId, artist, ctx),

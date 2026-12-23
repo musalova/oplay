@@ -11,7 +11,7 @@
 // Ordine di upload consigliato: prima exe/apk, POI latest.yml/app-update.json
 // (i manifest per ultimi: nessun client vede una versione i cui file mancano).
 import { spawnSync } from 'child_process';
-import { existsSync, mkdirSync, copyFileSync, readFileSync, rmSync, statSync } from 'fs';
+import { existsSync, mkdirSync, copyFileSync, readFileSync, rmSync, statSync, readdirSync, unlinkSync } from 'fs';
 import { join } from 'path';
 
 const root = join(import.meta.dirname, '..');
@@ -166,4 +166,31 @@ if (cands.length) {
   if (!done) console.error('\n!! Publish GitHub fallito con tutti i token — il feed locale resta valido:', join(feed));
 } else {
   console.log('\nPublish GitHub saltato: nessun token (GH_TOKEN o Git Credential Manager) — GH_REPO=' + GH_REPO);
+}
+
+// ---- Retention release/: gli installer versionati sono tutti su GitHub
+// Releases, le copie locali sono solo artefatti di build. Senza pruning la
+// cartella cresceva ~270MB a release (arrivata a 19GB). Tieni le 2 versioni
+// più recenti (corrente + rollback), elimina il resto.
+{
+  const KEEP_VERSIONS = 2;
+  const vers = new Map(); // version → [file]
+  for (const f of readdirSync(rel)) {
+    const m = /^(?:OPLAY|MasterHype)-Setup-(\d+\.\d+\.\d+)\.exe(?:\.blockmap)?$/.exec(f);
+    if (!m) continue;
+    if (!vers.has(m[1])) vers.set(m[1], []);
+    vers.get(m[1]).push(f);
+  }
+  const byVer = [...vers.keys()].sort((a, b) => {
+    const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pb[i] - pa[i];
+    return 0;
+  });
+  const stale = byVer.slice(KEEP_VERSIONS);
+  let freed = 0;
+  for (const v of stale) for (const f of vers.get(v)) {
+    freed += statSync(join(rel, f)).size;
+    unlinkSync(join(rel, f));
+  }
+  if (stale.length) console.log(`\nRetention release/: eliminate ${stale.length} versioni obsolete (${stale.join(', ')}), recuperati ${(freed / 1e6).toFixed(0)} MB`);
 }

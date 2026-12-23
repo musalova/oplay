@@ -64,7 +64,7 @@ export const XF_KEY = 'mh-pref-crossfade';
 export const savedXf = () => { const v = loadPref<unknown>(XF_KEY, true); return v !== false && v !== 0 && v !== '0'; };
 export const PREF_KEY = 'mh-pref-player';
 
-export type Screen = 'home' | 'stations' | 'search' | 'library' | 'playlists' | 'cd' | 'trends' | 'assistant' | 'downloads' | 'settings';
+export type Screen = 'home' | 'stations' | 'search' | 'library' | 'playlists' | 'cd' | 'trends' | 'downloads' | 'settings';
 export interface PlayerPrefs {
   shuffle: boolean;
   repeat: 'off' | 'all' | 'one';
@@ -81,7 +81,7 @@ export const savePrefs = (p: { shuffle: boolean; repeat: string; radio: boolean 
   savePref(PREF_KEY, { shuffle: p.shuffle, repeat: p.repeat, radio: p.radio });
 export const QUEUE_KEY = 'mh-pref-queue';
 export const SCREEN_KEY = 'mh-pref-screen';
-export const SCREENS: Screen[] = ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'assistant', 'downloads', 'settings'];
+export const SCREENS: Screen[] = ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'downloads', 'settings'];
 // Riapre l'app sull'ultima schermata visitata (preferenza persistente)
 export const savedScreen = (): Screen => {
   const s = loadPref<Screen>(SCREEN_KEY, 'home');

@@ -229,6 +229,17 @@
 ## Architettura
 
 - `src/shared/types.ts` — tipi + canali IPC (fonte di verità dei contratti)
+- **Rotazione client Innertube (2.3) — valutata e RIMANDATA per disciplina**:
+  l'ipotesi era che client diversi (WEB_REMIX/Android) abbiano bucket di
+  rate-limit separati, così quando uno è tarpitato gli altri no. Ma la
+  risoluzione gentle attacca la causa radice (il burst stesso scatena il
+  tarpit) — aggiungere macchinario anti-tarpit speculativo prima di vedere
+  se il fix funziona è ingegneria alla cieca. Si rivaluta SOLO se la
+  telemetria station-gen-empty/resolve in produzione mostra che le
+  generazioni falliscono ancora. Nota tecnica: il client è singleton in
+  ytmusic.ts (getClient), youtubei.js 17.x non espone switching per-richiesta
+  documentato — servirebbero più istanze Innertube e la validità PoToken
+  cross-client è tutta da verificare.
 - **Risoluzione gentle vs burst (NON confondere)**: resolveVideoIds ha due
   profili. Burst (default, concorrenza 4): percorsi foreground — l'utente
   aspetta (prima apertura stazione, rigenera esplicito, suggest, radio).

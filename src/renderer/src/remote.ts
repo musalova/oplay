@@ -6,6 +6,7 @@ import type { PluginListenerHandle } from '@capacitor/core';
 import { feedUrlAllowed, normalizeFeed } from '../../shared/updateFeed';
 import { PAIR_COOKIE_NAME, decodePairCookie, encodePairCookie } from './pairingCookie';
 import { isAppleMobileNav, isHomeScreenApp } from './platform';
+import { exposeDebugGlobal } from './debugGlobals';
 
 // Client remoto: su telefono/tablet (browser o app Android) non esiste
 // window.masterhype — la stessa identica UI parla col PC via HTTP.
@@ -959,12 +960,12 @@ if (typeof window !== 'undefined') {
   // cieco spegneva le call verso un PC vivo e, con SSE ancora aperto,
   // nessun probe lo correggeva (offline bloccato). Il probe decide.
   window.addEventListener('offline', () => { void probeRemoteHealth(); });
-  // Handle diagnostico per gli audit CDP (come __app/__mhApi): stato
-  // standalone/pairing leggibile e saveRemoteConf chiamabile dai test.
-  (window as unknown as { __mhRemote: unknown }).__mhRemote = {
+  // Handle diagnostico per gli audit CDP, solo col flag debug
+  // (debugGlobals.ts): stato standalone/pairing e saveRemoteConf per i test.
+  exposeDebugGlobal('__mhRemote', {
     isStandalone, isOnline, hasRemoteConf, resyncWhen, myUserId,
     saveRemoteConf, enterStandalone, exitStandalone, remoteBase,
-  };
+  });
 }
 
 // Connessione SSE in due fasi: PRIMA il probe /api/info (timeout 5s), POI

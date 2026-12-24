@@ -1,15 +1,16 @@
-# MasterHype — Analisi completa del prodotto
+# OPLAY — Analisi completa del prodotto
 
-**Versione:** 0.5.16 · **Piattaforme:** Windows (Electron, server di casa) + Android/Web (client Capacitor) · **Codebase:** ~30.000 righe TS/TSX + plugin Java + C# · **Stato:** in produzione, auto-aggiornante via GitHub Releases
+**Versione:** 0.7.13 · **Piattaforme:** Windows (Electron, server di casa) + Android/Web (client Capacitor) · **Codebase:** ~49.000 righe TS/TSX/MJS + plugin Java + C# · **Stato:** in produzione, auto-aggiornante via GitHub Releases, CI tutta verde
 
-> Doc aggiornato a novembre 2026. Per le note operative dettagliate (audit CDP,
-> pairing, sync offline, trappole risolte) vedere `AGENTS.md`.
+> Doc aggiornato a dicembre 2026 (post Fase 0/1 di hardening e Fase 2.2/2.4:
+> duplicazioni e documentazione). Per gli invarianti operativi dettagliati
+> vedere [`AGENTS.md`](../AGENTS.md) e i file per area in `docs/agents/`.
 
 ---
 
-## 1. Che cos'è MasterHype
+## 1. Che cos'è OPLAY
 
-MasterHype è un **sistema musicale domestico auto-ospitato**: il PC Windows è il server di casa (libreria MP3, motore gusti, yt-dlp/ffmpeg, masterizzatore CD, API HTTP :48484); l'app Android — o qualsiasi browser in LAN — è un client della stessa UI React.
+OPLAY (già MasterHype: gli interni `masterhype` restano stabili, vedi `docs/agents/02-architettura.md`) è un **sistema musicale domestico auto-ospitato**: il PC Windows è il server di casa (libreria MP3, motore gusti, yt-dlp/ffmpeg, masterizzatore CD, API HTTP :48484); l'app Android — o qualsiasi browser in LAN — è un client della stessa UI React.
 
 Fa una cosa che nessun mainstream fa più: **ricerca → streaming → download MP3 320 con tag e copertina → organizzazione → masterizzazione CD (audio con CD-Text o dati MP3) per l'auto**, in un'unica app in italiano. In più:
 
@@ -34,13 +35,14 @@ Fa una cosa che nessun mainstream fa più: **ricerca → streaming → download 
 | | `phoneLocal.ts` + `public/sw.js` | Blob su IndexedDB (LRU+quota), service worker: proxy `/__pc/*` col token in header, `/__phone/*` con Range |
 | Shared | `src/shared/` | types.ts (contratti IPC), taste.ts (normalizzatori/pesi UNICI PC↔telefono), ytparse.ts, updateFeed.ts |
 | Android | `android/` | Capacitor 7 + plugin app-locali Java: MediaSession/PlaybackService (foreground), Discovery (UDP), AppUpdate (sha256+firma), Files (SAF) |
-| Test | `tests/` | ~430 test vitest, tutti offline/deterministici (i live su YouTube/Deezer sono opt-in via `npm run test:live`): gusti, sync, auth remota, pairing, update, engine |
+| Test | `tests/` | 966+ test vitest in 92 file, tutti offline/deterministici (i live su YouTube/Deezer sono opt-in via `npm run test:live`): gusti, sync, auth remota, pairing, update, engine |
 
 ## 3. Sicurezza (modello LAN)
 
-- Auth a due livelli: codice condiviso admin (resta sul PC) → convertito subito in **token per-device** (192 bit, solo sha256 nel DB) legato a un profilo; revoca singola o globale; ri-binding solo con finestra "Accoppia" aperta sul PC.
-- QR monouso (TTL 5 min, max 3 in vita); token mai nelle URL subresource (proxy SW `/__pc/*` con `X-MH-Token` in header); `Referrer-Policy: no-referrer`.
-- Segreti (`remoteToken`, chiavi Spotify/Last.fm) redatti verso tutti i remoti; impostazioni desktop-only filtrate lato server; rate-limit sui 401; rate-limit + finestra 90s su `/pair`.
+- Auth a due livelli: codice condiviso admin (16 caratteri, resta sul PC) → convertito subito in **token per-device** (solo sha256 nel DB) legato a un profilo; revoca singola o globale; ri-binding solo con finestra "Accoppia" aperta sul PC.
+- QR monouso (TTL 5 min, max 3 in vita); token mai nelle URL subresource (proxy SW `/__pc/*` con `X-MH-Token` in header); `Referrer-Policy: no-referrer`. `/pair` richiede header dedicato + Origin consentita, niente CORS `*`.
+- **Allowlist canali remoti con livelli** (bootstrap/device/admin, default-deny): un canale nuovo non classificato non è chiamabile da remoto. Azioni fisiche/globali (burn, rimozione libreria, export, update) solo admin/desktop.
+- Segreti (`remoteToken`, chiavi Spotify/Last.fm) redatti verso tutti i remoti su `settings:get` **e** `settings:set`, mai scrivibili da remoto, esclusi da cache locale/backup/export/coda offline; a riposo cifrati con Electron `safeStorage` (DPAPI). Validazione runtime degli argomenti ai confini IPC/HTTP, allowlist host + cap sulle cover, limiti operativi su code/upload/SSE/media.
 - Integrità update: sha512 (EXE), sha256+signature pinning (APK), SHA2-256SUMS (yt-dlp); feed solo https (http solo loopback).
 - HTTP in chiaro su LAN = scelta documentata e mitigata; confidenzialità vera via Tailscale (supportata in modo nativo, CGNAT rilevato).
 
@@ -56,11 +58,11 @@ Nessun competitor copre l'intera catena. Spotify/YT Music: scoperta+streaming ma
 - **Zona grigia ToS**: il download da YouTube viola i ToS del servizio; rischio di distribuzione.
 - **Solo Windows per il server** (BurnHelper è IMAPI2); il client gira ovunque ci sia una WebView.
 - **Burning non testabile in CI** (serve un drive fisico); audit reali via script CDP/adb manuali.
-- Vulnerabilità dev-deps residue: 6 moderate di `minimatch` nella catena `electron-builder` (DoS glob a build-time, nessun fix upstream nella linea 26.x). Produzione a 0.
+- Dipendenze: produzione a 0 vulnerabilità note (gate CI `npm audit --omit=dev`); restano vulnerabilità dev-only nelle catene electron-builder/Capacitor, mai bloccanti. Major in attesa (youtubei.js 18, Capacitor 8/9, vite 8, TS 7) da prendere una alla volta con collaudo device.
 
 ## 6. Direzione futura (roadmap motivata)
 
-1. Equalizzatore audio (Web Audio su file locali) — credibile per un'app "car audio".
+1. Fase 2 restante: audit CDP unificati (2.3), accessibilità (2.9), poi refactor `recommend.ts`/`store.ts` con test di parità (2.1), tetti banda relay (2.5), isolamento PoToken (2.6), major dependencies una alla volta (2.7), firma/distribuzione (2.8).
 2. Portata macOS/Linux del server (BurnHelper dietro interfaccia → `drutil`/`cdrdao`).
 3. Sorgenti legali extra (Jamendo/FMA oltre ad Audius già integrato).
 4. Sync cloud opzionale del profilo gusti (oggi: backup export/import già presente).

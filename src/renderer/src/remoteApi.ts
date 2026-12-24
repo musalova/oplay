@@ -5,6 +5,7 @@
 
 import { IPC } from '../../shared/types';
 import { trackBaseKey, normText } from '../../shared/taste';
+import { buildM3u, m3uFileName } from '../../shared/m3u';
 import type { Playlist, TrackRef, ListenStats, YearReview, AppStats, AppInfo, AppUpdateState, MhDevice } from '../../shared/types';
 import type { MasterHypeApi } from '../../preload/index';
 import {
@@ -407,14 +408,10 @@ export const remoteApi: MasterHypeApi = {
       const pls = await remoteApi.playlists.list();
       const pl = pls.find((p) => p.id === id);
       if (!pl?.tracks?.length) return null;
-      const lines = ['#EXTM3U', `#PLAYLIST:${pl.name}`];
-      for (const t of pl.tracks) {
-        if (!t.videoId || t.videoId.includes(':')) continue;
-        lines.push(`#EXTINF:${Math.round(t.durationS ?? 0)},${t.artist} - ${t.title}`);
-        lines.push(`https://music.youtube.com/watch?v=${t.videoId}`);
-      }
+      const content = buildM3u(pl.name, pl.tracks, (t) =>
+        t.videoId && !t.videoId.includes(':') ? `https://music.youtube.com/watch?v=${t.videoId}` : null);
       const { saveTextFile } = await import('./files');
-      return saveTextFile(`${pl.name.replace(/[^\wàèéìòù -]/gi, '').trim() || 'playlist'}.m3u8`, lines.join('\r\n'), 'audio/x-mpegurl');
+      return saveTextFile(m3uFileName(pl.name), content, 'audio/x-mpegurl');
     },
   },
   rec: {

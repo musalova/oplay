@@ -5,6 +5,7 @@ import { useApp } from '../store';
 import { CoverImg } from './CoverImg';
 import { TrackMenuButton } from './TrackMenu';
 import type { TrackRef, LibraryTrack } from '../../../shared/types';
+import { formatDuration as fmtDur } from '../../../shared/format';
 
 // Riga orizzontale stile Netflix: frecce ‹ › appaiono all'hover e scorrono la riga.
 export function Shelf({ children }: { children: React.ReactNode }) {
@@ -44,7 +45,6 @@ export function Shelf({ children }: { children: React.ReactNode }) {
   );
 }
 
-const fmtDur = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
 
 // Poster di un brano: copertina quadrata, hover-zoom + velo con play, titolo sotto.
 // `fill` = larghezza fluida (griglie responsive): la copertina riempie la cella

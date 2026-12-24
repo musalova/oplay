@@ -8,8 +8,9 @@ import { phoneVidId } from '../phoneLocal';
 import { CoverImg } from './CoverImg';
 import { TrackMenuButton } from './TrackMenu';
 import type { TrackRef, LibraryTrack } from '../../../shared/types';
+import { formatDuration } from '../../../shared/format';
 
-const fmt = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '—');
+const fmt = (s?: number) => formatDuration(s, '—');
 
 export default function TrackRow({ t, index, queue, radio, showAddCd = true, showRemove = false, dangerRemove = false, onRemove, move, checked, onCheck, libraryBadge = false }: {
   t: TrackRef | LibraryTrack;

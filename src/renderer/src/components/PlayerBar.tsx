@@ -24,8 +24,9 @@ import { registerAudioElement, resilientPlay, isPrimingAudio } from '../audioUnl
 import { healAllowance } from '../healBudget';
 import { isAppleMobile } from '../platform';
 import type { LibraryTrack, TrackRef } from '../../../shared/types';
+import { formatDuration } from '../../../shared/format';
 
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const fmt = (s: number) => formatDuration(s, '0:00');
 const XF_SECONDS = 6; // durata della dissolvenza incrociata in coda al brano
 // Il toggle crossfade è nascosto sotto i 768px (telefoni), ma la preferenza è
 // sincronizzata PC↔telefono: attivato su desktop resterebbe attivo sul telefono

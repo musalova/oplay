@@ -1,5 +1,6 @@
 // Guardie pure (niente electron) del server remoto — testabili in vitest.
 import { AUDIO_EXTS, DESKTOP_ONLY_SETTINGS, SECRET_SETTINGS, IPC } from '../shared/types';
+import { sanitizeFilename } from '../shared/filename';
 
 export { DESKTOP_ONLY_SETTINGS, SECRET_SETTINGS };
 
@@ -39,10 +40,14 @@ export function sanitizeRemoteSettings(patch: unknown): Record<string, unknown> 
 export function safeUploadName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const base = raw.split(/[\\/]/).pop() ?? '';
-  // eslint-disable-next-line no-control-regex -- i caratteri di controllo sono proprio ciò che va tolto dai nomi file
-  const clean = base.replace(/[<>:"|?*\x00-\x1f]/g, '').replace(/^\.+/, '').trim().slice(0, 150);
-  const lower = clean.toLowerCase();
-  return clean && AUDIO_EXTS.some((e) => lower.endsWith(e)) ? clean : null;
+  const lower = base.toLowerCase();
+  const ext = AUDIO_EXTS.find((e) => lower.endsWith(e));
+  if (!ext) return null;
+  // Stem ripulito col sanitize unico (nomi riservati, punti finali, unicode);
+  // il tetto 150 include l'estensione: prima slice(0,150) poteva tagliarla
+  // e far rifiutare upload legittimi con nomi lunghi.
+  const stem = sanitizeFilename(base.slice(0, base.length - ext.length).replace(/^\.+/, ''), { maxLength: 150 - ext.length });
+  return stem ? `${stem}${base.slice(base.length - ext.length)}` : null;
 }
 
 // ---- Allowlist canali remoti con livelli (Fase 1.1) ----

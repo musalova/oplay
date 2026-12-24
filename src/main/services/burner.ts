@@ -6,6 +6,7 @@ import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
 import type { DriveInfo, BurnProgress, LibraryTrack } from '../../shared/types';
 import { IPC } from '../../shared/types';
+import { sanitizeFilename } from '../../shared/filename';
 import { binDir, ffmpegPath } from './downloader';
 import { ensureFfmpegTools } from './ffmpegProvision';
 import { recordBurn } from './library';
@@ -79,10 +80,10 @@ function stageDataDir(tracks: LibraryTrack[]): string {
   mkdirSync(dir, { recursive: true });
   const used = new Set<string>();
   tracks.forEach((t, i) => {
-    const sub = join(dir, safe(t.artist), safe(t.album || 'Singoli'));
+    const sub = join(dir, sanitizeFilename(t.artist, { maxLength: 80, fallback: 'Traccia' }), sanitizeFilename(t.album || 'Singoli', { maxLength: 80, fallback: 'Traccia' }));
     mkdirSync(sub, { recursive: true });
     // "01 - " preserva l'ordine della tracklist (l'autoradio legge in ordine alfabetico)
-    const base = `${String(i + 1).padStart(2, '0')} - ${safe(`${t.artist} - ${t.title}`)}`;
+    const base = `${String(i + 1).padStart(2, '0')} - ${sanitizeFilename(`${t.artist} - ${t.title}`, { maxLength: 80, fallback: 'Traccia' })}`;
     // Nomi sanitizzati possono collidere ("A?B" = "A|B"): dedup esplicito
     let name = `${base}.mp3`, n = 1;
     const key = () => join(sub, name).toLowerCase();
@@ -95,9 +96,6 @@ function stageDataDir(tracks: LibraryTrack[]): string {
   return dir;
 }
 
-function safe(s: string): string {
-  return s.replace(/[<>:"/\\|?*]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Traccia';
-}
 
 async function toWav(src: string, out: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
@@ -337,11 +335,4 @@ function runHelper(args: string[], send: (p: Partial<BurnProgress>) => void, tra
     });
     proc.on('error', (e) => { clearInterval(watchdog); reject(e); });
   });
-}
-
-// Verifica capacità audio CD: 80 min standard (74 per sicurezza opzionale)
-export function audioCapacityCheck(tracks: LibraryTrack[], maxMinutes = 80): { ok: boolean; minutes: number; over: number } {
-  const total = tracks.reduce((s, t) => s + (t.durationS ?? 210), 0) + Math.max(0, tracks.length - 1) * 2; // gap 2s
-  const minutes = total / 60;
-  return { ok: minutes <= maxMinutes, minutes, over: Math.max(0, minutes - maxMinutes) };
 }

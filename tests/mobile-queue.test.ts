@@ -17,6 +17,9 @@ describe('gestione coda da mobile', () => {
     const src = readFileSync('src/renderer/src/components/QueuePanel.tsx', 'utf8');
     for (const action of ['toggleShuffle', 'cycleRepeat', 'toggleRadio', 'toggleCrossfade']) expect(src).toContain(action);
     expect(src).toContain('max-md:fixed');
-    expect(src).toContain('useDragControls');
+    // Il drag della riga vive nel QueueRow unificato (Fase 2.2)
+    const row = readFileSync('src/renderer/src/components/QueueRow.tsx', 'utf8');
+    expect(row).toContain('useDragControls');
+    expect(src).toContain("variant=\"panel\"");
   });
 });

@@ -3,6 +3,7 @@ import { createServer } from 'http';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { IPC } from '../shared/types';
+import { buildM3u, m3uFileName } from '../shared/m3u';
 import * as library from './services/library';
 import * as sources from './services/sources';
 import * as telemetry from './services/telemetry';
@@ -87,17 +88,11 @@ async function exportM3u(e: Electron.IpcMainInvokeEvent, id: number): Promise<st
   const w = BrowserWindow.fromWebContents(e.sender);
   const r = await dialog.showSaveDialog(w!, {
     title: 'Esporta playlist',
-    defaultPath: join(app.getPath('documents'), `${pl.name.replace(/[^\wàèéìòù -]/gi, '')}.m3u8`),
+    defaultPath: join(app.getPath('documents'), m3uFileName(pl.name)),
     filters: [{ name: 'Playlist M3U', extensions: ['m3u8', 'm3u'] }],
   });
   if (r.canceled || !r.filePath) return null;
-  const lines = ['#EXTM3U', `#PLAYLIST:${pl.name}`];
-  for (const t of pl.tracks) {
-    if (!t.filePath) continue;
-    lines.push(`#EXTINF:${Math.round(t.durationS ?? 0)},${t.artist} - ${t.title}`);
-    lines.push(t.filePath);
-  }
-  writeFileSync(r.filePath, lines.join('\r\n'), 'utf-8');
+  writeFileSync(r.filePath, buildM3u(pl.name, pl.tracks, (t) => t.filePath || null), 'utf-8');
   shell.showItemInFolder(r.filePath);
   return r.filePath;
 }

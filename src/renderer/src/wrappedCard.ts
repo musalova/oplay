@@ -2,14 +2,13 @@
 // i thumbnail YouTube senza crossOrigin avvelenerebbero la canvas e toDataURL
 // fallirebbe). Stile bold tipografico, gradiente del brand.
 import type { ListenStats, YearReview } from '../../shared/types';
+import { formatMinutes as fmtMin } from '../../shared/format';
 
 const PERIOD_LABEL: Record<number, string> = {
   7: 'gli ultimi 7 giorni', 30: 'gli ultimi 30 giorni', 90: 'gli ultimi 90 giorni',
   365: "l'ultimo anno", 0: 'da sempre',
 };
 
-const fmtMin = (m: number): string =>
-  m >= 600 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}m` : `${Math.round(m)} min`;
 
 function truncate(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
   if (ctx.measureText(text).width <= maxW) return text;

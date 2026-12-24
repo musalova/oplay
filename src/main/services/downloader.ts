@@ -11,6 +11,7 @@ import { addTrack, recordEvent, bumpTaste, findByVideoId, importLocalFile, local
 import { artistGenreTags, audiusSearch, audiusStreamUrl } from './sources';
 import { ensureFfmpegTools } from './ffmpegProvision';
 import { audiusMatch } from '../../shared/ytparse';
+import { sanitizeFilename } from '../../shared/filename';
 import { mapLimit } from './util';
 import { report, markBadStream, isBadStream } from './telemetry';
 import { searchSongs } from './ytmusic';
@@ -73,10 +74,6 @@ export function ffprobePath(): string {
   return existsSync(bundled) ? bundled : 'ffprobe';
 }
 
-function sanitize(name: string): string {
-  // eslint-disable-next-line no-control-regex -- i caratteri di controllo sono proprio ciò che va tolto dai nomi file
-  return name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
-}
 
 const jobs = new Map<string, DownloadJob>();
 const queue: string[] = [];
@@ -327,7 +324,7 @@ async function runJob(job: DownloadJob): Promise<void> {
     // 3) Conversione: pulizia + loudness + MP3 320 + tag + cover
     setStatus(job, 'converting', 60);
     mkdirSync(s.libraryDir, { recursive: true });
-    const base = sanitize(`${track.artist} - ${track.title}`) || job.id;
+    const base = sanitizeFilename(`${track.artist} - ${track.title}`) || job.id;
     const existing = findByVideoId(track.videoId);
     outPath = existing?.filePath ?? join(s.libraryDir, `${base}.mp3`);
     let n = 1;

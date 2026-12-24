@@ -70,6 +70,16 @@ In HTTP LAN i service worker possono non essere disponibili: in quel caso stream
 
 ## Sviluppo
 
+### Prerequisiti
+
+- **Node ≥ 22.5** (la CI usa Node 24) e npm.
+- **Windows** per il server desktop completo (masterizzazione CD via IMAPI2,
+  binari `resources/bin/`); renderer e test girano ovunque giri Node.
+- Solo per l'APK Android: **JDK 21–23** (Capacitor 7 compila con Java 21,
+  Gradle 8.11 non gira su Java 24+; `scripts/build-android.mjs` cerca
+  `JAVA_HOME`, poi `%USERPROFILE%\jdk-21` e il JBR di Android Studio) e
+  **Android SDK** in `%LOCALAPPDATA%\Android\Sdk` (o `ANDROID_HOME`).
+
 ```bash
 npm ci
 npm run dev            # Electron in sviluppo
@@ -81,9 +91,11 @@ npm run build:android  # APK (release-firmato se presente keystore.properties)
 
 ### Qualità e verifica
 
-- **CI** (GitHub Actions, Windows): typecheck → ESLint → vitest → build →
-  `npm audit --omit=dev` (le dipendenze del prodotto restano a 0 vulnerabilità
-  note) + compilazione del progetto Android.
+- **CI** (GitHub Actions, Windows, Node 24, actions pinnate a SHA): typecheck
+  → typecheck relay cloud → ESLint (0 warning) → vitest con coverage → build
+  → `npm audit --omit=dev` (le dipendenze del prodotto restano a 0
+  vulnerabilità note); job Android parallelo con JDK 21:
+  `assembleRelease` + `lintRelease`.
 - **Test**: vitest su logica pura e su server/DB reali (SQLite in-memory, HTTP
   vero su loopback): gusti, sync offline, auth remota, pairing, update, shuffle,
   scritture atomiche, import.
@@ -114,4 +126,35 @@ node scripts/release.mjs --publish-only   # ripubblica il feed già costruito
 
 Gli update out-of-box puntano a `releases/latest/download` di questo repo. `settings.updateUrl` resta un override manuale.
 
-Vedi `AGENTS.md` per le note operative complete (audit CDP, pairing, offline).
+Dopo la release, allinea i tag locali con `git fetch --tags origin`
+(procedura completa in `docs/agents/01-git-ci-comandi.md`).
+
+## Troubleshooting
+
+- **Il telefono non vede il PC**: PC acceso con OPLAY avviato (anche in tray)
+  e stessa rete Wi-Fi; se sei fuori casa serve Tailscale attivo su entrambi.
+  Il pairing QR scade in ~5 minuti: rigeneralo da **Impostazioni → Telefono**.
+  Su iPhone l'icona in Home va creata **dopo** il pairing, altrimenti non
+  eredita il cookie di collegamento (elimina l'icona e ripeti).
+- **A PC spento l'app Android resta limitata**: è atteso per libreria
+  condivisa, gusti completi e CD; ricerca/stream/download diretti e copie
+  locali funzionano in modalità senza PC. Al rientro del PC le code offline
+  si risincronizzano da sole.
+- **Build Android: "Serve un JDK 21-23"**: il JDK di default è troppo nuovo
+  (24+) o troppo vecchio. Metti Temurin 21 in `%USERPROFILE%\jdk-21` oppure
+  imposta `JAVA_HOME` su un JDK 21–23; `build:android` lo trova da solo.
+- **Build Android debug invece che release**: mancano
+  `android/keystore.properties` + keystore (non in git, vedi sopra): l'APK
+  prodotto è debuggable e non è quello da distribuire.
+- **Release che fallisce sul publish**: serve un token GitHub con permesso
+  Contents in scrittura (`GH_TOKEN` o credenziali Git Credential Manager);
+  `release.mjs` prova i candidati in cascata e fallisce rumorosamente se
+  nessuno può pubblicare — i manifest di update salgono per ultimi, quindi
+  una release a metà non rompe gli aggiornamenti esistenti.
+- **Audit CDP / debug globals**: `window.__app` & co. esistono solo col flag
+  debug (audit con `--remote-debugging-port`, `OPLAY_DEVTOOLS=1`, query
+  `?mh-debug=1` o `localStorage 'mh-debug'='1'`); in produzione normale non
+  sono esposti.
+
+Vedi [`AGENTS.md`](AGENTS.md) per l'indice delle note operative e
+[`docs/ANALISI.md`](docs/ANALISI.md) per la fotografia architetturale.

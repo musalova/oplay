@@ -1,5 +1,6 @@
 import { getDb } from '../db';
 import type { LibraryTrack, Playlist, AppStats, ListenStats, YearReview, RemoteLike, TrackRef } from '../../shared/types';
+import { sanitizeFilename } from '../../shared/filename';
 import { signalWeight, TAG_SPILL, cleanTitle, decayedWeight, SKIP_ANNUL_WINDOW_MS, trackBaseKey, normText, negUnitWeight, negBuried, isPlaceholderArtist } from '../../shared/taste';
 
 // Re-export di compatibilità: la formula vive in shared/taste.ts (unica fonte
@@ -185,19 +186,17 @@ export function importLocalFile(
   }
   const videoId = localVideoId(srcPath);
   mkdirSync(libraryDir, { recursive: true });
-  // eslint-disable-next-line no-control-regex -- i caratteri di controllo sono proprio ciò che va tolto dai nomi file
-  const sanitize = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   // "Dentro la libreria" vuol dire directory = libraryDir, non semplice
   // prefisso di stringa: 'C:\Music\MasterHypeExtra\x.mp3' inizia con
   // 'C:\Music\MasterHype' ma NON ci sta dentro (col prefisso nudo il file
   // veniva registrato senza copia, puntando fuori dalla libreria).
   const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const inLibrary = norm(srcPath).startsWith(norm(libraryDir) + '/');
-  let outPath = inLibrary ? srcPath : join(libraryDir, `${sanitize(`${artist} - ${title}`)}${extname(srcPath)}`);
+  let outPath = inLibrary ? srcPath : join(libraryDir, `${sanitizeFilename(`${artist} - ${title}`)}${extname(srcPath)}`);
   if (!inLibrary) {
     let n = 1;
     while (existsSync(outPath)) {
-      const p = join(libraryDir, `${sanitize(`${artist} - ${title}`)} (${++n})${extname(srcPath)}`);
+      const p = join(libraryDir, `${sanitizeFilename(`${artist} - ${title}`)} (${++n})${extname(srcPath)}`);
       if (!existsSync(p)) { outPath = p; break; }
       outPath = p;
     }

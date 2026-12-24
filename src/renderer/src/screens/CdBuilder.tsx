@@ -8,6 +8,7 @@ import { resyncWhen, pcGone, isStandalone, syncNote } from '../remote';
 import TrackRow from '../components/TrackRow';
 import { SectionTitle, Empty, ProgressBar, SkeletonRows } from '../components/common';
 import type { DriveInfo, BurnProgress, LibraryTrack, Playlist } from '../../../shared/types';
+import { formatDuration } from '../../../shared/format';
 
 // Riga trascinabile: grip a sinistra avvia il drag, il resto della riga resta cliccabile
 function CdRow({ t, i, onRemove }: { t: LibraryTrack; i: number; onRemove: () => void }) {
@@ -214,7 +215,7 @@ export default function CdBuilder() {
 
   // Copia la scaletta negli appunti: "1. Artista - Titolo (3:45)"
   const copyTracklist = async () => {
-    const f = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
+    const f = (s?: number) => formatDuration(s);
     const text = `${name || 'Il mio CD'}\n` + cdQueue.map((t, i) => `${i + 1}. ${t.artist} - ${t.title}${t.durationS ? ` (${f(t.durationS)})` : ''}`).join('\n');
     try { await navigator.clipboard.writeText(text); toast('Scaletta copiata negli appunti', 'ok'); }
     catch { toast('Copia non riuscita', 'err'); }

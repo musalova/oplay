@@ -9,11 +9,9 @@ import { pushBack } from '../backStack';
 import { renderYearCard, canvasToBase64, yearCardFileName } from '../wrappedCard';
 import { saveBinaryFile } from '../files';
 import type { YearReview as YR, TrackRef } from '../../../shared/types';
+import { formatMinutes as fmtMin, formatCount as fmtCount } from '../../../shared/format';
 
-const fmtMin = (m: number): string =>
-  m >= 600 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}m` : `${Math.round(m)} min`;
 
-const fmtCount = (n: number): string => (Math.round(n) === n ? `${n}` : n.toFixed(1));
 
 // Il wrapped stagionale: aggregazione assoluta dell'anno solare calcolata dal
 // PC (cache locale sul telefono — uno snapshot per natura). Visivo massimo,

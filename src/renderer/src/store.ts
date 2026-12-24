@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { exposeDebugGlobal } from './debugGlobals';
 import type { TrackRef, LibraryTrack, DownloadJob, BurnProgress, Settings, SuggestedTrack, RemoteLike, MhUser } from '../../shared/types';
 import { settingsForLocalCache } from '../../shared/types';
 import { api, isRemote, mediaUrl } from './api';
@@ -1315,10 +1316,10 @@ window.addEventListener('unhandledrejection', (e) => {
   useApp.getState().toast(`Operazione non riuscita${msg ? `: ${msg.slice(0, 140)}` : ''}`, 'err');
 });
 
-// Debug/testing via CDP
-(window as unknown as { __app: typeof useApp }).__app = useApp;
+// Debug/testing via CDP, solo col flag debug (debugGlobals.ts)
+exposeDebugGlobal('__app', useApp);
 
 // Auto-test dispositivo (Impostazioni → Verifica): esposto su window anche per
 // i test CDP — gira il codice VERO dell'app, niente mock.
 import { runSelfTest } from './selftest';
-(window as unknown as { __selftest: typeof runSelfTest }).__selftest = runSelfTest;
+exposeDebugGlobal('__selftest', runSelfTest);

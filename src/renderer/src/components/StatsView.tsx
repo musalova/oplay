@@ -10,6 +10,7 @@ import { renderWrappedCard, wrappedFileName, canvasToBase64 } from '../wrappedCa
 import YearReview from './YearReview';
 import { saveBinaryFile } from '../files';
 import type { ListenStats, TrackRef } from '../../../shared/types';
+import { formatMinutes as fmtMin } from '../../../shared/format';
 
 const PERIODS: { days: number; label: string }[] = [
   { days: 7, label: '7 giorni' },
@@ -19,8 +20,6 @@ const PERIODS: { days: number; label: string }[] = [
   { days: 0, label: 'Da sempre' },
 ];
 
-const fmtMin = (m: number): string =>
-  m >= 600 ? `${Math.floor(m / 60)}h ${Math.round(m % 60)}m` : `${Math.round(m)} min`;
 
 // Vista "le tue statistiche": lo storico degli ascolti veri (complete/partial)
 // aggregato sul PC per finestra — stile Spotify Wrapped ma sempre disponibile.

@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion, Reorder, useDragControls } from 'framer-motion';
-import { X, Disc3, VideoOff, Radio, Trash2, Shuffle, Repeat, Repeat1, Moon, Maximize2, Minimize2, PictureInPicture2, Clapperboard, PanelRightOpen, Volume2, VolumeX, Waves, Play, Pause, SkipBack, SkipForward, Loader2, Heart, ThumbsDown, GripVertical } from 'lucide-react';
+import { X, Disc3, VideoOff, Radio, Shuffle, Repeat, Repeat1, Moon, Maximize2, Minimize2, PictureInPicture2, Clapperboard, PanelRightOpen, Volume2, VolumeX, Waves, Play, Pause, SkipBack, SkipForward, Loader2, Heart, ThumbsDown } from 'lucide-react';
 import { usePersistedState, useDeviceState } from '../persist';
 import { MUTED_KEY } from '../storePersist';
 import { api } from '../api';
 import { pushBack } from '../backStack';
 import { useApp } from '../store';
 import { CoverImg } from './CoverImg';
+import QueueRow from './QueueRow';
 import { gsThumbAt } from '../coverChain';
 import { LoadingState } from './common';
 import { translateLines, type LyricTranslation } from '../translateLyrics';
 import type { LibraryTrack, LyricsResult, TrackRef } from '../../../shared/types';
+import { formatDuration } from '../../../shared/format';
 
-const fmtT = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
+const fmtT = (s?: number) => formatDuration(s, '0:00');
 const VID_RE = /^[A-Za-z0-9_-]{6,15}$/; // solo ID YouTube plausibili, mai URL arbitrari
 const lyrCache = new Map<string, LyricsResult>(); // testo già scaricato: niente refetch a ogni apertura
 
@@ -22,41 +24,6 @@ export function prefetchLyrics(t: TrackRef): void {
   void api().yt.lyrics(t.artist, t.title, t.durationS)
     .then((r) => lyrCache.set(t.videoId, r))
     .catch(() => {});
-}
-
-// Riga trascinabile della coda (stesso pattern del CD Builder: il drag parte
-// solo dal grip, il resto della riga resta cliccabile e lo scroll non confligge)
-function QueueRow({ t, i: _i, active, playing, onPlay, onRemove, onDragStart, rowRef }: {
-  t: TrackRef & { local?: boolean }; i: number; active: boolean; playing: boolean;
-  onPlay: () => void; onRemove: () => void; onDragStart: () => void;
-  rowRef?: React.Ref<HTMLLIElement>;
-}) {
-  const controls = useDragControls();
-  return (
-    <Reorder.Item value={t} dragListener={false} dragControls={controls} onDragStart={onDragStart}
-      ref={rowRef}
-      onClick={onPlay}
-      className={`group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer hover:bg-panel2/70 ${active ? 'bg-accent/10' : ''}`}>
-      <button onPointerDown={(e) => { e.stopPropagation(); controls.start(e); }} onClick={(e) => e.stopPropagation()}
-        aria-label={`Trascina ${t.title}`} title="Trascina per riordinare"
-        className="opacity-0 group-hover:opacity-100 max-md:opacity-100 text-dim hover:text-txt cursor-grab active:cursor-grabbing touch-none shrink-0 -ml-1">
-        <GripVertical size={13} />
-      </button>
-      <div className="w-9 h-9 rounded bg-panel2 overflow-hidden shrink-0">
-        <CoverImg src={t.thumbnail} trackId={t.id} videoId={t.videoId} className="w-full h-full object-cover" />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className={`text-xs font-medium truncate ${active ? 'text-accent' : ''}`}>{t.title}</div>
-        <div className="text-[10px] text-dim truncate">{t.artist}</div>
-      </div>
-      {active && playing && <div className="eq"><i /><i /><i /></div>}
-      <button onClick={(e) => { e.stopPropagation(); onRemove(); }}
-        title="Rimuovi dalla coda"
-        className="opacity-0 group-hover:opacity-100 max-md:opacity-100 text-dim hover:text-red-400 transition-opacity shrink-0">
-        <Trash2 size={13} />
-      </button>
-    </Reorder.Item>
-  );
 }
 
 // Coda unificata nella vista brano: stessa lista del pannello "In coda" del player,
@@ -88,7 +55,7 @@ function QueueList() {
         }}
         className="list-none">
         {queue.map((t, i) => (
-          <QueueRow key={`${t.videoId}-${i}`} t={t} i={i}
+          <QueueRow key={`${t.videoId}-${i}`} t={t} variant="nowPlaying"
             active={i === queueIndex} playing={playing}
             rowRef={i === queueIndex ? curRef : undefined}
             onPlay={() => playAt(i)} onRemove={() => removeFromQueue(i)}

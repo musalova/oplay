@@ -207,10 +207,17 @@ function createWindow(): void {
     win.webContents.openDevTools({ mode: 'detach' });
   }
 
+  // Debug globals del renderer (__app & co.) solo con flag esplicito:
+  // audit CDP (--remote-debugging-port) o OPLAY_DEVTOOLS=1 → ?mh-debug=1.
+  // Nell'app installata normale non sono esposti (Fase 2.2).
+  const debugGlobals = process.argv.some((a) => a.startsWith('--remote-debugging-port'))
+    || process.env.OPLAY_DEVTOOLS === '1' || process.env.MASTERHYPE_DEVTOOLS === '1';
   if (process.env.ELECTRON_RENDERER_URL) {
-    win.loadURL(process.env.ELECTRON_RENDERER_URL);
+    const url = new URL(process.env.ELECTRON_RENDERER_URL);
+    if (debugGlobals) url.searchParams.set('mh-debug', '1');
+    win.loadURL(url.toString());
   } else {
-    win.loadFile(join(rendererDir, 'index.html'));
+    win.loadFile(join(rendererDir, 'index.html'), debugGlobals ? { query: { 'mh-debug': '1' } } : undefined);
   }
 }
 

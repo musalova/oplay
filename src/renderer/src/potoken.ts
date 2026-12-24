@@ -14,6 +14,7 @@
 // Se QUALSIASI passo fallisce → null: il resolver resta degradata (URL
 // validati + heal + Audius) invece di rompersi.
 import { mhFetch } from './direct';
+import { exposeDebugGlobal } from './debugGlobals';
 
 const REQUEST_KEY = 'O43z0dpjhgX20SCx4KAo'; // request key pubblico di YouTube
 const WAA = 'https://jnn-pa.googleapis.com/$rpc/google.internal.waa.v1.Waa';
@@ -56,8 +57,8 @@ export function poFrame(): Promise<Window | null> {
 
 // Diagnostica del pipeline: stage raggiunto + ultimo errore (lettura via CDP).
 const dbg = (stage: string, err?: unknown) => {
-  (window as unknown as { __poDbg: { stage: string; err?: string } }).__poDbg =
-    { stage, err: err ? String(err instanceof Error ? err.message : err).slice(0, 160) : undefined };
+  exposeDebugGlobal('__poDbg',
+    { stage, err: err ? String(err instanceof Error ? err.message : err).slice(0, 160) : undefined });
 };
 
 async function init(): Promise<PoMinter | null> {

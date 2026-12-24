@@ -3,6 +3,7 @@ import type { Innertube } from 'youtubei.js';
 import type { SearchResult, TrackRef, LyricsResult, PlayStreamResult, ArtistPage } from '../../shared/types';
 import { collect, flattenShelves, toTrack, toAlbum, toArtist, toPlaylist, dedupe, text, thumbOf, audiusMatch, finalizeSearch, applySearchFilters, rankArtists, searchSuggestions, collectVideoFallback, isEmptyPageError, parseHealth } from '../../shared/ytparse';
 import { enqueueIssue, noteClientSample, drainFieldDiag } from './fieldDiag';
+import { exposeDebugGlobal, debugRecord } from './debugGlobals';
 import ytClientsJson from '../../shared/yt-clients.json';
 import { CLOUD_RELAY_CLIENT, cloudRelayMediaUrl, cloudRelayUrl, isGoogleVideoUrl } from './cloudRelay';
 
@@ -79,7 +80,7 @@ async function fetchThroughCloudRelay(input: string | Request | URL, init?: Requ
   const out: RequestInit = { ...(init ?? {}), method, headers };
   if (method !== 'GET' && method !== 'HEAD' && body != null) out.body = body;
   if (!out.signal && isReq) out.signal = (input as Request).signal;
-  (window as unknown as { __mhFetchLast?: string }).__mhFetchLast = `${method} relay:${target.slice(0, 108)}`;
+  exposeDebugGlobal('__mhFetchLast', `${method} relay:${target.slice(0, 108)}`);
   return fetch(relay, out);
 }
 
@@ -146,7 +147,7 @@ export async function mhFetch(input: string | Request | URL, init?: RequestInit)
     data = await (input as Request).clone().text().catch(() => undefined);
   }
   if (data instanceof Uint8Array) data = data.buffer; // corpi protobuf
-  (window as unknown as { __mhFetchLast?: string }).__mhFetchLast = `${method} ${url.slice(0, 120)}`;
+  exposeDebugGlobal('__mhFetchLast', `${method} ${url.slice(0, 120)}`);
   const r = await CapacitorHttp.request({
     url,
     method: method as 'GET' | 'POST' | 'PUT' | 'DELETE',
@@ -247,7 +248,7 @@ export function warmup(): void {
 // l'<audio> ci si pianta a 0s e i download falliscono. Un URL si scopre gated
 // solo provandolo: probe sull'ULTIMO byte (se passa, l'intero file è servibile).
 async function probeStreamUrl(u: string): Promise<boolean> {
-  const dbg = ((window as unknown as { __ytDbg: Record<string, unknown> }).__ytDbg ??= {}) as { probes?: unknown[] };
+  const dbg = debugRecord('__ytDbg') as { probes?: unknown[] };
   const host = () => { try { return new URL(u).host.slice(-20); } catch { return '?'; } };
   try {
     let clen = Number(new URL(u).searchParams.get('clen'));
@@ -278,8 +279,7 @@ async function formatUrl(yt: Yt, f: any): Promise<string | undefined> {
   if (typeof u !== 'string' || !u) {
     const d = f.decipher as ((p?: unknown) => Promise<string>) | undefined;
     if (d) u = await d.call(f, yt.session.player).catch((e) => {
-      const w = window as unknown as { __ytDbg: Record<string, unknown> };
-      (w.__ytDbg ??= {}).decipherErr = String(e instanceof Error ? e.message : e).slice(0, 200);
+      debugRecord('__ytDbg').decipherErr = String(e instanceof Error ? e.message : e).slice(0, 200);
       return undefined;
     });
   }
@@ -387,10 +387,7 @@ async function streamUrl(videoId: string, wantVideo = false, maxH?: number, dead
   if (vTok) (yt.session as any).po_token = vTok;
   const stamp = (u: string) =>
     gTok ? `${u.replace(/&pot=[^&]*/, '')}&pot=${encodeURIComponent(gTok)}` : u;
-  const ydbg = (k: string, v: unknown) => {
-    const w = window as unknown as { __ytDbg: Record<string, unknown> };
-    (w.__ytDbg ??= {})[k] = v;
-  };
+  const ydbg = (k: string, v: unknown) => { debugRecord('__ytDbg')[k] = v; };
   ydbg('minter', !!minter); ydbg('gTok', !!gTok); ydbg('vTok', !!vTok);
   ydbg('vd', `${String(vd ?? '').slice(0, 10)}|${vid}`);
   let last: unknown;
@@ -631,10 +628,7 @@ export function directVideoUrl(videoId: string, maxH?: number): Promise<string> 
 export async function directSearch(query: string, expand = true): Promise<SearchResult> {
   const yt = await client();
   const out: SearchResult = { songs: [], albums: [], artists: [], playlists: [] };
-  const ydbg = (k: string, v: unknown) => {
-    const w = window as unknown as { __ytDbg: Record<string, unknown> };
-    (w.__ytDbg ??= {})[k] = v;
-  };
+  const ydbg = (k: string, v: unknown) => { debugRecord('__ytDbg')[k] = v; };
   // Ripiego sulla ricerca YouTube generica (item 'youtube'): stessa parse
   // best-effort ma struttura diversa — un layout music.search rotto spesso
   // lascia funzionante il percorso generico.

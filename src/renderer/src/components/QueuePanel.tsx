@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { X, GripVertical, ListX, ListPlus, Shuffle, Repeat, Repeat1, Radio, Waves } from 'lucide-react';
-import { motion, Reorder, useDragControls } from 'framer-motion';
+import { useRef, useState } from 'react';
+import { X, ListX, ListPlus, Shuffle, Repeat, Repeat1, Radio, Waves } from 'lucide-react';
+import { motion, Reorder } from 'framer-motion';
 import { useApp } from '../store';
-import { CoverImg } from './CoverImg';
+import QueueRow from './QueueRow';
 import type { TrackRef } from '../../../shared/types';
 
 // Pannello "In coda": lista dei brani in riproduzione, click per saltare, X per
@@ -77,7 +77,7 @@ export default function QueuePanel({ onClose }: { onClose: () => void }) {
           }}
           className="list-none">
           {player.queue.map((t, i) => (
-            <QRow key={`${t.videoId}-${i}`} t={t} i={i}
+            <QueueRow key={`${t.videoId}-${i}`} t={t} variant="panel"
               active={i === player.queueIndex} playing={player.playing}
               onPlay={() => playAt(i)} onRemove={() => removeFromQueue(i)}
               onDragStart={() => { dragItem.current = t; }} />
@@ -89,35 +89,3 @@ export default function QueuePanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-function QRow({ t, i: _i, active, playing, onPlay, onRemove, onDragStart }: {
-  t: TrackRef & { local?: boolean }; i: number; active: boolean; playing: boolean;
-  onPlay: () => void; onRemove: () => void; onDragStart: () => void;
-}) {
-  const controls = useDragControls();
-  const rowRef = useRef<HTMLLIElement>(null);
-  // All'apertura il brano corrente è centrato — solo al mount: se l'utente
-  // scorre mentre ascolta, la vista non lo "riaggancia" a ogni cambio.
-  useEffect(() => { if (active) rowRef.current?.scrollIntoView({ block: 'center' }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <Reorder.Item ref={rowRef} value={t} dragListener={false} dragControls={controls} onDragStart={onDragStart}
-      className={`group flex items-center gap-2.5 px-3 py-1.5 cursor-pointer hover:bg-panel2/70 transition-colors ${active ? 'bg-accent/10 border-l-2 border-accent' : 'border-l-2 border-transparent'}`}
-      onClick={onPlay}>
-      <button onPointerDown={(e) => { e.stopPropagation(); controls.start(e); }} onClick={(e) => e.stopPropagation()}
-        aria-label={`Trascina ${t.title}`} title="Trascina per riordinare"
-        className="opacity-0 group-hover:opacity-100 max-md:opacity-100 text-dim hover:text-txt cursor-grab active:cursor-grabbing touch-none shrink-0">
-        <GripVertical size={13} />
-      </button>
-      <div className="w-8 h-8 rounded-md bg-panel2 overflow-hidden shrink-0 ring-1 ring-white/10">
-        <CoverImg src={t.thumbnail} trackId={t.id} videoId={t.videoId} className="w-full h-full object-cover" />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className={`text-xs font-medium truncate ${active ? 'text-accent' : ''}`}>{t.title}</div>
-        <div className="text-[10px] text-dim truncate">{t.artist}</div>
-      </div>
-      {active && playing && <div className="eq"><i /><i /><i /></div>}
-      <button onClick={(e) => { e.stopPropagation(); onRemove(); }}
-        aria-label={`Togli ${t.title} dalla coda`} title="Togli dalla coda"
-        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 text-dim hover:text-red-400 transition-opacity"><X size={13} /></button>
-    </Reorder.Item>
-  );
-}

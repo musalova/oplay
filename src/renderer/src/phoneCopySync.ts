@@ -19,6 +19,7 @@
 import { isOnline, isRemote, hasRemoteConf, remoteBase, remoteToken, myUserId, remoteViaTailscale, serverHasCap } from './remote';
 import { phoneIndex, phoneGet, phoneMigrateId } from './phoneLocal';
 import type { LibraryTrack } from '../../shared/types';
+import { sanitizeFilename } from '../../shared/filename';
 
 const SYNCED_KEY = () => `mh-copies-synced:u${myUserId()}`;
 const RUN_CAP = 40;         // per giro: un mese di collezione non monopolizza il resync
@@ -59,8 +60,6 @@ async function sniffExt(blob: Blob): Promise<string> {
   return '.mp3';
 }
 
-// eslint-disable-next-line no-control-regex -- i caratteri di controllo sono proprio ciò che va tolto
-const sanName = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
 
 let syncing = false;
 
@@ -93,7 +92,7 @@ export async function syncPhoneCopies(): Promise<void> {
       const e = await phoneGet(meta.id).catch(() => undefined);
       if (!e?.blob) { synced.add(meta.videoId!); continue; } // fantasma nell'indice: non ritentare per sempre
       const ext = await sniffExt(e.blob);
-      const name = `${sanName(`${meta.artist} - ${meta.title}`)}${ext}`;
+      const name = `${sanitizeFilename(`${meta.artist} - ${meta.title}`)}${ext}`;
       const q = new URLSearchParams({
         name, vid: meta.videoId!, t: meta.title ?? '', a: meta.artist ?? '',
         ...(meta.durationS ? { dur: String(Math.round(meta.durationS)) } : {}),

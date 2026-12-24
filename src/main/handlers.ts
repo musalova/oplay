@@ -16,6 +16,7 @@ import { suggest, stationTracks, stationContinue, radioForArtist, radioForGenre,
 import { parseStationRow, mergeStationHist, histRefs, type StationHistEntry } from './services/stationHist';
 import { handleResolveReply } from './services/rendererResolve';
 import { trackBaseKey } from '../shared/taste';
+import { buildM3u, m3uFileName } from '../shared/m3u';
 import { getTrends } from './services/trends';
 import * as telemetry from './services/telemetry';
 import * as engine from './services/engine';
@@ -239,14 +240,8 @@ async function searchImpl(u: number, q: string, expand?: boolean) {
 function exportM3uHeadless(u: number, id: number): string | null {
   const pl = library.listPlaylists(u).find((p) => p.id === id);
   if (!pl?.tracks?.length) return null;
-  const lines = ['#EXTM3U', `#PLAYLIST:${pl.name}`];
-  for (const t of pl.tracks) {
-    if (!t.filePath) continue;
-    lines.push(`#EXTINF:${Math.round(t.durationS ?? 0)},${t.artist} - ${t.title}`);
-    lines.push(t.filePath);
-  }
-  const out = join(app.getPath('documents'), `${pl.name.replace(/[^\wàèéìòù -]/gi, '')}.m3u8`);
-  writeFileSync(out, lines.join('\r\n'), 'utf-8');
+  const out = join(app.getPath('documents'), m3uFileName(pl.name));
+  writeFileSync(out, buildM3u(pl.name, pl.tracks, (t) => t.filePath || null), 'utf-8');
   return out;
 }
 

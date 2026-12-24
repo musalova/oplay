@@ -7,6 +7,8 @@ import { mkdtempSync } from 'fs';
 import { join } from 'path';
 
 const BASE = (process.argv[2] || process.env.MH_CLOUD_RELAY || '').replace(/\/+$/, '');
+// Debug globals (__poDbg/__ytDbg) solo col flag esplicito (Fase 2.2)
+const AUDIT_URL = BASE + (BASE.includes('?') ? '&' : '?') + 'mh-debug=1';
 if (!/^https:\/\//.test(BASE) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE)) {
   console.error('Uso: node scripts/audit-cloud-relay-browser.mjs https://oplay-relay.<sub>.workers.dev');
   process.exit(2);
@@ -16,7 +18,7 @@ const prof = mkdtempSync(join(process.env.TEMP, 'mh-cloud-relay-audit-'));
 const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
   `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--no-first-run',
   '--headless=new', '--disable-features=Translate', '--mute-audio',
-  '--autoplay-policy=no-user-gesture-required', '--window-size=390,844', BASE,
+  '--autoplay-policy=no-user-gesture-required', '--window-size=390,844', AUDIT_URL,
 ], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fail = 0;

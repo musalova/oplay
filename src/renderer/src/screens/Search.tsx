@@ -330,7 +330,7 @@ export default function Search() {
     <div className="p-4 md:p-8 overflow-y-auto h-full">
       <form onSubmit={doSearch} className="relative max-w-xl mb-6">
         <SearchIcon size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-dim" />
-        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} autoFocus
+        <input ref={inputRef} aria-label="Cerca brani, artisti o album" aria-expanded={suggOpen && sugg.length > 0} aria-controls="search-suggestions" value={q} onChange={(e) => setQ(e.target.value)} autoFocus
           type="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false}
           placeholder="Cosa vuoi ascoltare? Brano, artista o album"
           onFocus={() => { if (sugg.length && q.trim() && normText(q) !== normText(lastQ.current)) setSuggOpen(true); }}
@@ -352,13 +352,13 @@ export default function Search() {
           className="w-full bg-panel border border-line rounded-full pl-11 pr-4 py-3 text-sm outline-none focus:border-accent focus-visible:outline-none focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent),0_0_22px_-4px_color-mix(in_srgb,var(--color-accent)_50%,transparent)] transition-shadow" />
         {q && (
           <button type="button" aria-label="Cancella ricerca" onClick={() => { cancelLoad(); suggReq.current++; setQ(''); setRes(null); setSugg([]); setSuggOpen(false); lastQ.current = ''; inputRef.current?.focus(); }}
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-dim hover:text-txt">
+            className="absolute right-2 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-dim hover:text-txt">
             <X size={15} />
           </button>
         )}
         {/* Suggerimenti live (YouTube Music): freccia su/giù + Invio, o tap */}
         {suggOpen && sugg.length > 0 && (
-          <div role="listbox" className="absolute left-0 right-0 top-full mt-2 bg-panel border border-line rounded-2xl overflow-hidden shadow-2xl z-30">
+          <div role="listbox" id="search-suggestions" aria-label="Suggerimenti di ricerca" className="absolute left-0 right-0 top-full mt-2 bg-panel border border-line rounded-2xl overflow-hidden shadow-2xl z-30">
             {sugg.map((s, i) => (
               <button key={s} type="button" role="option" aria-selected={i === suggIdx}
                 onMouseDown={(e) => { e.preventDefault(); pickSuggestion(s); }}
@@ -399,7 +399,7 @@ export default function Search() {
               </button>
             ))}
             <button onClick={() => { setSearchHist([]); try { localStorage.removeItem(HIST_KEY()); } catch { /* */ } }}
-              className="text-xs px-2 py-1.5 text-dim/60 hover:text-red-400" title="Cancella cronologia">
+              className="text-xs px-2 py-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center text-dim/60 hover:text-red-400" title="Cancella cronologia" aria-label="Cancella cronologia">
               <X size={13} />
             </button>
           </div>
@@ -412,8 +412,8 @@ export default function Search() {
         <section>
           <div className="flex items-center gap-1 bg-panel/80 border border-line/70 rounded-full p-1 w-fit mb-5">
             {([['browse', 'Sfoglia', Radio], ['trends', 'Trend', TrendingUp]] as const).map(([id, label, Icon]) => (
-              <button key={id} onClick={() => setEmptyTab(id)}
-                className={`px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors
+              <button key={id} onClick={() => setEmptyTab(id)} aria-pressed={emptyTab === id}
+                className={`px-4 py-1.5 max-md:min-h-11 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors
                   ${emptyTab === id ? 'bg-accent text-ink shadow-md' : 'text-dim hover:text-txt'}`}>
                 <Icon size={13} /> {label}
               </button>
@@ -585,8 +585,8 @@ export default function Search() {
             {([
               ['all', 'Tutto'], ['songs', 'Brani'], ['albums', 'Album'], ['artists', 'Artisti'], ['playlists', 'Playlist'],
             ] as const).map(([k, label]) => (
-              <button key={k} onClick={() => setTab(k)}
-                className={`text-xs px-3.5 py-1.5 rounded-full font-medium transition-colors border ${tab === k ? 'bg-accent text-ink border-transparent shadow-md' : 'bg-panel2/70 border-line/60 text-dim hover:text-txt hover:border-line'}`}>
+              <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k}
+                className={`text-xs px-3.5 py-1.5 max-md:min-h-11 rounded-full font-medium transition-colors border ${tab === k ? 'bg-accent text-ink border-transparent shadow-md' : 'bg-panel2/70 border-line/60 text-dim hover:text-txt hover:border-line'}`}>
                 {label}
               </button>
             ))}

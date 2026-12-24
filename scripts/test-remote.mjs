@@ -7,37 +7,30 @@
 //   2) chrome --remote-debugging-port=9223 --user-data-dir=%TEMP%\mh-chrome ^
 //        "http://127.0.0.1:48484/?token=<token>"
 //   3) node scripts/test-remote.mjs
-import { readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
+import { connectCdp, createChecker } from './cdp.mjs';
 
 const _token = JSON.parse(readFileSync(process.env.APPDATA + '/Electron/settings.json', 'utf-8')).remoteToken;
 // Porta override per le istanze dev (settings.json remoto != 48484)
 const port = process.env.MH_PORT ?? '48484';
 
-// Trova la pagina servita dal PC tra i target Chrome
-const targets = await (await fetch('http://127.0.0.1:9223/json/list')).json();
-const page = targets.find((t) => t.type === 'page' && t.url.includes(`:${port}`));
-if (!page) { console.error(`FAIL: nessuna pagina :${port} tra i target Chrome`); process.exit(1); }
-
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let id = 0;
-const pend = new Map();
-ws.onmessage = (m) => {
-  const d = JSON.parse(m.data);
-  if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
-};
-const send = (m, p) => new Promise((r) => {
-  const i = ++id; pend.set(i, r);
-  ws.send(JSON.stringify({ id: i, method: m, params: p }));
-});
-const ev = async (e) => {
-  const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true });
-  if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-  return r.result?.result?.value;
-};
-
-let pass = 0, fail = 0;
-const check = (name, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name} ${extra}`); cond ? pass++ : fail++; };
+// Trova la pagina servita dal PC tra i target Chrome (porta CDP del Chrome
+// esterno: env MH_CDP_PORT, default storico 9223 — vedi header).
+const checker = createChecker();
+const check = checker.check;
+let cdp;
+try {
+  cdp = await connectCdp({
+    port: Number(process.env.MH_CDP_PORT ?? 9223),
+    timeoutMs: 15_000,
+    pageMatch: (t) => t.type === 'page' && t.url.includes(`:${port}`),
+  });
+} catch {
+  console.error(`FAIL: nessuna pagina :${port} tra i target Chrome`);
+  process.exit(1);
+}
+// ev "soft" storico: 'ERR: ...' su eccezione, undefined senza valore.
+const ev = (e) => cdp.evSoft(e, { fallback: 'undefined' });
 
 await new Promise((r) => setTimeout(r, 4000)); // boot + hydrate prefs
 
@@ -106,9 +99,11 @@ check('EventSource aperto', await ev(`(async () => {
   if (!r) return false; r.body.cancel(); return r.status === 200; })()`));
 
 // Screenshot della UI remota
-const shot = await send('Page.captureScreenshot', { format: 'png' });
-if (shot.result?.data) { writeFileSync('remote-ui.png', Buffer.from(shot.result.data, 'base64')); console.log('screenshot → remote-ui.png'); }
+try {
+  await cdp.screenshot('remote-ui.png');
+  console.log('screenshot → remote-ui.png');
+} catch { /* screenshot best-effort, come prima */ }
 
-console.log(`\n${pass} pass, ${fail} fail`);
-ws.close();
-process.exit(fail ? 1 : 0);
+console.log(`\n${checker.passed} pass, ${checker.failed} fail`);
+cdp.close();
+process.exit(checker.failed ? 1 : 0);

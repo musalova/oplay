@@ -13,7 +13,7 @@
 import { createServer } from 'http';
 import { readFile } from 'fs/promises';
 import { join, extname } from 'path';
-import { spawn } from 'child_process';
+import { createChecker, launchChrome, sleep } from './cdp.mjs';
 
 const ROOT = 'out/renderer';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -31,32 +31,21 @@ const srv = createServer(async (req, res) => {
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${srv.address().port}`;
 const prof = `${process.env.TEMP}\\mh-parity-${Date.now()}`;
-const chrome = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
-  '--remote-debugging-port=9235', `--user-data-dir=${prof}`, '--no-first-run', '--disable-web-security', BASE,
-], { stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let fail = 0;
-let wsRef = null;
-const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`); if (!ok) fail++; };
+const { proc: chrome, cdp } = await launchChrome({
+  userDataDir: prof,
+  url: BASE,
+  extraArgs: ['--no-first-run', '--disable-web-security'],
+  pageMatch: (p) => p.type === 'page' && p.url.startsWith(BASE),
+});
+const checker = createChecker();
+const check = checker.check;
 
 try {
-  let pages;
-  for (let i = 0; i < 30 && !pages?.length; i++) { await sleep(500); try { pages = (await (await fetch('http://127.0.0.1:9235/json')).json()).filter((p) => p.type === 'page' && p.url.startsWith(BASE)); } catch {} }
-  const ws = new WebSocket(pages[0].webSocketDebuggerUrl);
-  wsRef = ws;
-  await new Promise((r) => (ws.onopen = r));
-  let id = 0; const pend = new Map();
-  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
-  const send = (mth, p) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method: mth, params: p })); });
-  const ev = async (e) => {
-    const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true });
-    const v = r.result?.result;
-    if (v && v.value !== undefined) return v.value;
-    if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-    return null;
-  };
-  await send('Runtime.enable', {}); await send('Page.enable', {});
-  const waitFor = async (expr, ms = 15000) => { for (let t = 0; t < ms; t += 200) { if (await ev(expr).catch(() => false)) return true; await sleep(200); } return false; };
+  const { send } = cdp;
+  // ev "soft" storico di questo audit: 'ERR: ...' su eccezione, null se
+  // l'espressione non ritorna valore.
+  const ev = (e) => cdp.evSoft(e, { fallback: 'null' });
+  const waitFor = (expr, ms = 15000) => cdp.waitFor(expr, { timeoutMs: ms, intervalMs: 200 });
   const reload = async () => { await send('Page.navigate', { url: BASE }); await waitFor('!!window.__app'); await sleep(1500); };
   const text = () => ev('document.body.innerText');
 
@@ -141,10 +130,10 @@ try {
     if (got) await fetch(`${PC}/api/call`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MH-Token': TOKEN }, body: JSON.stringify({ c: 'pl:delete', a: [got.id] }) });
   } else console.log('SKIP  pairing/drain (imposta MH_PC e MH_TOKEN per provarlo)');
 } catch (e) {
-  console.log('FAIL  eccezione:', e?.message ?? e); fail++;
+  checker.fail('eccezione', e?.message ?? e);
 } finally {
-  try { wsRef?.close(); } catch { /* */ }
+  cdp.close();
   chrome.kill(); srv.close();
-  console.log(fail ? `\n${fail} FAIL` : '\nTUTTI PASS');
-  setTimeout(() => process.exit(fail ? 1 : 0), 300);
+  console.log(checker.failed ? `\n${checker.failed} FAIL` : '\nTUTTI PASS');
+  setTimeout(() => process.exit(checker.failed ? 1 : 0), 300);
 }

@@ -34,8 +34,8 @@ export default function QueueRow({ t, active, playing, onPlay, onRemove, onDragS
         : `group flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer hover:bg-panel2/70 ${active ? 'bg-accent/10' : ''}`}
       onClick={onPlay}>
       <button onPointerDown={(e) => { e.stopPropagation(); controls.start(e); }} onClick={(e) => e.stopPropagation()}
-        aria-label={`Trascina ${t.title}`} title="Trascina per riordinare"
-        className={`opacity-0 group-hover:opacity-100 max-md:opacity-100 text-dim hover:text-txt cursor-grab active:cursor-grabbing touch-none shrink-0${panel ? '' : ' -ml-1'}`}>
+        aria-label={`Trascina ${t.title} per riordinare`} title="Trascina per riordinare"
+        className={`opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 max-md:min-h-11 max-md:min-w-11 max-md:flex max-md:items-center max-md:justify-center text-dim hover:text-txt cursor-grab active:cursor-grabbing touch-none shrink-0${panel ? '' : ' -ml-1'}`}>
         <GripVertical size={13} />
       </button>
       <div className={panel
@@ -43,19 +43,22 @@ export default function QueueRow({ t, active, playing, onPlay, onRemove, onDragS
         : 'w-9 h-9 rounded bg-panel2 overflow-hidden shrink-0'}>
         <CoverImg src={t.thumbnail} trackId={t.id} videoId={t.videoId} className="w-full h-full object-cover" />
       </div>
-      <div className="flex-1 min-w-0">
-        <div className={`text-xs font-medium truncate ${active ? 'text-accent' : ''}`}>{t.title}</div>
-        <div className="text-[10px] text-dim truncate">{t.artist}</div>
-      </div>
+      {/* Titolo = bottone play (la riga intera resta cliccabile col mouse):
+          senza, da tastiera la coda si poteva solo rimuovere, mai saltare. */}
+      <button onClick={(e) => { e.stopPropagation(); onPlay(); }} aria-label={`Riproduci ${t.title} di ${t.artist}`}
+        className="flex-1 min-w-0 text-left max-md:min-h-11">
+        <span className={`block text-xs font-medium truncate ${active ? 'text-accent' : ''}`}>{t.title}</span>
+        <span className="block text-[10px] text-dim truncate">{t.artist}</span>
+      </button>
       {active && playing && <div className="eq"><i /><i /><i /></div>}
       {panel ? (
         <button onClick={(e) => { e.stopPropagation(); onRemove(); }}
           aria-label={`Togli ${t.title} dalla coda`} title="Togli dalla coda"
-          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 text-dim hover:text-red-400 transition-opacity"><X size={13} /></button>
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 max-md:min-h-11 max-md:min-w-11 max-md:flex max-md:items-center max-md:justify-center text-dim hover:text-red-400 transition-opacity"><X size={13} /></button>
       ) : (
         <button onClick={(e) => { e.stopPropagation(); onRemove(); }}
-          title="Rimuovi dalla coda"
-          className="opacity-0 group-hover:opacity-100 max-md:opacity-100 text-dim hover:text-red-400 transition-opacity shrink-0">
+          aria-label={`Rimuovi ${t.title} dalla coda`} title="Rimuovi dalla coda"
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 max-md:min-h-11 max-md:min-w-11 max-md:flex max-md:items-center max-md:justify-center text-dim hover:text-red-400 transition-opacity shrink-0">
           <Trash2 size={13} />
         </button>
       )}

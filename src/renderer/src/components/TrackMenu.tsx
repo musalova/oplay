@@ -9,6 +9,7 @@ import { pcGone, isOnline, syncNote, isStandalone } from '../remote';
 import { phoneVidId } from '../phoneLocal';
 import { pushBack } from '../backStack';
 import { CoverImg } from './CoverImg';
+import { useFocusTrap } from './useFocusTrap';
 import type { TrackRef, LibraryTrack, Playlist } from '../../../shared/types';
 
 // Menu ⋮ di un brano: desktop = popover ancorato al bottone (rovesciato in su
@@ -66,7 +67,10 @@ export function TrackMenuButton({ t, showAddCd = true, showRemove = false, dange
   // contenitori taglierebbe qualsiasi figlio, anche fixed). Chiusura: scroll
   // esterno, resize, Esc, click sull'overlay, tasto indietro Android.
   // Navigazione da tastiera dentro il menu (pattern WAI-ARIA menu):
-  // ↑/↓ si muovono tra le voci, Home/End ai capi, Tab chiude come da spec.
+  // ↑/↓ si muovono tra le voci, Home/End ai capi. Tab cicla dentro il menu
+  // e Esc chiude col ritorno del focus al ⋮ (useFocusTrap, Fase 2.9): il
+  // bottom-sheet mobile è modale a tutti gli effetti, e sul desktop così
+  // la tastiera non finisce mai dietro l'overlay.
   const onMenuKey = (e: React.KeyboardEvent) => {
     const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? [])];
     if (!items.length) return;
@@ -76,32 +80,19 @@ export function TrackMenuButton({ t, showAddCd = true, showRemove = false, dange
     else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
     else if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); }
   };
-  const kbCloseRef = useRef(false);
+  // Focus trap condiviso: focus sul primo item all'apertura, Tab cicla,
+  // Esc chiude, focus di ritorno sul bottone ⋮.
+  useFocusTrap(menuRef, { active: menu, onClose: () => setMenu(false) });
   useEffect(() => {
     if (!menu) return;
-    const triggerEl = menuBtnRef.current; // catturato ora: al cleanup .current può essere null
-    // All'apertura il focus entra nel menu (sul primo item): chi naviga da
-    // tastiera o screen reader non deve tabulare "a vuoto" dietro l'overlay.
-    const raf = requestAnimationFrame(() => {
-      menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')?.focus();
-    });
     const onScroll = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Tab') { kbCloseRef.current = true; setMenu(false); }
-    };
     const popBack = pushBack(() => { setMenu(false); return true; });
     document.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);
-    document.addEventListener('keydown', onKey);
     return () => {
       popBack();
-      cancelAnimationFrame(raf);
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onScroll);
-      document.removeEventListener('keydown', onKey);
-      // Chiusura da tastiera (Esc/Tab): il focus torna sul bottone ⋮ —
-      // altrimenti ricadrebbe su <body> e la navigazione ripartirebbe da zero.
-      if (kbCloseRef.current) { kbCloseRef.current = false; triggerEl?.focus(); }
     };
   }, [menu]);
 
@@ -234,7 +225,7 @@ export function TrackMenuButton({ t, showAddCd = true, showRemove = false, dange
           // Pattern menu-button: Apri con ↓/↑ porta il focus dentro il menu
           if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !menu) { e.preventDefault(); void openMenu(); }
         }}
-        className={btnClassName ?? 'p-1 text-dim hover:text-txt'} title="Altre opzioni" aria-label={`Altre opzioni per ${t.title}`}>
+        className={btnClassName ?? 'p-1 max-md:min-h-11 max-md:min-w-11 max-md:flex max-md:items-center max-md:justify-center text-dim hover:text-txt'} title="Altre opzioni" aria-label={`Altre opzioni per ${t.title}`}>
         <MoreHorizontal size={15} />
       </button>
       {menu && createPortal(

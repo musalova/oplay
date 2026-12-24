@@ -7,8 +7,8 @@
 // Il cuore del test è __selftest(): gira DENTRO l'app su codice vero
 // (CapacitorHttp nativo, IndexedDB, <audio>, youtubei.js) — niente mock.
 import { execSync } from 'child_process';
+import { connectCdp, freePort, sleep } from './cdp.mjs';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (c, ignoreErr = false) => {
   try { return execSync(c, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim(); }
   catch (e) { if (ignoreErr) return ''; throw e; }
@@ -39,29 +39,26 @@ let pid = '';
 for (let i = 0; i < 15 && !pid; i++) { pid = sh(`${A} shell pidof com.masterhype.app`, true); if (!pid) await sleep(1000); }
 if (!pid) { console.log('FAIL: app non parte'); process.exit(1); }
 console.log(`app avviata (pid ${pid})`);
-sh(`${A} forward tcp:9229 localabstract:webview_devtools_remote_${pid}`, true);
+// Porta forward dinamica: niente collisioni con altri audit/device.
+const cdpPort = await freePort();
+sh(`${A} forward tcp:${cdpPort} localabstract:webview_devtools_remote_${pid}`, true);
 
-// ---------- CDP ----------
-const pages = await (await fetch('http://127.0.0.1:9229/json')).json().catch(() => null);
-const page = pages?.find((p) => p.type === 'page' && (p.url.includes('localhost') || p.url.includes('capacitor')));
-if (!page) { console.log('FAIL: WebView non debuggabile', pages?.map((p) => p.url)); process.exit(1); }
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let id = 0; const pend = new Map();
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
-const send = (mth, p) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method: mth, params: p })); });
-const ev = async (e, timeout = 60_000) => {
-  const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true, timeout });
-  const v = r.result?.result;
-  if (v && v.value !== undefined) return v.value;
-  if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-  return JSON.stringify(r.result).slice(0, 400);
-};
+let cdp;
+try {
+  cdp = await connectCdp({ port: cdpPort, timeoutMs: 15_000, pageMatch: (p) => p.type === 'page' && (p.url.includes('localhost') || p.url.includes('capacitor')) });
+} catch {
+  console.log('FAIL: WebView non debuggabile');
+  process.exit(1);
+}
+const { send } = cdp;
+const page = cdp.page;
+// ev "soft" storico APK: 'ERR: ...' su eccezione, timeout di valutazione
+// passato al protocollo — replicato da evSoft.
+const ev = (e, timeout = 60_000) => cdp.evSoft(e, { evaluateTimeoutMs: timeout, slice: 400 });
 const waitFor = async (e, tries = 40) => {
   for (let i = 0; i < tries; i++) { const v = await ev(e).catch(() => null); if (v) return v; await sleep(1000); }
   return null;
 };
-await send('Runtime.enable', {}); await send('Page.enable', {});
 
 const saveConf = await ev(`localStorage.getItem('mh-remote-conf')`);
 console.log('conf salvata:', saveConf ? saveConf.slice(0, 70) : '(nessuna)');
@@ -109,5 +106,5 @@ if (Array.isArray(rep)) {
 if (!args.includes('--keep-conf') && !args.includes('--dead-conf')) {
   await ev(`window.__confBackup && localStorage.setItem('mh-remote-conf', window.__confBackup)`);
 }
-ws.close();
+cdp.close();
 console.log('\nDone. Per test offline vero: adb shell svc wifi disable / svc data disable (o modalità aereo), poi riproduci un brano "sul telefono".');

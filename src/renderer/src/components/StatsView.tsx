@@ -96,8 +96,8 @@ export default function StatsView({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex gap-1.5 flex-wrap justify-center bg-panel/70 border border-line/70 rounded-full p-1">
             {PERIODS.map((p) => (
-              <button key={p.days} onClick={() => setDays(p.days)}
-                className={`px-2.5 md:px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors
+              <button key={p.days} onClick={() => setDays(p.days)} aria-pressed={days === p.days}
+                className={`px-2.5 md:px-3 py-1.5 max-md:min-h-11 rounded-full text-xs font-semibold whitespace-nowrap transition-colors
                   ${days === p.days ? 'bg-accent text-ink shadow-md' : 'text-dim hover:text-txt'}`}>
                 {p.label}
               </button>

@@ -4,11 +4,11 @@
 //  - tracce con id+filePath finti → media:// risponde 404 (percorso onErr)
 //  - tracce con solo videoId      → playStream rifiuta (percorso .catch di srcOf)
 //  - videoId 'ok-vid'             → file:// wav vero (percorso sano)
-import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createChecker, launchElectron, sleep } from './cdp.mjs';
 
 const root = join(import.meta.dirname, '..');
 const profile = mkdtempSync(join(tmpdir(), 'mh-ghostplay-'));
@@ -42,37 +42,14 @@ ipcMain.handle = (channel, handler) => handle(channel, async (...args) => {
 });
 require(${JSON.stringify(join(root, 'out', 'main', 'index.js'))});
 `);
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const proc = spawn(join(root, 'node_modules', 'electron', 'dist', 'electron.exe'),
-  [entry, '--remote-debugging-port=9238', `--user-data-dir=${profile}`], { env, stdio: 'ignore' });
-
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-let ws, seq = 0, failures = 0;
-const pending = new Map();
-const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${extra ? ' — ' + extra : ''}`); if (!ok) failures++; };
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = ++seq;
-  const timeout = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 15000);
-  pending.set(id, m => { clearTimeout(timeout); m.error ? reject(new Error(m.error.message)) : resolve(m.result); });
-  ws.send(JSON.stringify({ id, method, params }));
-});
-const ev = async expression => {
-  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-  return r.result?.value;
-};
+const checker = createChecker();
+const check = checker.check;
+const { proc, cdp } = await launchElectron({ root, entry, userDataDir: profile });
+const { send, ev } = cdp;
 const isNavCdpError = (e) => /navigated or closed|execution context/i.test(e?.message ?? String(e));
-const waitFor = async (expression, timeout = 12000) => {
-  const start = Date.now();
-  while (Date.now() - start < timeout) {
-    try { if (await ev(expression)) return true; }
-    catch (e) { if (!isNavCdpError(e)) throw e; } // il target sta navigando: riprova al prossimo tick
-    await sleep(120);
-  }
-  return false;
-};
-// Chromium può chiudere la risposta di Page.reload mentre la navigazione è già
+// waitFor della libreria: polling con errori di navigazione ritentati,
+// false a timeout (stessa semantica del vecchio waitFor locale).
+const waitFor = (expression, timeout = 12000) => cdp.waitFor(expression, { timeoutMs: timeout, intervalMs: 120 });// Chromium può chiudere la risposta di Page.reload mentre la navigazione è già
 // partita ("Inspected target navigated or closed"): il reload è comunque
 // avvenuto, quindi quel solo errore è atteso e non deve abortire l'audit.
 const reloadPage = async () => {
@@ -93,16 +70,6 @@ const audioState = `(() => { const s = window.__app.getState();
     vid: s.player.current?.videoId, paused: [...document.querySelectorAll('audio')].map(a => a.paused) }); })()`;
 
 try {
-  let page;
-  for (let i = 0; i < 80 && !page; i++) {
-    try { page = (await (await fetch('http://127.0.0.1:9238/json')).json()).find(p => p.type === 'page'); } catch {}
-    if (!page) await sleep(100);
-  }
-  if (!page) throw new Error('Electron non raggiungibile');
-  ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
-  await send('Page.enable');
   await waitFor(`!!window.__app`);
   // Il desktop risolve in direct-first (PoToken) da 0.7.4: per stubbare gli
   // stream serve il kill-switch che forza la risoluzione via PC (yt:playStream
@@ -204,5 +171,5 @@ try {
   check('F: single-track repeat all restarts after end',
     await waitFor(`window.__playEvents >= 3 && window.__endedEvents >= 2`, 5000),
     await ev(`JSON.stringify({ plays: window.__playEvents, ended: window.__endedEvents, state: ${audioState} })`));
-} finally { ws?.close(); proc.kill(); }
-process.exitCode = failures ? 1 : 0;
+} finally { cdp.close(); proc.kill(); }
+process.exitCode = checker.failures ? 1 : 0;

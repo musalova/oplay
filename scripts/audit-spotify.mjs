@@ -1,45 +1,18 @@
 // Audit delle feature Spotify-like: deep-link "Brani che ti piacciono", mix di
 // genere, sidebar "La tua libreria", enqueue, sleep timer, hero artista, tile
 // Sfoglia in Cerca. Uso: node scripts/audit-spotify.mjs
-import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createChecker, launchElectron, sleep } from './cdp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const electronBin = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const proc = spawn(electronBin, [join(root, 'out', 'main', 'index.js'), '--remote-debugging-port=9223'], { env });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let pass = 0, fail = 0;
-const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`); ok ? pass++ : fail++; };
+const checker = createChecker();
+const check = checker.check;
+// Niente userDataDir: questo audit gira sul profilo reale (come prima).
+const { proc, cdp } = await launchElectron({ root });
+const ev = cdp.evOrUndefined;
 
-async function waitCdp() {
-  for (let i = 0; i < 60; i++) {
-    try {
-      const pages = await (await fetch('http://127.0.0.1:9223/json')).json();
-      const page = pages.find((p) => p.type === 'page');
-      if (page) return page;
-    } catch { }
-    await sleep(500);
-  }
-  throw new Error('CDP non raggiungibile');
-}
-
-const page = await waitCdp();
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let msgId = 0;
-const pend = new Map();
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
-const ev = (expr) => new Promise((res) => {
-  const id = ++msgId;
-  pend.set(id, (m) => res(m.result?.result?.value));
-  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } }));
-});
-
-// Attesa store pronto
-for (let i = 0; i < 40; i++) { if (await ev(`!!window.__app`)) break; await sleep(500); }
+// Attesa store prontofor (let i = 0; i < 40; i++) { if (await ev(`!!window.__app`)) break; await sleep(500); }
 await sleep(2500);
 
 // ── Sidebar: "La tua libreria" ────────────────────────────────────────────────
@@ -112,6 +85,7 @@ check('radio default ON (autoplay Spotify)', await ev(`window.__app.getState().p
 
 // ── Errori console ────────────────────────────────────────────────────────────
 const _errs = await ev(`window.__errs ? window.__errs.length : 0`);
-console.log(`\n${pass}/${pass + fail} PASS`);
+console.log(`\n${checker.passed}/${checker.passed + checker.failed} PASS`);
+cdp.close();
 proc.kill('SIGKILL');
-process.exit(fail ? 1 : 0);
+process.exit(checker.failed ? 1 : 0);

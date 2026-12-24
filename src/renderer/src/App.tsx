@@ -107,7 +107,7 @@ function OfflineBanner() {
               <RefreshCw size={11} /> Riprova
             </button>
             <button onClick={() => setDismissed(true)} title="Nascondi finché il PC non torna"
-              className="shrink-0 p-1 rounded-full hover:bg-black/15 transition-colors" aria-label="Chiudi">
+              className="shrink-0 p-1 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded-full hover:bg-black/15 transition-colors" aria-label="Nascondi finché il PC non torna">
               <X size={13} />
             </button>
           </div>

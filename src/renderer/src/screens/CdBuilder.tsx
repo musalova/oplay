@@ -16,7 +16,7 @@ function CdRow({ t, i, onRemove }: { t: LibraryTrack; i: number; onRemove: () =>
   const { moveCd } = useApp();
   return (
     <Reorder.Item value={t} dragListener={false} dragControls={controls} className="flex items-center">
-      <button onPointerDown={(e) => controls.start(e)} title="Trascina per riordinare"
+      <button onPointerDown={(e) => controls.start(e)} title="Trascina per riordinare" aria-label={`Trascina ${t.title} per riordinare`}
         className="pl-2 pr-0.5 text-dim/60 hover:text-dim cursor-grab active:cursor-grabbing touch-none shrink-0 self-stretch flex items-center">
         <GripVertical size={14} />
       </button>
@@ -305,7 +305,7 @@ export default function CdBuilder() {
       {/* Tracklist + capacity */}
       <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-6">
         <div>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome del CD"
+          <input aria-label="Nome del CD" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome del CD"
             className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-accent mb-3" />
           <div className="bg-panel/85 border border-line/80 rounded-2xl divide-y divide-line/40 overflow-hidden">
             <Reorder.Group axis="y" values={cdQueue} onReorder={setCdQueue} className="divide-y divide-line/50">
@@ -327,7 +327,7 @@ export default function CdBuilder() {
               <div>
                 <div className="flex justify-between text-xs mb-1">
                   <span className="text-dim flex items-center gap-1.5">Audio CD
-                    <select value={audioCap} onChange={(e) => setAudioCap(+e.target.value)}
+                    <select aria-label="Capacità del disco Audio CD" value={audioCap} onChange={(e) => setAudioCap(+e.target.value)}
                       className="bg-panel2 border border-line rounded px-1 py-0.5 text-[10px] outline-none">
                       <option value={80}>80 min</option>
                       <option value={74}>74 min</option>

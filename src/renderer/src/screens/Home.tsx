@@ -170,7 +170,7 @@ function Onboarding({ onDone }: { onDone: () => void }) {
           {artists.map((a) => {
             const on = sel.has(a.name);
             return (
-              <button key={a.name} onClick={() => toggle(a.name)}
+              <button key={a.name} onClick={() => toggle(a.name)} aria-pressed={on}
                 className={`flex items-center gap-2 pl-1 pr-3 py-1 rounded-full border text-sm transition-all
                   ${on ? 'bg-accent text-ink border-accent shadow-lg shadow-accent/30 scale-[1.03]' : 'bg-panel2/70 border-line text-txt hover:border-accent/50'}`}>
                 <span className="w-7 h-7 rounded-full bg-black/30 overflow-hidden flex items-center justify-center shrink-0">
@@ -181,7 +181,7 @@ function Onboarding({ onDone }: { onDone: () => void }) {
             );
           })}
           {[...sel].filter((n) => !artists.some((a) => a.name === n)).map((n) => (
-            <button key={n} onClick={() => toggle(n)} className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent text-ink border border-accent text-sm">{n} <Check size={13} /></button>
+            <button key={n} onClick={() => toggle(n)} aria-pressed="true" className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-accent text-ink border border-accent text-sm">{n} <Check size={13} /></button>
           ))}
           {!loaded ? [72, 96, 60, 84, 68, 90, 76].map((w, i) => (
             <Skeleton key={i} className="h-8 rounded-full" style={{ width: w }} />
@@ -191,9 +191,9 @@ function Onboarding({ onDone }: { onDone: () => void }) {
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-6">
           <div className="relative">
-            <input value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addCustom(); }}
+            <input aria-label="Altro artista" value={custom} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addCustom(); }}
               placeholder="Altro artista…" className="bg-panel2 border border-line rounded-full px-4 py-2 text-sm outline-none focus:border-accent w-52" />
-            {custom && <button onClick={() => addCustom()} aria-label={`Aggiungi ${custom}`} title="Aggiungi" className="absolute right-2 top-1/2 -translate-y-1/2 text-accent"><Plus size={16} /></button>}
+            {custom && <button onClick={() => addCustom()} aria-label={`Aggiungi ${custom}`} title="Aggiungi" className="absolute right-0 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-accent"><Plus size={16} /></button>}
             {suggest.length > 0 && (
               <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-line bg-panel shadow-xl shadow-black/40 overflow-hidden z-20">
                 {suggest.map((n) => (

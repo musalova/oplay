@@ -2,7 +2,7 @@
 // riceveva 429 da Google per fingerprinting TLS — la fetch della WebView passa).
 // Richiede: emulatore/device adb con APK installato. Uso: node scripts/debug-lyr-translate-apk.mjs
 import { execFileSync } from 'child_process';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { connectCdp, createChecker, freePort, sleep } from './cdp.mjs';
 const ADB = process.env.LOCALAPPDATA + '/Android/Sdk/platform-tools/adb.exe';
 const adb = (args) => { try { return execFileSync(ADB, args, { encoding: 'utf8', stdio: ['pipe','pipe','pipe'] }).trim(); } catch { return ''; } };
 const DEV = adb(['devices']).split(/\r?\n/)[1]?.split(/\s/)[0];
@@ -16,26 +16,23 @@ let pid = '';
 for (let i = 0; i < 20 && !pid; i++) { pid = adb(['-s', DEV, 'shell', 'pidof', 'com.masterhype.app']).split(/\s/)[0]; if (!pid) await sleep(1000); }
 if (!pid) { console.log('FATAL: app non avviata'); process.exit(1); }
 console.log('app avviata, pid:', pid);
-adb(['-s', DEV, 'forward', 'tcp:9229', `localabstract:webview_devtools_remote_${pid}`]);
-
-let page = null;
-for (let i = 0; i < 15; i++) {
-  try {
-    const pages = await (await fetch('http://127.0.0.1:9229/json')).json();
-    page = pages.find((p) => p.type === 'page' && (p.url.includes('localhost') || p.url.includes('capacitor')));
-    if (page) break;
-  } catch { /* retry */ }
-  await sleep(1000);
+const cdpPort = await freePort();
+adb(['-s', DEV, 'forward', `tcp:${cdpPort}`, `localabstract:webview_devtools_remote_${pid}`]);
+let cdp;
+try {
+  cdp = await connectCdp({
+    port: cdpPort,
+    timeoutMs: 15_000,
+    pageMatch: (p) => p.type === 'page' && (p.url.includes('localhost') || p.url.includes('capacitor')),
+  });
+} catch {
+  console.log('FATAL: webview non trovata');
+  process.exit(1);
 }
-if (!page) { console.log('FATAL: webview non trovata'); process.exit(1); }
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let id = 0; const pend = new Map();
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
-const send = (mth, p) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method: mth, params: p })); });
+// ev storico: valore, o 'ERR: ...' su eccezione/valore assente.
 const ev = async (e, timeout = 30_000) => {
-  const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true, timeout });
-  return r.result?.result?.value ?? 'ERR: ' + (r.result?.exceptionDetails?.exception?.description ?? '').slice(0, 250);
+  const v = await cdp.evSoft(e, { evaluateTimeoutMs: timeout, fallback: 'undefined', errSlice: 250 });
+  return v ?? 'ERR: ';
 };
 for (let i = 0; i < 25; i++) {
   if (await ev(`typeof window.__app?.getState === 'function'`) === true) break;
@@ -45,8 +42,8 @@ await sleep(2000);
 // stato pulito: utente al primo uso della feature
 await ev(`localStorage.setItem('mh-pref-lyr-lang', JSON.stringify('orig')); 'ok'`);
 
-let fail = 0;
-const check = (ok, label, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${extra ? ' — ' + extra : ''}`); if (!ok) fail++; };
+const checker = createChecker();
+const check = (ok, label, extra = '') => checker.check(label, ok, extra);
 
 await ev(`window.__app.getState().play({ videoId: 'fJ9rUzIMcZQ', title: 'Bohemian Rhapsody', artist: 'Queen', thumbnail: '', durationS: 354 })`);
 await sleep(1500);
@@ -89,11 +86,7 @@ await sleep(2000);
 const fastOk = /vita reale|fantasia|realtà/i.test(String(await ev(`document.body.innerText`)));
 check(fastOk, 'seconda attivazione italiano istantanea (cache)');
 
-const shot = await send('Page.captureScreenshot', { format: 'png' }).catch(() => null);
-if (shot?.result?.data) {
-  const { writeFileSync } = await import('fs');
-  writeFileSync(process.env.TEMP + '/mh-apk-cold.png', Buffer.from(shot.result.data, 'base64'));
-}
-ws.close();
-console.log(fail === 0 ? 'COLD-START: TUTTO VERDE' : 'COLD-START: problemi');
-process.exit(fail === 0 ? 0 : 1);
+try { await cdp.screenshot(process.env.TEMP + '/mh-apk-cold.png'); } catch { /* best-effort */ }
+cdp.close();
+console.log(checker.failed === 0 ? 'COLD-START: TUTTO VERDE' : 'COLD-START: problemi');
+process.exit(checker.failed === 0 ? 0 : 1);

@@ -59,7 +59,7 @@ export function TrackPoster({ t, queue, i = 0, rank, fill }: {
   const hi = t.thumbnail?.replace(/w\d+-h\d+/, 'w226-h226');
 
   return (
-    <motion.div onClick={() => play(t, queue)}
+    <motion.div
       initial={{ opacity: 0, x: fill ? 0 : 14, y: fill ? 12 : 0 }} animate={{ opacity: 1, x: 0, y: 0 }}
       transition={{ duration: 0.3, delay: Math.min(i, 10) * 0.04, ease: 'easeOut' }}
       className={`poster text-left cursor-pointer group/poster ${fill ? 'w-full' : 'w-40'}`}
@@ -74,12 +74,17 @@ export function TrackPoster({ t, queue, i = 0, rank, fill }: {
           <CoverImg src={hi} trackId={(t as LibraryTrack).id} videoId={t.videoId} large className="w-full h-full object-cover"
             icon={<span className="text-3xl text-dim/40">♪</span>} />
         </div>
-        <div className={`poster-veil ${isCurrent && buffering ? 'opacity-100' : ''}`}>
-          <span className="w-11 h-11 rounded-full bg-accent text-ink flex items-center justify-center shadow-xl transition-transform group-hover/poster:scale-105">
-            {isCurrent && buffering ? <Loader2 size={18} className="animate-spin" />
-              : isCurrent && playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="ml-0.5" />}
+        {/* Il play è un bottone vero sopra la copertina (tastiera/screen
+            reader); il ⋮ sta sopra di lui, fuori dal bottone. */}
+        <button onClick={() => play(t, queue)} aria-label={`Riproduci ${t.title} di ${t.artist}`}
+          className="absolute inset-0 rounded-[10px]">
+          <span className={`poster-veil ${isCurrent && buffering ? 'opacity-100' : ''}`}>
+            <span className="w-11 h-11 rounded-full bg-accent text-ink flex items-center justify-center shadow-xl transition-transform group-hover/poster:scale-105">
+              {isCurrent && buffering ? <Loader2 size={18} className="animate-spin" />
+                : isCurrent && playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="ml-0.5" />}
+            </span>
           </span>
-        </div>
+        </button>
         {t.durationS != null && t.durationS > 0 && (
           <span className="max-md:hidden opacity-0 group-hover/poster:opacity-100 transition-opacity absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/70 backdrop-blur text-[10px] font-medium text-white/90 tabular-nums pointer-events-none">
             {fmtDur(t.durationS)}
@@ -92,13 +97,13 @@ export function TrackPoster({ t, queue, i = 0, rank, fill }: {
         )}
         {/* Menu ⋮ stile Spotify: la vista griglia aveva solo il play — like, CD,
             coda e playlist erano raggiungibili solo tornando alla vista elenco */}
-        <div className="absolute top-1.5 left-1.5 opacity-0 group-hover/poster:opacity-100 max-md:opacity-100 transition-opacity"
+        <div className="absolute top-1.5 left-1.5 z-10 opacity-0 group-hover/poster:opacity-100 group-focus-within/poster:opacity-100 max-md:opacity-100 transition-opacity"
           onClick={(e) => e.stopPropagation()}>
           <TrackMenuButton t={t}
-            btnClassName="w-7 h-7 rounded-full bg-black/70 backdrop-blur border border-white/10 text-white/85 hover:text-white flex items-center justify-center shadow-lg" />
+            btnClassName="w-7 h-7 max-md:w-11 max-md:h-11 rounded-full bg-black/70 backdrop-blur border border-white/10 text-white/85 hover:text-white flex items-center justify-center shadow-lg" />
         </div>
       </div>
-      <div className="mt-2.5 px-0.5">
+      <div className="mt-2.5 px-0.5 cursor-pointer" onClick={() => play(t, queue)}>
         <div className={`text-[13px] font-semibold truncate ${isCurrent ? 'text-accent' : ''}`}>{t.title}</div>
         <div className="text-[11px] text-dim truncate mt-0.5">{t.artist}</div>
       </div>

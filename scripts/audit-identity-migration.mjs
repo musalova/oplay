@@ -13,11 +13,11 @@
 //   · cartella musica rinominata MasterHype → OPLAY
 //   · file_path nel DB riscritto al nuovo prefisso
 //   · settings.libraryDir coerente
-import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createChecker, launchElectron, sleep } from './cdp.mjs';
 
 const root = join(import.meta.dirname, '..');
 const sand = mkdtempSync(join(tmpdir(), 'oplay-mig-'));
@@ -45,25 +45,20 @@ db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES
   .run('abc12345678', 'Brano', 'Artista', join(musicLegacy, 'Brano.mp3'), Date.now());
 db.close();
 
-const env = { ...process.env, OPLAY_TEST_MUSIC_DIR: musicBase };
-delete env.ELECTRON_RUN_AS_NODE;
-const proc = spawn(join(root, 'node_modules', 'electron', 'dist', 'electron.exe'), [
-  join(root, 'out', 'main', 'index.js'), `--user-data-dir=${udTarget}`,
-], { env, stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Niente CDP: l'audit osserva solo il filesystem dopo il boot (debugPort
+// false = nessun --remote-debugging-port, come prima).
+const { proc } = await launchElectron({
+  root, userDataDir: udTarget, env: { OPLAY_TEST_MUSIC_DIR: musicBase },
+  connect: false, debugPort: false,
+});
 await sleep(9000); // boot completo: migrazione + init + rewrite
 proc.kill('SIGTERM');
 await sleep(500);
 try { process.kill(proc.pid, 0) && proc.kill('SIGKILL'); } catch { /* già morto */ }
+const checker = createChecker();
+const check = checker.check;
 
-let failures = 0;
-const check = (name, value, extra = '') => {
-  console.log(`${value ? 'PASS' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`);
-  if (!value) failures++;
-};
-
-check('userData rinominato: OPLAY esiste', existsSync(udTarget));
-check('userData rinominato: MasterHype sparito', !existsSync(udLegacy));
+check('userData rinominato: OPLAY esiste', existsSync(udTarget));check('userData rinominato: MasterHype sparito', !existsSync(udLegacy));
 check('settings.json sopravvissuto alla rinomina', existsSync(join(udTarget, 'settings.json')));
 check('cartella musica rinominata: OPLAY esiste', existsSync(join(musicFresh, 'Brano.mp3')));
 check('cartella musica rinominata: MasterHype sparita', !existsSync(musicLegacy));
@@ -81,5 +76,5 @@ if (existsSync(join(udTarget, 'settings.json'))) {
   check('libraryDir punta alla nuova cartella', s.libraryDir === undefined || s.libraryDir === musicFresh, s.libraryDir);
 }
 
-console.log(failures ? `\n${failures} controlli FALLITI` : '\nmigrazione e2e OK');
-process.exit(failures ? 1 : 0);
+console.log(checker.failures ? `\n${checker.failures} controlli FALLITI` : '\nmigrazione e2e OK');
+process.exit(checker.failures ? 1 : 0);

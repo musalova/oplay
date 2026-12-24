@@ -2,19 +2,19 @@
 // non tocca l'istanza MasterHype installata né il suo DB.
 // Verifica: stationTracks per-te/generic/novita, radio artista/genere,
 // rec:next con contesto, vid_cache scritta.
-import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { createChecker, launchElectron, sleep } from './cdp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const electronBin = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
 const userDir = mkdtempSync(join(tmpdir(), 'mh-audit-'));
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const proc = spawn(electronBin, [join(root, 'out', 'main', 'index.js'), '--remote-debugging-port=9224', `--user-data-dir=${userDir}`], { env });
+const checker = createChecker();
+const check = checker.check;
+const { proc, cdp } = await launchElectron({ root, userDataDir: userDir, stdio: 'pipe' });
+const ev = cdp.evOrUndefined;
 // stdout/stderr del main conservati su file: quando una generazione fallisce
 // il funnel ([prev]/[gen]) è l'unico modo di distinguere regressione da meteo.
 import { createWriteStream } from 'node:fs';
@@ -23,35 +23,7 @@ const mainOut = createWriteStream(mainLog);
 proc.stdout?.pipe(mainOut);
 proc.stderr?.pipe(mainOut);
 console.log('main stdout →', mainLog);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let pass = 0, fail = 0;
-const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`); ok ? pass++ : fail++; };
-
-async function waitCdp() {
-  for (let i = 0; i < 90; i++) {
-    try {
-      const pages = await (await fetch('http://127.0.0.1:9224/json')).json();
-      const page = pages.find((p) => p.type === 'page');
-      if (page) return page;
-    } catch { }
-    await sleep(500);
-  }
-  throw new Error('CDP non raggiungibile');
-}
-
-const page = await waitCdp();
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let msgId = 0;
-const pend = new Map();
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
-const ev = (expr) => new Promise((res) => {
-  const id = ++msgId;
-  pend.set(id, (m) => res(m.result?.result?.value));
-  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } }));
-});
 await sleep(3000);
-
 const summarize = (list) => (list ?? []).slice(0, 40).map((t) => `${t.artist}|${t.title}`);
 
 // Simula un profilo gusti: seeda gusti + un dislike su un artista + uno skip
@@ -132,7 +104,7 @@ try {
   db.close();
 } catch (e) { check('vid_cache popolata', false, String(e)); }
 
-console.log(`\n${pass}/${pass + fail} PASS`);
-ws.close();
+console.log(`\n${checker.passed}/${checker.passed + checker.failed} PASS`);
+cdp.close();
 proc.kill('SIGKILL');
-process.exit(fail ? 1 : 0);
+process.exit(checker.failed ? 1 : 0);

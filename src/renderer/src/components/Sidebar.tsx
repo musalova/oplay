@@ -6,6 +6,7 @@ import { api } from '../api';
 import { isStandalone } from '../remote';
 import { pushBack } from '../backStack';
 import Logo from './Logo';
+import { useFocusTrap } from './useFocusTrap';
 import type { Playlist } from '../../../shared/types';
 
 // Navigazione primaria: 6 destinazioni (come Spotify: poche, chiare).
@@ -55,6 +56,8 @@ function UserChip() {
   const toast = useApp((s) => s.toast);
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState('');
+  const popRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(popRef, { active: open, onClose: () => setOpen(false) });
   const me = users.find((u) => u.id === currentUser) ?? users[0];
 
   const create = async () => {
@@ -74,13 +77,14 @@ function UserChip() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <motion.div initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+          <motion.div ref={popRef} role="dialog" aria-modal="true" aria-label="Profili"
+            initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.14 }}
             className="absolute bottom-full left-2 right-2 mb-1.5 bg-panel2/95 backdrop-blur-xl border border-line rounded-xl overflow-hidden shadow-2xl z-50">
             <div className="px-3 py-2 text-[10px] font-bold text-dim uppercase tracking-wider border-b border-line/50">Profili</div>
             <div className="py-1 max-h-48 overflow-y-auto">
               {users.map((u) => (
-                <button key={u.id} onClick={() => { setOpen(false); void setUser(u.id); }}
+                <button key={u.id} aria-current={u.id === currentUser ? 'true' : undefined} onClick={() => { setOpen(false); void setUser(u.id); }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-panel text-left transition-colors">
                   <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0 shadow-sm"
                     style={{ background: u.color }}>{u.name[0]?.toUpperCase()}</span>
@@ -92,7 +96,7 @@ function UserChip() {
             <div className="flex gap-1.5 p-2 border-t border-line/70">
               <div className="relative flex-1">
                 <UserPlus size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-dim" />
-                <input value={newName} onChange={(e) => setNewName(e.target.value)}
+                <input aria-label="Nome del nuovo profilo" value={newName} onChange={(e) => setNewName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') void create(); }}
                   placeholder="Nuovo profilo…" maxLength={30}
                   className="w-full bg-panel border border-line rounded-lg pl-8 pr-2 py-1.5 text-xs outline-none focus:border-accent" />
@@ -107,13 +111,13 @@ function UserChip() {
           </motion.div>
         </>
       )}
-      <button onClick={() => setOpen(!open)}
+      <button onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open}
         className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-panel2/65 hover:bg-panel2 border border-line/80 hover:border-accent/40 transition-colors">
         <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 ring-1 ring-white/15"
           style={{ background: me?.color ?? '#2dd4bf' }}>{me?.name?.[0]?.toUpperCase() ?? 'U'}</span>
         <span className="flex-1 text-left text-sm font-medium truncate">{me?.name ?? 'Profilo'}</span>
       </button>
-      <button onClick={() => nav('settings')} title="Impostazioni" aria-label="Impostazioni"
+      <button onClick={() => nav('settings')} title="Impostazioni" aria-label="Impostazioni" aria-current={screen === 'settings' ? 'page' : undefined}
         className={`w-10 h-10 shrink-0 rounded-xl border border-line/80 flex items-center justify-center transition-colors
           ${screen === 'settings' ? 'bg-accent/15 text-accent border-accent/40' : 'bg-panel2/65 text-dim hover:text-txt hover:bg-panel2'}`}>
         <Settings size={16} />
@@ -172,6 +176,8 @@ export default function Sidebar() {
   const moreActive = MORE_SCREENS.includes(screen);
   // Foglio "Altro" mobile: tutte le funzioni secondarie in sezioni
   const [sheet, setSheet] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(sheetRef, { active: sheet, onClose: () => setSheet(false) });
   const go = (s: Screen) => { setSheet(false); nav(s); };
   const me = users.find((x) => x.id === currentUser) ?? users[0];
   // Tasto indietro Android: il foglio "Altro" si chiude, non esce dalla schermata
@@ -232,6 +238,7 @@ export default function Sidebar() {
               );
             })}
             <button data-active={moreActive || sheet ? 1 : 0} aria-current={moreActive ? 'page' : undefined} aria-label="Altro — tutte le funzioni"
+              aria-haspopup="dialog" aria-expanded={sheet}
               onClick={() => setSheet((v) => !v)} className={itemCls('cd', moreActive || sheet)}>
               {(moreActive || sheet) && <motion.span layoutId="mnav-pill" initial={false}
                 className="absolute inset-0 rounded-xl md:hidden"
@@ -250,13 +257,13 @@ export default function Sidebar() {
               <>
                 <motion.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                   onClick={() => setSheet(false)} className="fixed inset-0 z-40 bg-black/60 md:hidden" />
-                <motion.div key="moresheet" role="dialog" aria-modal="true" aria-label="Altre funzioni"
+                <motion.div key="moresheet" ref={sheetRef} role="dialog" aria-modal="true" aria-label="Altre funzioni"
                   initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 32, stiffness: 320 }}
                   className="fixed inset-x-0 bottom-0 z-50 md:hidden bg-panel border-t border-line rounded-t-3xl max-h-[76dvh] overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+12px)]">
                   <div className="w-10 h-1 rounded-full bg-line/60 mx-auto mt-2.5" />
                   <div className="px-5 pt-2.5 pb-1 flex items-center justify-between">
                     <span className="font-semibold text-[15px]">Altro</span>
-                    <button onClick={() => setSheet(false)} aria-label="Chiudi" className="w-9 h-9 flex items-center justify-center rounded-xl text-dim hover:text-txt hover:bg-panel2 transition-colors"><X size={18} /></button>
+                    <button onClick={() => setSheet(false)} aria-label="Chiudi" className="w-11 h-11 flex items-center justify-center rounded-xl text-dim hover:text-txt hover:bg-panel2 transition-colors"><X size={18} /></button>
                   </div>
                   <button onClick={() => go('settings')}
                     className="mx-4 mb-2 w-[calc(100%-2rem)] flex items-center gap-3 px-3.5 py-3 rounded-2xl bg-panel2/60 border border-line text-left">

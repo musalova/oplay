@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Moon } from 'lucide-react';
 import { useApp } from '../store';
+import { useFocusTrap } from './useFocusTrap';
 
 // Sleep timer stile Spotify: menu con minuti o "a fine brano"; quando attivo
 // mostra il countdown residuo. Lo stato vive nello store (sleepAt/endOfTrack).
@@ -18,27 +19,24 @@ export default function SleepTimer() {
     return () => clearInterval(t);
   }, [sleepAt]);
   const active = sleepAt != null || sleepEnd;
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(menuRef, { active: open, onClose: () => setOpen(false) });
+  const label = sleepEnd ? 'Sleep timer: pausa a fine brano' : sleepAt ? `Sleep timer: pausa tra ~${left} min` : 'Sleep timer — spegne la musica';
   return (
     <div className="relative max-md:hidden">
       <button onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu" aria-expanded={open}
-        title={sleepEnd ? 'Sleep timer: pausa a fine brano' : sleepAt ? `Sleep timer: pausa tra ~${left} min` : 'Sleep timer — spegne la musica'}
+        aria-haspopup="menu" aria-expanded={open} aria-label={label}
+        title={label}
         className={`transition-colors ${active ? 'text-accent' : 'text-dim hover:text-txt'}`}>
         <Moon size={16} fill={active ? 'currentColor' : 'none'} />
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label="Sleep timer" className="absolute bottom-9 right-0 z-50 w-44 bg-panel2 border border-line rounded-lg shadow-2xl py-1">
+          <div ref={menuRef} role="menu" aria-label="Sleep timer" className="absolute bottom-9 right-0 z-50 w-44 bg-panel2 border border-line rounded-lg shadow-2xl py-1">
             <div className="px-3 py-1.5 text-[11px] text-dim uppercase tracking-wide">Spegni la musica tra</div>
             {SLEEP_OPTS.map((v) => (
-              <button key={String(v)} role="menuitemradio"
+              <button key={String(v)} role="menuitem"
                 onClick={() => { setSleepTimer(v); setOpen(false); }}
                 className="w-full text-left px-3 py-1.5 text-sm hover:bg-line/60">
                 {v === 'end' ? 'A fine brano' : `${v} minuti`}

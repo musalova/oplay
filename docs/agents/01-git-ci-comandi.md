@@ -68,7 +68,7 @@
   `index.html` usano `./icon-*.png` (path RELATIVI: il desktop carica via file:// —
   `/` assoluto punterebbe alla root del filesystem!) — MAI SVG duplicati del logo
 - `node scripts/make-installer-art.mjs` — rigenera le bitmap NSIS `build/installerSidebar.bmp` + `installerHeader.bmp` (logo raster composto via sharp)
-- Test UI runtime: lancia `electron out/main/index.js --remote-debugging-port=9222` e usa `scripts/cdp-test.mjs` (helper `ev`/`sleep`/`close`) per valutare JS nel renderer
+- Test UI runtime: lancia `electron out/main/index.js --remote-debugging-port=9222` e usa `scripts/cdp-test.mjs` (helper `ev`/`sleep`/`close`/`enableLogs`/`getLogs` sopra `scripts/cdp.mjs`; porta configurabile con env `OPLAY_CDP_PORT` o arg `--cdp-port=<n>`, default 9222) per valutare JS nel renderer. Libreria CDP unica per audit e test runtime: `scripts/cdp.mjs` (`connectCdp`, `launchElectron`, `launchChrome`, `freePort`, `createChecker`; `ev` lancia su eccezione renderer, `evSoft`/`evOrUndefined` replicano le semantiche storiche degli audit). Niente boilerplate WebSocket né porte CDP fisse negli script: i processi lanciati dagli audit usano porte dinamiche, i target esterni (adb forward, Chrome già aperto) si agganciano con `connectCdp` — guardrail in `tests/audit-manifest.test.ts`
 - `npm run test:e2e` — smoke test CDP su tutte le schermate
 - `node scripts/audit-responsive.mjs` — audit overflow responsive COMPLETO: serve out/renderer +
   PC finto in-processo (/api/info, /api/call shape minime, SSE /api/events — il telefono è ONLINE
@@ -78,7 +78,7 @@
   %TEMP%\mh-resp-shots. `audit-stats-view.mjs` = la variante mirata StatsView.
 - `npm run build:android` — APK Capacitor **release-firmato** se esiste `android/keystore.properties`
   (altrimenti debug + warning — vedi "Firma APK"), JDK 21+: auto-rileva il JBR di Android Studio; SDK in `%LOCALAPPDATA%\Android\Sdk`
-- `npm run test:remote` — e2e del client remoto: serve un Chrome con `--remote-debugging-port=9223` aperto su `http://<ip-pc>:48484/?token=<token>`
+- `npm run test:remote` — e2e del client remoto: serve un Chrome con `--remote-debugging-port=9223` aperto su `http://<ip-pc>:48484/?token=<token>` (porta CDP del Chrome esterno override con env `MH_CDP_PORT`)
 - `node scripts/audit-offline-boot.mjs` — test Chrome del boot a PC morto (tempo ready, banner, fail-fast, diretto)
 - `node scripts/audit-apk-full.mjs [--install] [--dead-conf]` — verifica APK completa su device USB/emulatore via adb+CDP (boot, modalità autonoma, audio reale, selftest)
 - `node scripts/audit-apk-away.mjs` — scenario "fuori casa": PC morto + rete → boot, ricerca diretta, stream/play, download sul telefono, playback offline (aereo) del blob
@@ -95,6 +95,16 @@
   sistema (freeze, riciclo, download sono stati trovati SOLO così). NON in CI:
   YouTube gatea gli IP datacenter di GitHub → falsi rossi → erosione fiducia.
   `--only=id1,id2` per singoli, `--no-build` per saltare la ricompilazione.
+  Manifest completo in `scripts/audits-manifest.mjs` (fonte unica di TUTTI
+  gli `audit-*.mjs`: categoria core/full/manuale, timeout, motivo per i
+  manuali — device adb, PC reale+token, rete/YouTube, screenshot da
+  ispezionare, profilo reale, non ancora validati nel runner):
+  `node scripts/run-audits.mjs --list` lo stampa; `--only=<id>` esegue anche
+  gli audit manuali, con argomenti extra dopo `--` (es.
+  `--only=users -- <token>`). Default invariato: core = identity-migration,
+  download, ghost-play, stations-v2; `--full` aggiunge stream-lifetime e
+  station-recycle. `tests/audit-manifest.test.ts` fallisce se un audit non
+  è nel manifest o reintroduce WebSocket/porte fisse propri.
 - `node scripts/audit-download.mjs` — audit end-to-end download diretto PoToken (ermetico: libreria in temp dir): completamento, percorso diretto vs fallback yt-dlp, tag/durata/dimensione file
 - `node scripts/audit-stations-v2.mjs` — audit motore stazioni v2 su user-data-dir
   ISOLATO (sicuro mentre l'app installata gira): pertinenza gusti, filtri fuzzy, seed ~30%, rec:next

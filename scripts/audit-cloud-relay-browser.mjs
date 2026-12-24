@@ -2,9 +2,9 @@
 // dalla Worker in Chrome reale (senza disattivare CORS), entra in modalità
 // "senza PC", cerca un brano, lo suona e prova il seek/range oltre il primo MB.
 // Uso: node scripts/audit-cloud-relay-browser.mjs https://oplay-relay.<sub>.workers.dev
-import { spawn } from 'child_process';
 import { mkdtempSync } from 'fs';
 import { join } from 'path';
+import { createChecker, launchChrome, sleep } from './cdp.mjs';
 
 const BASE = (process.argv[2] || process.env.MH_CLOUD_RELAY || '').replace(/\/+$/, '');
 // Debug globals (__poDbg/__ytDbg) solo col flag esplicito (Fase 2.2)
@@ -13,59 +13,21 @@ if (!/^https:\/\//.test(BASE) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(BASE
   console.error('Uso: node scripts/audit-cloud-relay-browser.mjs https://oplay-relay.<sub>.workers.dev');
   process.exit(2);
 }
-const PORT = 9246 + Math.floor(Math.random() * 40);
 const prof = mkdtempSync(join(process.env.TEMP, 'mh-cloud-relay-audit-'));
-const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', [
-  `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--no-first-run',
-  '--headless=new', '--disable-features=Translate', '--mute-audio',
-  '--autoplay-policy=no-user-gesture-required', '--window-size=390,844', AUDIT_URL,
-], { stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let fail = 0;
-const check = (name, ok, extra = '') => {
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`);
-  if (!ok) fail++;
-};
+const { proc: chrome, cdp } = await launchChrome({
+  userDataDir: prof,
+  url: AUDIT_URL,
+  extraArgs: ['--no-first-run', '--headless=new', '--disable-features=Translate', '--mute-audio',
+    '--autoplay-policy=no-user-gesture-required', '--window-size=390,844'],
+  pageMatch: (p) => p.type === 'page' && p.url.startsWith(BASE),
+});
+const checker = createChecker();
+const check = checker.check;
 
 try {
-  let pages;
-  for (let i = 0; i < 30 && !pages; i++) {
-    await sleep(500);
-    try { pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); } catch { /* Chrome in avvio */ }
-  }
-  const page = pages?.find((p) => p.type === 'page' && p.url.startsWith(BASE));
-  if (!page) throw new Error('pagina Chrome non trovata');
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r) => { ws.onopen = r; });
-  let id = 0;
-  const pend = new Map();
-  const errors = [];
-  ws.onmessage = (m) => {
-    const d = JSON.parse(m.data);
-    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); }
-    if (d.method === 'Runtime.exceptionThrown') errors.push(String(d.params?.exceptionDetails?.exception?.description || d.params?.exceptionDetails?.text).slice(0, 220));
-  };
-  const send = (method, params) => new Promise((res) => {
-    const i = ++id;
-    pend.set(i, res);
-    ws.send(JSON.stringify({ id: i, method, params }));
-  });
-  const ev = async (expression) => {
-    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-    const v = r.result?.result;
-    if (v && v.value !== undefined) return v.value;
-    if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-    return JSON.stringify(r.result).slice(0, 500);
-  };
-  const waitFor = async (expr, ms = 20000) => {
-    for (let t = 0; t < ms; t += 250) {
-      if (await ev(expr).catch(() => false)) return true;
-      await sleep(250);
-    }
-    return false;
-  };
-  await send('Runtime.enable', {});
-  await send('Page.enable', {});
+  const errors = cdp.exceptions;
+  const ev = (e) => cdp.evSoft(e, { slice: 500 });
+  const waitFor = (expr, ms = 20000) => cdp.waitFor(expr, { timeoutMs: ms, intervalMs: 250 });
 
   check('gate pubblico raggiungibile', await waitFor(`document.body.innerText.includes('Continua senza PC')`, 20000));
   const clicked = await ev(`(() => { const b=[...document.querySelectorAll('button')].find(x=>x.innerText.includes('Continua senza PC')); if(!b) return false; b.click(); return true; })()`);
@@ -123,8 +85,8 @@ try {
   const rj = JSON.parse(resources);
   check('resource timing conferma chiamate /proxy e /media', rj.proxy > 0 && rj.media > 0, resources);
   check('nessuna eccezione pagina', errors.length === 0, errors.slice(0, 2).join(' | '));
-  ws.close();
+  cdp.close();
 } finally {
   chrome.kill();
 }
-process.exit(fail ? 1 : 0);
+process.exit(checker.failed ? 1 : 0);

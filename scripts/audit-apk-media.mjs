@@ -3,30 +3,29 @@
 // controlli da notifica/lockscreen/tasti Bluetooth.
 // Uso: node scripts/audit-apk-media.mjs
 import { execSync } from 'child_process';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { connectCdp, createChecker, freePort, sleep } from './cdp.mjs';
 const ADB = process.env.ADB ?? 'adb';
 const sh = (c, ignore = false) => { try { return execSync(c, { encoding: 'utf8' }).trim(); } catch (e) { if (ignore) return ''; throw e; } };
 
 const pid = sh(`${ADB} shell pidof com.masterhype.app`);
 if (!pid) { sh(`${ADB} shell monkey -p com.masterhype.app -c android.intent.category.LAUNCHER 1`); await sleep(4000); }
 const pid2 = sh(`${ADB} shell pidof com.masterhype.app`);
-sh(`${ADB} forward tcp:9229 localabstract:webview_devtools_remote_${pid2}`, true);
+// Porta forward dinamica: niente collisioni con altri audit/device.
+const cdpPort = await freePort();
+sh(`${ADB} forward tcp:${cdpPort} localabstract:webview_devtools_remote_${pid2}`, true);
 await sleep(400);
-const pages = await (await fetch('http://127.0.0.1:9229/json')).json();
-const page = pages.find((p) => p.type === 'page' && (p.url.includes('localhost') || p.url.includes('capacitor')));
-if (!page) { console.log('FAIL: WebView non debuggabile'); process.exit(1); }
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let id = 0; const pend = new Map();
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
-const send = (m, p) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method: m, params: p })); });
-const ev = async (e, timeout = 30_000) => {
-  const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true, timeout });
-  if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || '').slice(0, 300);
-  return r.result?.result?.value;
-};
-let pass = 0, fail = 0;
-const check = (name, cond, extra = '') => { console.log(` ${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? ` — ${extra}` : ''}`); cond ? pass++ : fail++; };
+let cdp;
+try {
+  cdp = await connectCdp({ port: cdpPort, timeoutMs: 15_000, pageMatch: (p) => p.type === 'page' && (p.url.includes('localhost') || p.url.includes('capacitor')) });
+} catch {
+  console.log('FAIL: WebView non debuggabile');
+  process.exit(1);
+}
+// ev "soft" storico APK: 'ERR: ...' su eccezione, timeout di valutazione
+// passato al protocollo — replicato da evSoft.
+const ev = (e, timeout = 30_000) => cdp.evSoft(e, { evaluateTimeoutMs: timeout, slice: 400, fallback: 'undefined', errSlice: 300 });
+const checker = createChecker();
+const check = checker.check;
 const svcAlive = () => sh(`${ADB} shell "dumpsys activity services com.masterhype.app | grep -c PlaybackService"`, true) !== '0';
 const notifPosted = () => sh(`${ADB} shell "dumpsys notification | grep -c 'com.masterhype.app'"`, true) !== '0';
 const mediaSession = () => sh(`${ADB} shell "dumpsys media_session | grep -c 'OPLAY'"`, true) !== '0';
@@ -89,6 +88,6 @@ await ev(`(()=>{ const s=window.__app.getState(); if(s.player.playing) s.toggle(
 await sleep(1500);
 check('in pausa la notifica è dismissible', svcAlive(), '(servizio resta, notifica swipeable)');
 
-console.log(`\nRisultato: ${pass} pass, ${fail} fail`);
-ws.close();
-process.exit(fail ? 1 : 0);
+console.log(`\nRisultato: ${checker.passed} pass, ${checker.failed} fail`);
+cdp.close();
+process.exit(checker.failed ? 1 : 0);

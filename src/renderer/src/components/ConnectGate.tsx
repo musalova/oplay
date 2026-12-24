@@ -300,7 +300,7 @@ export default function ConnectGate() {
           <div className="flex gap-2">
             <div className="relative flex-1">
               <UserPlus size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
-              <input value={newName} onChange={(e) => setNewName(e.target.value)}
+              <input aria-label="Nome del nuovo profilo" value={newName} onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') void createProfile(); }}
                 placeholder="Nuovo profilo…" maxLength={30}
                 className="w-full bg-panel2 border border-line rounded-lg pl-9 pr-3 py-2.5 text-sm outline-none focus:border-accent" />
@@ -399,7 +399,7 @@ export default function ConnectGate() {
             {/* Inserimento manuale: fallback per reti strane (discovery bloccata,
                 camera rotta) — ripiegato per non spaventare chi non serve */}
             <div>
-              <button onClick={() => setManual((m) => !m)}
+              <button onClick={() => setManual((m) => !m)} aria-expanded={manual}
                 className="w-full text-xs text-dim hover:text-txt flex items-center justify-center gap-1.5 py-1">
                 <ChevronDown size={12} className={`transition-transform ${manual ? 'rotate-180' : ''}`} />
                 Inserimento manuale

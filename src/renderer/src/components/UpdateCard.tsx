@@ -26,7 +26,7 @@ function DesktopUpdateCard() {
                 Scaricato e verificato. Riavvia ora, oppure si installerà da solo quando esci dal tray — libreria, profili e telefoni collegati restano intatti.
               </div>
             </div>
-            <button onClick={dismissDesktopUpdate} title="Più tardi" className="p-1 text-dim hover:text-txt shrink-0"><X size={14} /></button>
+            <button onClick={dismissDesktopUpdate} title="Più tardi" aria-label="Più tardi" className="p-1 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center text-dim hover:text-txt shrink-0"><X size={14} /></button>
           </div>
           <div className="flex gap-2">
             <button onClick={() => { void window.masterhype?.app.updateInstall().catch((e: unknown) => toast(`Aggiornamento non avviato: ${e instanceof Error ? e.message : e}`, 'err')); }}
@@ -84,8 +84,8 @@ function PhoneUpdateCard() {
             </div>
             {/* Update obbligatorio: niente X né Ignora — solo aggiornare */}
             {!u.info?.required && (
-            <button onClick={() => (u.phase === 'error' ? resetUpdateError() : dismissUpdate())} title="Chiudi"
-              className="p-1 text-dim hover:text-txt shrink-0"><X size={14} /></button>
+            <button onClick={() => (u.phase === 'error' ? resetUpdateError() : dismissUpdate())} title="Chiudi" aria-label="Chiudi la scheda aggiornamento"
+              className="p-1 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center text-dim hover:text-txt shrink-0"><X size={14} /></button>
             )}
           </div>
 

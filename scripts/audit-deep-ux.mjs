@@ -2,10 +2,10 @@
 // 1. Settings: chip di navigazione sezioni presenti e funzionanti
 // 2. StatsView: la player bar resta visibile sotto l'overlay
 // 3. NowPlaying mobile: impugnatura swipe-down presente, drag chiude la vista
-import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createChecker, launchElectron, sleep } from './cdp.mjs';
 
 const root = join(import.meta.dirname, '..');
 const profile = mkdtempSync(join(tmpdir(), 'mh-deepux-'));
@@ -15,32 +15,12 @@ writeFileSync(join(profile, 'settings.json'), JSON.stringify({
   libraryDir: join(profile, 'music'), remoteEnabled: false, autostart: false,
   autoUpdateTools: false, autoUpdateApp: false,
 }));
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const port = 9241;
-const proc = spawn(join(root, 'node_modules', 'electron', 'dist', 'electron.exe'), [
-  join(root, 'out', 'main', 'index.js'), `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`,
-], { env, stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let ws, seq = 0, failures = 0;
-const pending = new Map();
-const errors = [];
-const check = (name, ok, detail) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); if (!ok) failures++; };
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = ++seq;
-  const timer = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 15000);
-  pending.set(id, (m) => { clearTimeout(timer); m.error ? reject(new Error(m.error.message)) : resolve(m.result); });
-  ws.send(JSON.stringify({ id, method, params }));
-});
-const ev = async (expression) => {
-  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-  return r.result?.value;
-};
-const shot = async (name) => {
-  const { data } = await send('Page.captureScreenshot', { format: 'png' });
-  writeFileSync(join(output, `${name}.png`), Buffer.from(data, 'base64'));
-};
+const checker = createChecker();
+const check = checker.check;
+const { proc, cdp } = await launchElectron({ root, userDataDir: profile });
+const { send, ev } = cdp;
+const errors = cdp.exceptions;
+const shot = (name) => cdp.screenshot(join(output, `${name}.png`));
 const viewport = async (width, height) => {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
   await send('Emulation.setTouchEmulationEnabled', { enabled: width < 768 });
@@ -48,21 +28,6 @@ const viewport = async (width, height) => {
 };
 
 try {
-  let page;
-  for (let i = 0; i < 80 && !page; i++) {
-    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'page'); } catch {}
-    if (!page) await sleep(250);
-  }
-  if (!page) throw new Error('Electron non raggiungibile');
-  ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text);
-  };
-  await send('Runtime.enable');
-  await send('Page.enable');
   for (let i = 0; i < 80 && !await ev('!!window.__app'); i++) await sleep(250);
   await ev(`localStorage.setItem('mh-pref-onboarded', 'true'); [...document.querySelectorAll('.system-cards button')].find(el => el.textContent.trim() === 'Perfetto')?.click()`);
   await sleep(500);
@@ -253,7 +218,7 @@ try {
   check('nessuna eccezione renderer', errors.length === 0, errors.slice(0, 2).join('|'));
   console.log(`Screenshots: ${output}`);
 } finally {
-  ws?.close();
+  cdp.close();
   proc.kill();
 }
-process.exitCode = failures ? 1 : 0;
+process.exitCode = checker.failures ? 1 : 0;

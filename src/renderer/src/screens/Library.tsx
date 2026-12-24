@@ -10,6 +10,7 @@ import { queuePlOp } from '../pendingSync';
 import TrackRow from '../components/TrackRow';
 import { TrackPoster } from '../components/Shelf';
 import { SectionTitle, Empty, LoadingState } from '../components/common';
+import { useFocusTrap } from '../components/useFocusTrap';
 import type { Playlist } from '../../../shared/types';
 
 export default function Library() {
@@ -24,6 +25,8 @@ export default function Library() {
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [plMenu, setPlMenu] = useState(false);
   const [pls, setPls] = useState<Playlist[]>([]);
+  const plMenuRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(plMenuRef, { active: plMenu, onClose: () => setPlMenu(false) });
   // Righe "rimosse" con PC spento: il soft-delete è solo accodato — la riga
   // sparisce a vista finché non torna il PC (al drain il delete parte davvero).
   const [removedIds, setRemovedIds] = useState<Set<number>>(new Set());
@@ -197,12 +200,12 @@ export default function Library() {
               <FolderInput size={13} /> Importa
             </button>
             {isRemote() && phoneIds.size > 0 && (
-              <button onClick={() => setOnlyPhone(!onlyPhone)}
+              <button onClick={() => setOnlyPhone(!onlyPhone)} aria-pressed={onlyPhone}
                 className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${onlyPhone ? 'bg-accent text-ink font-semibold' : 'bg-panel2 hover:bg-line text-dim hover:text-txt'}`}>
                 <Smartphone size={13} /> Sul telefono ({phoneIds.size})
               </button>
             )}
-            <button onClick={() => setOnlyLiked(!onlyLiked)}
+            <button onClick={() => setOnlyLiked(!onlyLiked)} aria-pressed={onlyLiked}
               className={`text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${onlyLiked ? 'bg-accent text-ink font-semibold' : 'bg-panel2 hover:bg-line text-dim hover:text-txt'}`}>
               <Heart size={13} /> Preferiti
             </button>
@@ -216,9 +219,9 @@ export default function Library() {
         } />
 
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtra per artista, titolo, album…"
+        <input aria-label="Filtra la libreria per artista, titolo o album" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtra per artista, titolo, album…"
           className="w-full min-w-0 sm:max-w-sm bg-panel border border-line rounded-lg px-3 py-2.5 text-sm outline-none focus:border-accent" />
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}
+        <select aria-label="Ordina la libreria" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}
           className="bg-panel border border-line rounded-lg px-2 py-2 text-xs text-dim outline-none focus:border-accent">
           <option value="recent">Recenti</option>
           <option value="artist">Artista</option>
@@ -226,10 +229,10 @@ export default function Library() {
           <option value="album">Album</option>
         </select>
         <div className="flex bg-panel2 rounded-lg p-0.5">
-          <button onClick={() => setView('list')} title="Vista elenco"
-            className={`p-1.5 rounded-md ${view === 'list' ? 'bg-accent text-ink' : 'text-dim hover:text-txt'}`}><List size={14} /></button>
-          <button onClick={() => setView('grid')} title="Vista copertine"
-            className={`p-1.5 rounded-md ${view === 'grid' ? 'bg-accent text-ink' : 'text-dim hover:text-txt'}`}><LayoutGrid size={14} /></button>
+          <button onClick={() => setView('list')} title="Vista elenco" aria-label="Vista elenco" aria-pressed={view === 'list'}
+            className={`p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded-md ${view === 'list' ? 'bg-accent text-ink' : 'text-dim hover:text-txt'}`}><List size={14} /></button>
+          <button onClick={() => setView('grid')} title="Vista copertine" aria-label="Vista copertine" aria-pressed={view === 'grid'}
+            className={`p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded-md ${view === 'grid' ? 'bg-accent text-ink' : 'text-dim hover:text-txt'}`}><LayoutGrid size={14} /></button>
         </div>
         {view === 'list' && !isRemote() && <div className="text-[11px] text-dim ml-2 max-md:hidden">Hover sulla riga → spunta per selezionare · trascina file audio qui per importarli</div>}
       </div>
@@ -248,17 +251,17 @@ export default function Library() {
               </button>
             )}
             <div className="relative">
-              <button onClick={bulkPlaylist} disabled={!!bulkBusy} className="text-xs px-3 py-1.5 rounded-lg bg-panel hover:bg-line flex items-center gap-1.5 text-dim hover:text-txt disabled:opacity-50">
+              <button onClick={bulkPlaylist} disabled={!!bulkBusy} aria-haspopup="menu" aria-expanded={plMenu} className="text-xs px-3 py-1.5 rounded-lg bg-panel hover:bg-line flex items-center gap-1.5 text-dim hover:text-txt disabled:opacity-50">
                 <ListPlus size={13} /> A playlist
               </button>
               {plMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setPlMenu(false)} />
-                  <div className="absolute right-0 top-9 z-50 w-52 bg-panel border border-line rounded-lg shadow-2xl py-1">
+                  <div ref={plMenuRef} role="menu" aria-label="Aggiungi i selezionati a una playlist" className="absolute right-0 top-9 z-50 w-52 bg-panel border border-line rounded-lg shadow-2xl py-1">
                     {pls.length === 0 && <div className="px-3 py-2 text-xs text-dim">Nessuna playlist</div>}
                     {pls.map((p) => (
-                      <button key={p.id} onClick={() => bulkAddTo(p)}
-                        className="w-full text-left px-3 py-2 text-sm hover:bg-line/60">{p.name}</button>
+                      <button key={p.id} role="menuitem" onClick={() => bulkAddTo(p)}
+                        className="w-full text-left px-3 py-2 max-md:min-h-11 text-sm hover:bg-line/60">{p.name}</button>
                     ))}
                   </div>
                 </>
@@ -267,7 +270,7 @@ export default function Library() {
             <button onClick={bulkDelete} disabled={!!bulkBusy} className="text-xs px-3 py-1.5 rounded-lg bg-panel hover:bg-red-500/20 flex items-center gap-1.5 text-dim hover:text-red-400 disabled:opacity-50">
               <Trash2 size={13} /> Elimina
             </button>
-            <button onClick={clearSel} aria-label="Annulla selezione" title="Annulla selezione" className="p-1.5 text-dim hover:text-txt"><X size={14} /></button>
+            <button onClick={clearSel} aria-label="Annulla selezione" title="Annulla selezione" className="p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center text-dim hover:text-txt"><X size={14} /></button>
           </motion.div>
         )}
       </AnimatePresence>

@@ -41,7 +41,7 @@ export default function IosInstallHint() {
                   : "L'icona si aprirà come app e ricorderà la scelta «senza PC»."} Fallo ora: iOS copia questa scelta solo quando crei l'icona.</p>
               </div>
             </div>
-            <button onClick={close} title="Chiudi" className="p-1 text-dim hover:text-txt shrink-0"><X size={14} /></button>
+            <button onClick={close} title="Chiudi" aria-label="Chiudi il suggerimento di installazione" className="p-1 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center text-dim hover:text-txt shrink-0"><X size={14} /></button>
           </div>
           <button onClick={close}
             className="w-full py-2 rounded-xl bg-gradient-to-r from-accent to-accent2 text-white text-xs font-bold hover:opacity-90">

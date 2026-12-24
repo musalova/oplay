@@ -1061,8 +1061,22 @@ export default function PlayerBar() {
           onError={(e) => { clearStall(); onErr(e); }} />
       ))}
 
-      {/* Progresso sottile tappabile: solo mobile (la seek bar è nascosta) */}
-      <div className="absolute top-0 left-0 right-0 h-2.5 md:hidden cursor-pointer z-10"
+      {/* Progresso sottile tappabile: solo mobile (la seek bar è nascosta).
+          È uno slider vero: frecce ±5s, PgUp/PgDn ±30s, Home/End — la seek
+          precisa resta nella vista brano, ma da tastiera/AT non è un vicolo. */}
+      <div className="absolute top-0 left-0 right-0 h-5 md:hidden cursor-pointer z-10"
+        role="slider" tabIndex={cur ? 0 : -1} aria-label="Posizione nel brano"
+        aria-valuemin={0} aria-valuemax={Math.round(dur || 0)} aria-valuenow={Math.round(time)}
+        aria-valuetext={`${fmt(time)} di ${fmt(dur)}`}
+        onKeyDown={(e) => {
+          const a = el();
+          if (!a || !dur) return;
+          const step = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5
+            : e.key === 'PageUp' ? 30 : e.key === 'PageDown' ? -30 : 0;
+          if (step) { e.preventDefault(); a.currentTime = Math.min(Math.max(0, dur - 0.5), Math.max(0, time + step)); }
+          else if (e.key === 'Home') { e.preventDefault(); a.currentTime = 0; }
+          else if (e.key === 'End') { e.preventDefault(); a.currentTime = Math.max(0, dur - 0.5); }
+        }}
         onClick={(e) => {
           if (!dur) return;
           const r = e.currentTarget.getBoundingClientRect();
@@ -1080,7 +1094,7 @@ export default function PlayerBar() {
           <motion.button key={cur?.videoId ?? 'none'} onClick={() => cur && setNpOpen(true)} disabled={!cur}
             initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.7 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            title="Apri video e testo"
+            title="Apri video e testo" aria-label={cur ? `Apri video e testo di ${cur.title}` : 'Apri video e testo'} aria-expanded={npOpen}
             className={`w-12 h-12 rounded-lg bg-panel2 overflow-hidden shrink-0 flex items-center justify-center ring-1 ring-white/10
               cursor-pointer hover:ring-accent/60 transition-shadow ${player.playing ? 'glow' : ''}`}>
             <CoverImg src={cur?.thumbnail} trackId={cur?.id} videoId={cur?.videoId}
@@ -1089,7 +1103,7 @@ export default function PlayerBar() {
           </motion.button>
         </AnimatePresence>
         <AnimatePresence initial={false} mode="popLayout">
-          <motion.div key={cur?.videoId ?? 'none'} className="min-w-0 flex-1" onClick={() => cur && setNpOpen(true)} role="button"
+          <motion.div key={cur?.videoId ?? 'none'} className="min-w-0 flex-1 cursor-pointer" onClick={() => cur && setNpOpen(true)}
             initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -7 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}>
             <div className="text-sm font-semibold truncate">{cur?.title ?? 'Il prossimo ascolto ti aspetta'}</div>
@@ -1100,15 +1114,16 @@ export default function PlayerBar() {
         </AnimatePresence>
         {cur && (
           <>
-            <button onClick={() => toggleLike(cur)}
-              className="text-dim hover:text-accent transition-colors"
+            <button onClick={() => toggleLike(cur)} aria-pressed={curLiked}
+              aria-label={curLiked ? 'Togli dai preferiti' : 'Mi piace'}
+              className="text-dim hover:text-accent transition-colors max-md:min-h-11 max-md:min-w-9 max-md:flex max-md:items-center max-md:justify-center"
               title={curLiked ? 'Togli dai preferiti' : 'Mi piace'}>
               <Heart size={16} fill={curLiked ? 'currentColor' : 'none'} className={curLiked ? 'text-accent' : ''} />
             </button>
             {/* Niente next() extra: dislike() rimuove il brano dalla coda e la
                 rimozione del brano in riproduzione avanza già da sola — un next
                 qui saltava ANCHE il brano rimpiazzo (doppio skip entro i 25s) */}
-            <button onClick={() => dislike(cur)}
+            <button onClick={() => dislike(cur)} aria-label="Meno così — passa al brano dopo"
               className="text-dim hover:text-orange-400 transition-colors max-md:hidden" title="Meno così — passa al brano dopo">
               <ThumbsDown size={14} />
             </button>
@@ -1118,7 +1133,7 @@ export default function PlayerBar() {
 
       <div className="flex-1 flex flex-col items-center gap-1.5 min-w-0 max-md:flex-none">
         <div className="player-controls flex items-center gap-4">
-          <button onClick={toggleShuffle} title="Riproduzione casuale"
+          <button onClick={toggleShuffle} title="Riproduzione casuale" aria-label="Riproduzione casuale" aria-pressed={player.shuffle}
             className={`transition-colors max-md:hidden ${player.shuffle ? 'text-accent' : 'text-dim hover:text-txt'}`}>
             <Shuffle size={15} />
           </button>
@@ -1128,12 +1143,14 @@ export default function PlayerBar() {
             {loading ? <Loader2 size={18} className="animate-spin" /> : player.playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
           </button>
           <button onClick={skipNext} aria-label="Brano successivo" className="text-dim hover:text-txt"><SkipForward size={18} /></button>
-          <button onClick={cycleRepeat}
+          <button onClick={cycleRepeat} aria-pressed={player.repeat !== 'off'}
+            aria-label={player.repeat === 'one' ? 'Ripeti brano' : player.repeat === 'all' ? 'Ripeti tutto' : 'Ripetizione off'}
             title={player.repeat === 'one' ? 'Ripeti brano' : player.repeat === 'all' ? 'Ripeti tutto' : 'Ripetizione off'}
             className={`transition-colors max-md:hidden ${player.repeat !== 'off' ? 'text-accent' : 'text-dim hover:text-txt'}`}>
             {player.repeat === 'one' ? <Repeat1 size={15} /> : <Repeat size={15} />}
           </button>
-          <button onClick={toggleCrossfade}
+          <button onClick={toggleCrossfade} aria-pressed={player.crossfade}
+            aria-label={player.crossfade ? 'Dissolvenza attiva: i brani si sfumano l\'uno nell\'altro' : 'Attiva la dissolvenza tra i brani'}
             title={player.crossfade ? 'Dissolvenza attiva: i brani si sfumano l\'uno nell\'altro' : 'Attiva la dissolvenza tra i brani'}
             className={`transition-colors max-md:hidden ${player.crossfade ? 'text-accent' : 'text-dim hover:text-txt'}`}>
             <Waves size={15} />
@@ -1142,6 +1159,8 @@ export default function PlayerBar() {
         <div className="w-full max-w-xl flex items-center gap-2 text-[11px] text-dim max-md:hidden">
           <span className="w-8 text-right">{fmt(time)}</span>
           <input aria-label="Posizione nel brano" type="range" min={0} max={dur || 0} step={0.5} value={time}
+            aria-valuemin={0} aria-valuemax={Math.round(dur || 0)} aria-valuenow={Math.round(time)}
+            aria-valuetext={`${fmt(time)} di ${fmt(dur)}`}
             style={{ '--range-pct': `${dur ? Math.min(100, Math.max(0, time / dur * 100)) : 0}%` } as CSSProperties}
             onChange={(e) => { const a = el(); if (a) a.currentTime = +e.target.value; }}
             className="flex-1 h-1 accent-accent cursor-pointer" />
@@ -1162,26 +1181,29 @@ export default function PlayerBar() {
         )}
         {cur && (
           <button onClick={() => (inLib ? addToCd(inLib) : void downloadToCd(cur))}
+            aria-label={inLib ? 'Aggiungi al CD' : 'Scarica e aggiungi al CD'}
             title={inLib ? 'Aggiungi al CD' : 'Scarica e aggiungi al CD'}
             className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-panel2/80 border border-line/80 hover:border-accent/50 hover:text-accent text-dim transition-colors max-md:hidden">
             + CD
           </button>
         )}
-        <button onClick={toggleRadio}
+        <button onClick={toggleRadio} aria-pressed={player.radio}
+          aria-label={player.radio ? 'Radio attiva: a fine coda continua con brani simili' : 'Attiva la radio infinita'}
           title={player.radio ? 'Radio attiva: a fine coda continua con brani simili' : 'Attiva la radio infinita'}
           className={`transition-colors max-md:hidden ${player.radio ? 'text-accent' : 'text-dim hover:text-txt'}`}>
           <Radio size={16} />
         </button>
         <SleepTimer />
         {cur && (
-          <button onClick={() => setNpOpen((v) => !v)}
+          <button onClick={() => setNpOpen((v) => !v)} aria-expanded={npOpen}
+            aria-label={npOpen ? 'Chiudi vista brano' : 'Video e testo del brano in riproduzione'}
             title={npOpen ? 'Chiudi vista brano' : 'Video e testo del brano in riproduzione'}
             className={`transition-colors max-md:hidden ${npOpen ? 'text-accent' : 'text-dim hover:text-txt'}`}>
             <ChevronUp size={17} />
           </button>
         )}
-        <button onClick={() => setQueueOpen((v) => { if (!v) setEqOpen(false); return !v; })} title="In coda" aria-label="Apri la coda"
-          className={`relative transition-colors ${queueOpen ? 'text-accent' : 'text-dim hover:text-txt'}`}>
+        <button onClick={() => setQueueOpen((v) => { if (!v) setEqOpen(false); return !v; })} title="In coda" aria-label="Apri la coda" aria-expanded={queueOpen}
+          className={`relative transition-colors max-md:min-h-11 max-md:min-w-9 max-md:flex max-md:items-center max-md:justify-center ${queueOpen ? 'text-accent' : 'text-dim hover:text-txt'}`}>
           <ListMusic size={17} />
           {player.queue.length > 1 && (
             <span className="absolute -top-1.5 -right-1.5 min-w-3.5 h-3.5 px-0.5 rounded-full bg-accent text-ink text-[8px] font-bold leading-[14px] text-center md:hidden">
@@ -1191,18 +1213,20 @@ export default function PlayerBar() {
         </button>
         {/* EQ visibile anche su mobile: è lì che serve in auto. Su APK vecchi
             (senza relay nativo) il pannello si apre ma segnala il limite. */}
-        <button onClick={() => setEqOpen((v) => { if (!v) setQueueOpen(false); return !v; })} title="Equalizzatore"
-          className={`transition-colors ${eq.enabled && eqOk ? 'text-accent' : 'text-dim hover:text-txt'}`}>
+        <button onClick={() => setEqOpen((v) => { if (!v) setQueueOpen(false); return !v; })} title="Equalizzatore" aria-label="Equalizzatore" aria-expanded={eqOpen}
+          className={`transition-colors max-md:min-h-11 max-md:min-w-9 max-md:flex max-md:items-center max-md:justify-center ${eq.enabled && eqOk ? 'text-accent' : 'text-dim hover:text-txt'}`}>
           <SlidersHorizontal size={16} />
         </button>
         {/* Il muto resta visibile ANCHE su mobile: è l'unico stato che può
             azzerare l'audio — se non si vede non si può riattivare. Lo slider
             resta desktop-only: su telefono il cursore è nella vista brano. */}
-        <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Riattiva audio' : 'Disattiva audio'}
-          title={muted ? 'Riattiva audio' : 'Disattiva audio'} className={`hover:text-txt ${muted ? 'text-accent' : 'text-dim'}`}>
+        <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Riattiva audio' : 'Disattiva audio'} aria-pressed={muted}
+          title={muted ? 'Riattiva audio' : 'Disattiva audio'} className={`hover:text-txt max-md:min-h-11 max-md:min-w-9 max-md:flex max-md:items-center max-md:justify-center ${muted ? 'text-accent' : 'text-dim'}`}>
           {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
         </button>
         <input aria-label="Volume" type="range" min={0} max={1} step={0.05} value={muted ? 0 : player.volume}
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((muted ? 0 : player.volume) * 100)}
+          aria-valuetext={`Volume ${Math.round((muted ? 0 : player.volume) * 100)}%`}
           style={{ '--range-pct': `${muted ? 0 : player.volume * 100}%` } as CSSProperties}
           onChange={(e) => {
             setMuted(false);

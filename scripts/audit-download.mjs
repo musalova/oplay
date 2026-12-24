@@ -6,15 +6,14 @@
 //   → tag/cover → done. Se il diretto fallisce ma yt-dlp salva il job = WARN
 //   (il fallback funziona ma la catena nuova è regressa). Uso:
 //   node scripts/audit-download.mjs
-import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, cpSync, mkdirSync, existsSync, statSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { launchElectron, sleep } from './cdp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const electronBin = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
 const userDir = mkdtempSync(join(tmpdir(), 'mh-dlaudit-'));
 const libDir = mkdtempSync(join(tmpdir(), 'mh-dlaudit-lib-'));
 mkdirSync(join(userDir, 'data'), { recursive: true });
@@ -27,34 +26,12 @@ try {
   s.libraryDir = libDir; // deviazione ermetica: i file di prova non inquinano la libreria
   writeFileSync(join(userDir, 'settings.json'), JSON.stringify(s));
 } catch {}
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const port = 9251;
-const proc = spawn(electronBin, [join(root, 'out', 'main', 'index.js'), `--remote-debugging-port=${port}`, `--user-data-dir=${userDir}`], { env, stdio: 'pipe' });
-let mainLog = '';
-proc.stdout?.on('data', (d) => { mainLog += String(d); });
-proc.stderr?.on('data', (d) => { mainLog += String(d); });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let page;
-for (let i = 0; i < 90 && !page; i++) {
-  try {
-    const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-    page = pages.find((x) => x.type === 'page');
-  } catch {}
-  if (!page) await sleep(500);
-}
-if (!page) { console.log('FAIL: renderer non raggiungibile'); proc.kill(); process.exit(1); }
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let msgId = 0; const pend = new Map();
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
-const ev = (expr) => new Promise((res) => {
-  const id = ++msgId;
-  pend.set(id, (m) => res(m.result?.result?.value));
-  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } }));
-});
+// stdio pipe: il log del main serve a distinguere percorso diretto da
+// fallback yt-dlp. ev storico: valore o undefined su eccezione.
+const app = await launchElectron({ root, userDataDir: userDir, stdio: 'pipe' });
+const { proc, cdp } = app;
+const ev = cdp.evOrUndefined;
 await sleep(5000);
-
 let pass = 0, warn = 0, fail = 0;
 const check = (ok, label, isWarn = false) => {
   if (ok) { pass++; console.log(`  PASS ${label}`); }
@@ -80,7 +57,7 @@ if (!final) {
   check(false, 'job mai terminato in 4min');
 } else {
   check(final.status === 'done', `completamento (${final.error ?? final.status})`);
-  const fellBack = mainLog.includes('[dl] diretto fallito');
+  const fellBack = app.mainLog.includes('[dl] diretto fallito');
   check(!fellBack, fellBack ? 'percorso DIRETTO fallito — salvato dal fallback yt-dlp' : 'percorso diretto PoToken (nessun fallback)', true);
   if (final.filePath && existsSync(final.filePath)) {
     const sz = statSync(final.filePath).size;
@@ -98,6 +75,7 @@ if (!final) {
   if (dlMs) console.log(`  info: fase download ${Math.round(dlMs / 1000)}s, totale ${Math.round((Date.now() - t0) / 1000)}s`);
 }
 console.log(`\n${pass} pass, ${warn} warn, ${fail} fail`);
+cdp.close();
 proc.kill();
 try { rmSync(userDir, { recursive: true, force: true }); } catch {}
 try { rmSync(libDir, { recursive: true, force: true }); } catch {}

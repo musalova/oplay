@@ -10,6 +10,7 @@ import { CoverImg } from './CoverImg';
 import QueueRow from './QueueRow';
 import { gsThumbAt } from '../coverChain';
 import { LoadingState } from './common';
+import { useFocusTrap } from './useFocusTrap';
 import { translateLines, type LyricTranslation } from '../translateLyrics';
 import type { LibraryTrack, LyricsResult, TrackRef } from '../../../shared/types';
 import { formatDuration } from '../../../shared/format';
@@ -80,26 +81,29 @@ function MobileSleep() {
   const setSleepTimer = useApp((s) => s.setSleepTimer);
   const [open, setOpen] = useState(false);
   const active = sleepAt != null || sleepEnd;
+  const menuRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(menuRef, { active: open, onClose: () => setOpen(false) });
   return (
     <div className="relative">
-      <button onClick={() => setOpen((v) => !v)} title="Sleep timer"
-        className={active ? 'text-accent' : 'text-dim'}>
+      <button onClick={() => setOpen((v) => !v)} title="Sleep timer" aria-label="Sleep timer"
+        aria-haspopup="menu" aria-expanded={open}
+        className={`min-h-11 min-w-11 flex items-center justify-center ${active ? 'text-accent' : 'text-dim'}`}>
         <Moon size={16} fill={active ? 'currentColor' : 'none'} />
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute top-7 right-0 z-50 w-40 bg-panel2 border border-line rounded-lg shadow-2xl py-1">
+          <div ref={menuRef} role="menu" aria-label="Sleep timer" className="absolute top-12 right-0 z-50 w-40 bg-panel2 border border-line rounded-lg shadow-2xl py-1">
             <div className="px-3 py-1.5 text-[11px] text-dim uppercase tracking-wide">Spegni tra</div>
             {SLEEP_OPTS.map((v) => (
-              <button key={String(v)} onClick={() => { setSleepTimer(v); setOpen(false); }}
-                className="w-full text-left px-3 py-1.5 text-sm hover:bg-line/60">
+              <button key={String(v)} role="menuitem" onClick={() => { setSleepTimer(v); setOpen(false); }}
+                className="w-full text-left px-3 min-h-11 flex items-center text-sm hover:bg-line/60">
                 {v === 'end' ? 'A fine brano' : `${v} min`}
               </button>
             ))}
             {active && (
-              <button onClick={() => { setSleepTimer(null); setOpen(false); }}
-                className="w-full text-left px-3 py-1.5 text-sm text-red-400 hover:bg-line/60 border-t border-line/60">
+              <button role="menuitem" onClick={() => { setSleepTimer(null); setOpen(false); }}
+                className="w-full text-left px-3 min-h-11 flex items-center text-sm text-red-400 hover:bg-line/60 border-t border-line/60">
                 Disattiva
               </button>
             )}
@@ -189,7 +193,13 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
   const [idle, setIdle] = useState(false); // in cinema i controlli spariscono dopo 2.5s senza mouse
   const [vEl, setVEl] = useState<HTMLVideoElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const actRef = useRef<HTMLDivElement | null>(null);
+  const actRef = useRef<HTMLButtonElement | null>(null);
+  // Vista modale a tutto schermo: Tab cicla dentro, Esc esce dal fullscreen
+  // o chiude, il focus torna al trigger nella mini-bar (useFocusTrap).
+  useFocusTrap(rootRef, {
+    initialFocus: 'container',
+    onClose: () => { if (document.fullscreenElement) void document.exitFullscreen(); else onClose(); },
+  });
   const idleT = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Swipe-down mobile: la vista si chiude trascinandola giù dall'impugnatura
   const swipe = useDragControls();
@@ -264,13 +274,12 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
   // Tasto indietro hardware (Android): la vista brano si chiude come con Esc.
   useEffect(() => pushBack(() => { onClose(); return true; }), [onClose]);
 
-  // Tastiera: Esc chiude (o esce dal fullscreen), F fullscreen, C cinema/split
+  // Tastiera: F fullscreen, C cinema/split (Esc lo gestisce useFocusTrap)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;
-      if (e.key === 'Escape') { if (document.fullscreenElement) void document.exitFullscreen(); else onClose(); }
-      else if (e.key.toLowerCase() === 'f') { e.preventDefault(); void toggleFs(); }
+      if (e.key.toLowerCase() === 'f') { e.preventDefault(); void toggleFs(); }
       else if (e.key.toLowerCase() === 'c') { e.preventDefault(); setMode(mode === 'cinema' ? 'split' : 'cinema'); }
     };
     window.addEventListener('keydown', onKey);
@@ -358,7 +367,7 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
 
   const cinema = mode === 'cinema';
   const hideUi = cinema && idle && playing;
-  const iconBtn = 'w-9 h-9 rounded-full bg-black/40 backdrop-blur border border-white/10 text-white/85 hover:text-white hover:bg-black/60 flex items-center justify-center transition-colors disabled:opacity-40';
+  const iconBtn = 'w-9 h-9 max-md:w-11 max-md:h-11 rounded-full bg-black/40 backdrop-blur border border-white/10 text-white/85 hover:text-white hover:bg-black/60 flex items-center justify-center transition-colors disabled:opacity-40';
 
   const videoBox = (
     <motion.div key={cur.videoId ?? 'none'} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}
@@ -410,7 +419,8 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
   );
 
   return (
-    <motion.div ref={rootRef} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }}
+    <motion.div ref={rootRef} role="dialog" aria-modal="true" aria-label={`In riproduzione: ${cur.title} di ${cur.artist}`}
+      initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }}
       transition={{ duration: 0.22 }} onMouseMove={wake} onTouchStart={wake} onPointerDown={wake} onClick={wake}
       drag="y" dragListener={false} dragControls={swipe}
       dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.45 }}
@@ -448,8 +458,8 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
             [toggleCrossfade, crossfade ? 'Dissolvenza attiva' : 'Attiva dissolvenza', crossfade, <Waves size={16} key="w" />],
           ] as const).map(([fn, label, on, icon], k) => (
             <button key={k} onClick={fn as () => void} title={label as string}
-              aria-label={label as string}
-              className={`p-2 flex flex-col items-center gap-0.5 transition-colors ${on ? 'text-accent' : 'text-white/60'}`}>
+              aria-label={label as string} aria-pressed={!!on}
+              className={`p-2 min-h-11 min-w-11 flex flex-col items-center justify-center gap-0.5 transition-colors ${on ? 'text-accent' : 'text-white/60'}`}>
               {icon}
               <span className={`w-1 h-1 rounded-full ${on ? 'bg-accent' : 'bg-transparent'}`} />
             </button>
@@ -460,31 +470,37 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
             l'unico cursore raggiungibile dal telefono. w-full + header wrap:
             finisce su una riga sua sotto i toggle. */}
         <div className="flex items-center gap-2.5 md:hidden w-full max-w-[300px] pr-1">
-          <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Riattiva audio' : 'Disattiva audio'}
-            title={muted ? 'Riattiva audio' : 'Disattiva audio'} className={muted ? 'text-accent' : 'text-white/60'}>
+          <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Riattiva audio' : 'Disattiva audio'} aria-pressed={muted}
+            title={muted ? 'Riattiva audio' : 'Disattiva audio'} className={`min-h-11 min-w-11 flex items-center justify-center ${muted ? 'text-accent' : 'text-white/60'}`}>
             {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
           </button>
           <input type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
             aria-label="Volume" title="Volume"
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((muted ? 0 : volume) * 100)}
+            aria-valuetext={`Volume ${Math.round((muted ? 0 : volume) * 100)}%`}
             style={{ '--range-pct': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
             onChange={(e) => { setMuted(false); setVolume(+e.target.value); }}
-            className="flex-1 h-1 accent-accent cursor-pointer" />
+            className="flex-1 h-11 accent-accent cursor-pointer" />
         </div>
         <div className="flex items-center gap-1.5 shrink-0 max-md:ml-auto">
-          <button onClick={() => setMode(cinema ? 'split' : 'cinema')} title={cinema ? 'Mostra testo e coda (C)' : 'Modalità cinema: solo video (C)'} className={iconBtn}>
+          <button onClick={() => setMode(cinema ? 'split' : 'cinema')} aria-pressed={cinema}
+            aria-label={cinema ? 'Mostra testo e coda' : 'Modalità cinema: solo video'}
+            title={cinema ? 'Mostra testo e coda (C)' : 'Modalità cinema: solo video (C)'} className={iconBtn}>
             {cinema ? <PanelRightOpen size={16} /> : <Clapperboard size={16} />}
           </button>
           {hasVid && (
-            <button onClick={() => setHd(!hd)} title={hd ? 'HD 1080p attivo — torna a 720p' : 'Qualità HD 1080p'}
+            <button onClick={() => setHd(!hd)} aria-pressed={hd} aria-label={hd ? 'HD 1080p attivo — torna a 720p' : 'Qualità HD 1080p'}
+              title={hd ? 'HD 1080p attivo — torna a 720p' : 'Qualità HD 1080p'}
               className={`${iconBtn} text-[10px] font-black tracking-wide ${hd ? '!bg-accent !border-accent !text-white' : ''}`}>HD</button>
           )}
           {vSrc && 'pictureInPictureEnabled' in document && (
-            <button onClick={() => void togglePip()} title="Picture-in-Picture: il video in una finestrella sopra tutto" className={`${iconBtn} max-md:hidden`}><PictureInPicture2 size={16} /></button>
+            <button onClick={() => void togglePip()} aria-label="Picture-in-Picture: il video in una finestrella sopra tutto" title="Picture-in-Picture: il video in una finestrella sopra tutto" className={`${iconBtn} max-md:hidden`}><PictureInPicture2 size={16} /></button>
           )}
-          <button onClick={() => void toggleFs()} title={fs ? 'Esci da schermo intero (F)' : 'Schermo intero (F)'} className={iconBtn}>
+          <button onClick={() => void toggleFs()} aria-pressed={fs} aria-label={fs ? 'Esci da schermo intero' : 'Schermo intero'}
+            title={fs ? 'Esci da schermo intero (F)' : 'Schermo intero (F)'} className={iconBtn}>
             {fs ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
-          <button onClick={onClose} className={iconBtn} title="Chiudi (Esc)"><X size={17} /></button>
+          <button onClick={onClose} className={iconBtn} aria-label="Chiudi la vista brano" title="Chiudi (Esc)"><X size={17} /></button>
         </div>
       </div>
 
@@ -497,11 +513,13 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
           <div className="w-[400px] shrink-0 flex flex-col min-h-0 bg-black/25 backdrop-blur-md border-l border-white/5
             max-md:w-full max-md:border-l-0 max-md:border-t max-md:flex-none max-md:h-[42%]">
             <div className="flex items-center gap-1 px-4 py-2.5 shrink-0 border-b border-white/5">
+              <div role="tablist" aria-label="Testo e coda" className="flex items-center gap-1">
               {([['lyr', 'Testo'], ['queue', 'In coda']] as const).map(([k, label]) => (
-                <button key={k} onClick={() => setTab(k)}
-                  className={`text-[10px] font-bold uppercase tracking-[0.15em] px-2.5 py-1.5 rounded-md transition-colors
+                <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                  className={`text-[10px] font-bold uppercase tracking-[0.15em] px-2.5 py-1.5 max-md:min-h-11 rounded-md transition-colors
                     ${tab === k ? 'text-white bg-white/10' : 'text-white/50 hover:text-white'}`}>{label}</button>
               ))}
+              </div>
               {/* Lingua del testo: la scelta resta sul dispositivo e vale anche
                   per il karaoke in cinema. Visibile solo quando un testo c'è. */}
               {tab === 'lyr' && lyrics?.found && (
@@ -509,14 +527,14 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
                   {([['orig', 'Originale'], ['it', 'Italiano']] as const).map(([k, label]) => (
                     <button key={k} onClick={() => setLyrLang(k)}
                       aria-pressed={lyrLang === k}
-                      className={`text-[9px] font-bold uppercase tracking-wide px-2 py-1 transition-colors
+                      className={`text-[9px] font-bold uppercase tracking-wide px-2 py-1 max-md:min-h-11 transition-colors
                         ${lyrLang === k ? 'bg-accent/80 text-white' : 'text-white/45 hover:text-white'}`}>{label}</button>
                   ))}
                 </div>
               )}
             </div>
-            {tab === 'queue' ? <QueueList /> : (
-              <div className="flex-1 overflow-y-auto px-6 pb-10">
+            {tab === 'queue' ? <div role="tabpanel" aria-label="In coda" className="flex flex-col flex-1 min-h-0"><QueueList /></div> : (
+              <div role="tabpanel" aria-label="Testo del brano" className="flex-1 overflow-y-auto px-6 pb-10">
                 {lyrLoading && <div className="py-6"><LoadingState label="Cerco il testo…" layout="inline" /></div>}
                 {!lyrLoading && !lyrics?.found && <div className="text-xs text-white/50 py-6 text-center">Testo non trovato per questo brano.</div>}
                 {lyrLang === 'it' && lyrics?.found && trState === 'loading' && (
@@ -537,12 +555,14 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
                 {synced ? (
                   <div className="space-y-1.5 py-3">
                     {synced.map((l, i) => (
-                      <div key={i} ref={i === actIdx ? actRef : undefined} onClick={() => onSeek(l.t)} title="Vai a questo punto del brano"
-                        className={`text-[17px] font-semibold leading-snug py-1 cursor-pointer transition-all duration-300 hover:text-white ${
+                      <button key={i} ref={i === actIdx ? actRef : undefined} onClick={() => onSeek(l.t)}
+                        aria-label={`Vai a ${fmtT(l.t)}: ${lyrLine(i, l.text)}`} title="Vai a questo punto del brano"
+                        aria-current={i === actIdx ? 'true' : undefined}
+                        className={`block w-full text-left text-[17px] font-semibold leading-snug py-1 cursor-pointer transition-all duration-300 hover:text-white ${
                           i === actIdx ? 'text-white scale-[1.03] origin-left drop-shadow-[0_0_14px_rgba(255,255,255,.35)]'
                             : i < actIdx ? 'text-white/30' : 'text-white/55'}`}>
                         {lyrLine(i, l.text)}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 ) : lyrics?.plain ? (
@@ -565,19 +585,21 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
             <span className="w-9 text-right">{fmtT(time)}</span>
             <input type="range" min={0} max={dur || 0} step={0.5} value={Math.min(time, dur || time)}
               aria-label="Posizione nel brano" title="Posizione nel brano"
+              aria-valuemin={0} aria-valuemax={Math.round(dur || 0)} aria-valuenow={Math.round(Math.min(time, dur || time))}
+              aria-valuetext={`${fmtT(time)} di ${fmtT(dur)}`}
               style={{ '--range-pct': `${dur ? Math.min(100, Math.max(0, (time / dur) * 100)) : 0}%` } as CSSProperties}
               onChange={(e) => onSeek(+e.target.value)}
-              className="flex-1 h-1 accent-accent cursor-pointer" />
+              className="flex-1 h-11 accent-accent cursor-pointer" />
             <span className="w-9">{fmtT(dur)}</span>
           </div>
           <div className="mt-2 flex items-center justify-center gap-8">
-            <button onClick={() => toggleLike(cur)} aria-label={npLiked ? 'Togli dai preferiti' : 'Mi piace'}
+            <button onClick={() => toggleLike(cur)} aria-label={npLiked ? 'Togli dai preferiti' : 'Mi piace'} aria-pressed={npLiked}
               title={npLiked ? 'Togli dai preferiti' : 'Mi piace'}
-              className={`p-2 transition-colors ${npLiked ? 'text-accent' : 'text-white/60 hover:text-accent'}`}>
+              className={`p-2 min-h-11 min-w-11 flex items-center justify-center transition-colors ${npLiked ? 'text-accent' : 'text-white/60 hover:text-accent'}`}>
               <Heart size={19} fill={npLiked ? 'currentColor' : 'none'} />
             </button>
             <button onClick={npPrev} aria-label="Brano precedente" title="Brano precedente"
-              className="p-2 text-white/75 hover:text-white transition-colors">
+              className="p-2 min-h-11 min-w-11 flex items-center justify-center text-white/75 hover:text-white transition-colors">
               <SkipBack size={21} />
             </button>
             {/* Lo skip come segnale lo registra flushListen al cambio brano
@@ -590,12 +612,12 @@ export default function NowPlaying({ cur, time, dur, playing, onClose, onSeek }:
             </button>
             <button onClick={() => npNext()}
               aria-label="Brano successivo" title="Brano successivo"
-              className="p-2 text-white/75 hover:text-white transition-colors">
+              className="p-2 min-h-11 min-w-11 flex items-center justify-center text-white/75 hover:text-white transition-colors">
               <SkipForward size={21} />
             </button>
             <button onClick={() => dislike(cur)} aria-label="Meno così — passa al brano dopo"
               title="Meno così — passa al brano dopo"
-              className="p-2 text-white/60 hover:text-orange-400 transition-colors">
+              className="p-2 min-h-11 min-w-11 flex items-center justify-center text-white/60 hover:text-orange-400 transition-colors">
               <ThumbsDown size={18} />
             </button>
           </div>

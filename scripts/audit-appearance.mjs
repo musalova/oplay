@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createChecker, launchElectron, sleep } from './cdp.mjs';
 
 const root = join(import.meta.dirname, '..');
 const profile = mkdtempSync(join(tmpdir(), 'mh-appearance-'));
@@ -11,37 +11,12 @@ writeFileSync(join(profile, 'settings.json'), JSON.stringify({
   libraryDir: join(profile, 'music'), remoteEnabled: false, autostart: false,
   autoUpdateTools: false, autoUpdateApp: false,
 }));
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const port = 9236;
-const proc = spawn(join(root, 'node_modules', 'electron', 'dist', 'electron.exe'), [
-  join(root, 'out', 'main', 'index.js'), `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`,
-], { env, stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let ws;
-let seq = 0;
-let failures = 0;
-const pending = new Map();
-const errors = [];
-const check = (name, value) => {
-  console.log(`${value ? 'PASS' : 'FAIL'} ${name}`);
-  if (!value) failures++;
-};
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = ++seq;
-  const timer = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 15000);
-  pending.set(id, (message) => { clearTimeout(timer); message.error ? reject(new Error(message.error.message)) : resolve(message.result); });
-  ws.send(JSON.stringify({ id, method, params }));
-});
-const ev = async (expression) => {
-  const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
-  return result.result?.value;
-};
-const screenshot = async (name) => {
-  const { data } = await send('Page.captureScreenshot', { format: 'png' });
-  writeFileSync(join(output, `${name}.png`), Buffer.from(data, 'base64'));
-};
+const checker = createChecker();
+const check = checker.check;
+const { proc, cdp } = await launchElectron({ root, userDataDir: profile });
+const { send, ev } = cdp;
+const errors = cdp.exceptions;
+const screenshot = (name) => cdp.screenshot(join(output, `${name}.png`));
 const navigate = async (screen) => {
   await ev(`window.__app.getState().nav(${JSON.stringify(screen)})`);
   await sleep(650);
@@ -53,21 +28,6 @@ const viewport = async (width, height) => {
 };
 
 try {
-  let page;
-  for (let i = 0; i < 80 && !page; i++) {
-    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'page'); } catch {}
-    if (!page) await sleep(250);
-  }
-  if (!page) throw new Error('Electron non raggiungibile');
-  ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  ws.onmessage = ({ data }) => {
-    const message = JSON.parse(data);
-    if (pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
-    if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.text);
-  };
-  await send('Runtime.enable');
-  await send('Page.enable');
   for (let i = 0; i < 80 && !await ev('!!window.__app'); i++) await sleep(250);
   await ev(`localStorage.setItem('mh-pref-onboarded', 'true'); [...document.querySelectorAll('.system-cards button')].find(el => el.textContent.trim() === 'Perfetto')?.click(); location.reload()`);
   await sleep(2200);
@@ -136,7 +96,7 @@ try {
   if (errors.length) console.log(errors);
   console.log(`Screenshots: ${output}`);
 } finally {
-  ws?.close();
+  cdp.close();
   proc.kill();
 }
-process.exitCode = failures ? 1 : 0;
+process.exitCode = checker.failures ? 1 : 0;

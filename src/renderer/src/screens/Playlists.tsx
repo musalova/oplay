@@ -234,17 +234,17 @@ export default function Playlists() {
 
         <SectionTitle title="Le tue playlist" sub={loaded ? `${pls.length} totali` : 'Recupero le tue raccolte…'} />
         <div className={`bg-panel/85 border border-line/80 rounded-2xl p-3.5 mb-4 space-y-2 ${showDetail ? '' : 'max-w-md'}`}>
-          <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()}
+          <input aria-label="Nome della nuova playlist" value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()}
             placeholder="Nome nuova playlist…"
             className="w-full bg-panel2 border border-line rounded-lg px-3 py-2 text-sm outline-none focus:border-accent" />
           <div className="flex gap-2">
-            <select value={newKind} onChange={(e) => setNewKind(e.target.value as Playlist['kind'])}
+            <select aria-label="Tipo di playlist" value={newKind} onChange={(e) => setNewKind(e.target.value as Playlist['kind'])}
               className="flex-1 bg-panel2 border border-line rounded-lg px-2 py-2 text-xs outline-none">
               <option value="lista">Playlist semplice</option>
               <option value="cd-audio">Destinata a CD Audio</option>
               <option value="cd-mp3">Destinata a CD MP3</option>
             </select>
-            <button onClick={create} aria-label="Crea playlist" title="Crea playlist" className="px-3 py-2 rounded-lg bg-accent text-ink text-sm font-semibold hover:brightness-110 transition-all">
+            <button onClick={create} aria-label="Crea playlist" title="Crea playlist" className="px-3 py-2 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded-lg bg-accent text-ink text-sm font-semibold hover:brightness-110 transition-all">
               <Plus size={15} />
             </button>
           </div>
@@ -255,14 +255,15 @@ export default function Playlists() {
               className={`group w-full flex items-center gap-3 px-2 py-2 rounded-lg text-sm cursor-pointer transition-colors
                 ${open === p.id ? 'bg-panel2 text-txt' : 'text-dim hover:text-txt hover:bg-panel2/50'}`}>
               <MosaicCover tracks={p.tracks} />
-              <div className="flex-1 min-w-0 text-left">
-                <div className="truncate text-[13px] font-medium">{p.name}</div>
-                <div className="text-[10px] text-dim">{KIND_LABEL[p.kind]} · {p.tracks?.length ?? 0} brani</div>
-              </div>
+              <button onClick={(e) => { e.stopPropagation(); setOpen(p.id); setAuto(null); setRenaming(false); setConfirmDel(false); }}
+                aria-label={`Apri la playlist ${p.name}`} className="flex-1 min-w-0 text-left max-md:min-h-11">
+                <span className="block truncate text-[13px] font-medium">{p.name}</span>
+                <span className="block text-[10px] text-dim">{KIND_LABEL[p.kind]} · {p.tracks?.length ?? 0} brani</span>
+              </button>
               {!!p.tracks?.length && (
                 <button onClick={(e) => { e.stopPropagation(); play(p.tracks![0], p.tracks!); }}
-                  title="Riproduci playlist"
-                  className="opacity-0 group-hover:opacity-100 max-md:opacity-100 w-8 h-8 rounded-full bg-accent text-ink flex items-center justify-center shrink-0 shadow-lg">
+                  title="Riproduci playlist" aria-label={`Riproduci la playlist ${p.name}`}
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 w-8 h-8 max-md:w-11 max-md:h-11 rounded-full bg-accent text-ink flex items-center justify-center shrink-0 shadow-lg">
                   <Play size={13} className="ml-0.5" fill="currentColor" />
                 </button>
               )}
@@ -319,7 +320,7 @@ export default function Playlists() {
                     )}
                     {renaming ? (
                       <>
-                        <input autoFocus value={renameVal} onChange={(e) => setRenameVal(e.target.value)}
+                        <input autoFocus aria-label="Nuovo nome della playlist" value={renameVal} onChange={(e) => setRenameVal(e.target.value)}
                           onKeyDown={async (e) => { if (e.key === 'Enter' && renameVal.trim()) { await plAction(() => api().playlists.rename(cur.id, renameVal.trim()), 'Rinominata'); setRenaming(false); } if (e.key === 'Escape') setRenaming(false); }}
                           className="bg-panel2 border border-accent rounded-lg px-2 py-1.5 text-xs outline-none w-36" />
                         <button onClick={() => setRenaming(false)} className="text-xs text-dim">Annulla</button>

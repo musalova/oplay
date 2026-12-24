@@ -4,7 +4,7 @@
 import { createServer } from 'http';
 import { readFile } from 'fs/promises';
 import { join, extname } from 'path';
-import { spawn } from 'child_process';
+import { launchChrome, sleep } from './cdp.mjs';
 
 const ROOT = 'out/renderer';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -19,33 +19,20 @@ await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const PORT = srv.address().port;
 
 const prof = `${process.env.TEMP}\\mh-trans-${Date.now()}`;
-const chrome = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
-  `--remote-debugging-port=9236`, `--user-data-dir=${prof}`, '--no-first-run',
-  '--headless=new', '--disable-web-security', '--mute-audio',
-  '--autoplay-policy=no-user-gesture-required', `http://127.0.0.1:${PORT}/`,
-], { stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { proc: chrome, cdp } = await launchChrome({
+  userDataDir: prof,
+  url: `http://127.0.0.1:${PORT}/`,
+  extraArgs: ['--no-first-run', '--headless=new', '--disable-web-security', '--mute-audio',
+    '--autoplay-policy=no-user-gesture-required'],
+  pageMatch: (p) => p.type === 'page' && p.url.includes(String(PORT)),
+});
 
 const tr = (id, v, t, a) => ({ id, videoId: v, title: t, artist: a, filePath: `/l/${id}.mp3`, addedAt: 0, playCount: 0, liked: false, durationS: 200, thumbnail: `https://i.ytimg.com/vi/${v}/mqdefault.jpg` });
 const lib = [tr(1, 'dQw4w9WgXcQ', 'Brano Uno Lungo Per Testare Lo Spazio', 'Artista A'), tr(2, '9bZkp7q19f0', 'Due', 'B'), tr(3, 'kJQP7kiw5Fk', 'Tre', 'C')];
 
 try {
-  let pages;
-  for (let i = 0; i < 20 && !pages; i++) { await sleep(500); try { pages = await (await fetch('http://127.0.0.1:9236/json')).json(); } catch {} }
-  const page = pages?.find((p) => p.type === 'page' && p.url.includes(String(PORT)));
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
-  let id = 0; const pend = new Map();
-  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
-  const send = (mth, p) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method: mth, params: p })); });
-  const ev = async (e) => {
-    const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true });
-    const v = r.result?.result;
-    if (v && v.value !== undefined) return v.value;
-    if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-    return JSON.stringify(r.result).slice(0, 300);
-  };
-  await send('Runtime.enable', {}); await send('Page.enable', {});
+  const { send } = cdp;
+  const ev = (e) => cdp.evSoft(e, { slice: 300 });
 
   // Seed: conf morta + libreria + player
   await ev(`
@@ -128,6 +115,7 @@ try {
   })()`);
   console.log(`riduci animazioni — ${motionOff}`);
 } finally {
+  cdp.close();
   chrome.kill();
   srv.close();
 }

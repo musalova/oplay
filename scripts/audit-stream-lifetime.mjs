@@ -1,46 +1,25 @@
 // Validazione cruciale: un brano INTERO in riproduzione naturale (no skip) —
 // il test definitivo del "si ferma a metà". Misura buffer, stalli, morti.
-import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, cpSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { launchElectron, sleep } from './cdp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const electronBin = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
 const userDir = mkdtempSync(join(tmpdir(), 'mh-ft-'));
 mkdirSync(join(userDir, 'data'), { recursive: true });
 for (const f of ['masterhype.db', 'masterhype.db-wal', 'masterhype.db-shm']) {
   try { cpSync(join(process.env.APPDATA, 'oplay', 'data', f), join(userDir, 'data', f)); } catch {}
 }
 try { cpSync(join(process.env.APPDATA, 'oplay', 'settings.json'), join(userDir, 'settings.json')); } catch {}
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const cdpPort = 9245;
-const proc = spawn(electronBin, [join(root, 'out', 'main', 'index.js'), `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${userDir}`], { env, stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const page = await (async () => {
-  for (let i = 0; i < 90; i++) {
-    try {
-      const pages = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
-      const p = pages.find((x) => x.type === 'page');
-      if (p) return p;
-    } catch { }
-    await sleep(500);
-  }
-  throw new Error('no cdp');
-})();
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let msgId = 0; const pend = new Map();
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
-const ev = (expr) => new Promise((res) => {
-  const id = ++msgId;
-  pend.set(id, (m) => res(m.result?.result?.value !== undefined ? m.result?.result?.value : 'EXC ' + JSON.stringify(m.result?.exceptionDetails?.exception?.description ?? m.result).slice(0, 300)));
-  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } }));
-});
-await sleep(4500);
-// niente crossfade: voglio il passaggio naturale netto a fine brano
+const { proc, cdp } = await launchElectron({ root, userDataDir: userDir });
+// ev storico: 'EXC ...' su eccezione invece di lanciare (il polling dello
+// stato non deve abortire la misura).
+const ev = async (expr) => {
+  try { return await cdp.ev(expr); } catch (e) { return 'EXC ' + String(e?.message ?? e).slice(0, 300); }
+};
+await sleep(4500);// niente crossfade: voglio il passaggio naturale netto a fine brano
 await ev(`window.__app.getState().setPrefs({ crossfade: false })`);
 const queue = [
   { videoId: 'dQw4w9WgXcQ', artist: 'Rick Astley', title: 'Never Gonna Give You Up' },
@@ -71,6 +50,7 @@ for (let i = 0; i < 140; i++) {
   if (st.dur > 0 && st.t >= st.dur - 1) completed = true;
   if (frozeAt > 0 && stalls >= 2) break;
 }
+cdp.close();
 console.log(`\nFINALE: maxT=${maxT.toFixed(1)} completato=${completed} avanzato=${advanced} stalli=${stalls} freeze=${frozeAt > 0 ? 'a t=' + frozeAt.toFixed(1) : 'mai'}`);
 proc.kill();
 // L'invariante protetto: il brano deve arrivare in fondo da solo (completato

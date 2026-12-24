@@ -65,9 +65,9 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
       data-current={isCurrent}
       className={`track-row row-cv group flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-panel2/70 transition-colors relative ${checked ? 'bg-accent/10' : ''}`}>
       {onCheck != null && (
-        <input type="checkbox" checked={!!checked} onChange={(e) => onCheck(e.target.checked)}
+        <input type="checkbox" aria-label={`Seleziona ${t.title}`} checked={!!checked} onChange={(e) => onCheck(e.target.checked)}
           onClick={(e) => e.stopPropagation()}
-          className={`w-3.5 h-3.5 accent-accent cursor-pointer shrink-0 transition-opacity ${checked ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-60'}`} />
+          className={`w-3.5 h-3.5 max-md:w-5 max-md:h-5 accent-accent cursor-pointer shrink-0 transition-opacity ${checked ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-60'}`} />
       )}
       <div className="w-6 text-xs text-dim text-center shrink-0 max-md:hidden">
         {isCurrent && buffering
@@ -75,7 +75,7 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
           : isCurrent && playingNow ? <div className="eq"><i /><i /><i /></div> : (index != null ? index + 1 : '')}
       </div>
       <button onClick={() => play(t, queue, undefined, radio)} aria-label={`Riproduci ${t.title}`}
-        className={`w-10 h-10 rounded-lg bg-panel2 overflow-hidden shrink-0 relative ring-1 transition-shadow ${isCurrent ? 'ring-accent/60 shadow-[0_0_14px_-3px_color-mix(in_srgb,var(--color-accent)_50%,transparent)]' : 'ring-white/10'}`}>
+        className={`w-10 h-10 max-md:w-11 max-md:h-11 rounded-lg bg-panel2 overflow-hidden shrink-0 relative ring-1 transition-shadow ${isCurrent ? 'ring-accent/60 shadow-[0_0_14px_-3px_color-mix(in_srgb,var(--color-accent)_50%,transparent)]' : 'ring-white/10'}`}>
         <CoverImg src={t.thumbnail} trackId={pid} videoId={t.videoId} className="w-full h-full object-cover" />
         <div className={`absolute inset-0 bg-black/50 max-md:bg-gradient-to-t max-md:from-black/70 max-md:via-transparent max-md:to-transparent flex items-center justify-center transition-opacity
           ${isCurrent && buffering ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-35 max-md:group-active:opacity-100'}`}>
@@ -113,6 +113,7 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
             <button
               onClick={() => (libTrack ? addToCd(libTrack) : void downloadToCd(t))}
               className="p-1 text-dim hover:text-accent"
+              aria-label={libTrack ? `Aggiungi ${t.title} al CD` : `Scarica e aggiungi ${t.title} al CD`}
               title={libTrack ? 'Aggiungi al CD' : 'Scarica e aggiungi al CD'}>
               <Disc3 size={15} />
             </button>
@@ -121,7 +122,7 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
             // addDownload accoda da sé quando il PC è giù: chi arriva nel catch
             // ha un errore applicativo a PC vivo — non può dare la colpa al PC.
             <button onClick={() => { void addDownload(t).catch(() => toast(`Download sul PC non avviato — ${isRemote() && !isOnline() ? pcGone() : 'riprova'}`, 'info')); }}
-              className="p-1 text-dim hover:text-txt" title="Scarica in libreria (sul PC)">
+              className="p-1 text-dim hover:text-txt" aria-label={`Scarica ${t.title} in libreria (sul PC)`} title="Scarica in libreria (sul PC)">
               <Download size={15} />
             </button>
           )}
@@ -131,6 +132,8 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
             <button
               onClick={() => (onPhone ? void removeFromPhone(pid) : void downloadToPhone(t).catch(() => {}))}
               className={`p-1 ${onPhone ? 'text-accent' : 'text-dim hover:text-txt'}`}
+              aria-pressed={onPhone}
+              aria-label={onPhone ? `${t.title} è sul telefono — rimuovi` : `Scarica ${t.title} sul telefono (offline)`}
               title={onPhone ? 'Sul telefono — tocca per rimuovere' : 'Scarica sul telefono (offline)'}>
               <Smartphone size={15} fill={onPhone ? 'currentColor' : 'none'} />
             </button>
@@ -138,8 +141,9 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
         </div>
         {/* Like universale: funziona anche su brani non scaricati. Se è già
             "mi piace" resta SEMPRE visibile (come la spunta verde di Spotify) */}
-        <button onClick={() => toggleLike(t)}
-          className={`p-1 transition-opacity ${liked ? 'text-accent' : 'text-dim hover:text-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100'}`}
+        <button onClick={() => toggleLike(t)} aria-pressed={liked}
+          aria-label={liked ? `Togli ${t.title} dai preferiti` : `Mi piace: ${t.title}`}
+          className={`p-1 max-md:min-h-11 max-md:min-w-11 max-md:flex max-md:items-center max-md:justify-center transition-opacity ${liked ? 'text-accent' : 'text-dim hover:text-accent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100'}`}
           title={liked ? 'Togli dai preferiti' : 'Mi piace'}>
           <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
         </button>
@@ -147,11 +151,11 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
         <div className="hidden md:flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           {move && (
             <>
-              <button onClick={() => move(-1)} className="p-1 text-dim hover:text-txt" title="Su"><ChevronUp size={15} /></button>
-              <button onClick={() => move(1)} className="p-1 text-dim hover:text-txt" title="Giù"><ChevronDown size={15} /></button>
+              <button onClick={() => move(-1)} className="p-1 text-dim hover:text-txt" aria-label={`Sposta ${t.title} su`} title="Su"><ChevronUp size={15} /></button>
+              <button onClick={() => move(1)} className="p-1 text-dim hover:text-txt" aria-label={`Sposta ${t.title} giù`} title="Giù"><ChevronDown size={15} /></button>
             </>
           )}
-          <button onClick={() => dislike(t)}
+          <button onClick={() => dislike(t)} aria-label={`Meno così: ${t.title} — il motore impara`}
             className="p-1 text-dim hover:text-orange-400" title="Meno così — il motore impara">
             <ThumbsDown size={14} />
           </button>
@@ -168,6 +172,7 @@ export default function TrackRow({ t, index, queue, radio, showAddCd = true, sho
               else { setConfirming(true); setTimeout(() => setConfirming(false), 3000); }
             }}
             className={`hidden md:block p-1 ${confirming ? 'text-red-400' : 'text-dim hover:text-red-400'}`}
+            aria-label={confirming ? `Conferma: elimina anche il file di ${t.title}` : `Rimuovi ${t.title}`}
             title={confirming ? 'Conferma: elimina anche il file' : 'Rimuovi'}>
             {confirming ? <span className="text-[10px] font-bold whitespace-nowrap">Sicuro?</span> : <Trash2 size={15} />}
           </button>

@@ -27,6 +27,47 @@
 - `npm run build:android -- --local` verifica una build firmata senza bump versione e senza copiare APK/feed nella cartella dell’app installata: output separati `release/design-preview/` e `build/apk-preview/` (ignorati da Git). Sono build di verifica, non una nuova release; non attivano aggiornamenti automatici. Il percorso di release normale resta invariato.
 - Installer di anteprima: usare l’API `electron-builder.build` con `publish: 'never'`, output `release/design-preview` e hook `beforePack` che cambia SOLO `extraResources.find(r => r.to === 'apk').from` in `build/apk-preview`. Passare un nuovo array `extraResources` nell’override lo concatena al file YAML: doppie copie concorrenti dei binari causano `EBUSY`. L’override CLI `.extraResources.2.from` invece non supera la validazione dello schema.
 
+## Accessibilità (Fase 2.9) — invarianti, NON regredire
+
+- **Icon-button**: ogni `<button>` con sola icona/simbolo ha `aria-label` italiano
+  descrittivo (col contesto dove serve: «Rimuovi *titolo* dalla coda», non «Rimuovi»);
+  il `title` resta per il tooltip. Bottoni con testo visibile: niente aria-label
+  ridondante, salvo testo ambiguo («+ CD», «Copia» di quale piattaforma). Toggle →
+  `aria-pressed`; nav attiva → `aria-current="page"`; segmented/filtri → `aria-pressed`
+  (tab veri con `role=tab`/`aria-selected` solo dove c'è un pannello, es. Testo/In coda
+  in NowPlaying); trigger di menu/dialog → `aria-haspopup` + `aria-expanded`.
+- **Input/select/textarea**: label associata (`<label>` che avvolge o `htmlFor`/`id`)
+  o `aria-label` dove il design non ha label visibile. Il placeholder NON è una label.
+  Slider (seek, volume, EQ): `aria-label` + `aria-valuetext` in unità umane
+  («1:23 di 3:45», «Volume 60%», «+3 decibel»), mai il valore grezzo.
+- **Touch target ≥44px** sui controlli principali mobile (player, nav, icon-button
+  nelle righe, chiudi dialog, segmented): hit-area via `max-md:min-h-11/min-w-11`
+  o pseudo-elemento invisibile (switch Impostazioni), senza allargare il desktop.
+  Eccezioni dichiarate: nella mini-bar a 390px prev/next sono 40px larghi e i
+  secondari a destra (coda/EQ/muto/cuore) 36px — 44 pieni non ci stanno senza
+  schiacciare titolo e controlli primari; l'altezza resta 44 ovunque. La checkbox
+  di selezione in TrackRow resta piccola (hover desktop; su mobile è 20px).
+- **Dialog/overlay/menu**: focus trap SOLO via hook condiviso
+  `src/renderer/src/components/useFocusTrap.ts` — focus iniziale dentro, Tab che
+  cicla, Escape chiude, ritorno del focus al trigger; gli overlay annidati si
+  impilano (risponde solo quello in cima). Usato da TrackMenu, SleepTimer (+ variante
+  NowPlaying), EqPanel, QueuePanel, QrScanner, NowPlaying, foglio «Altro» e popover
+  profili (Sidebar), menu playlist bulk (Library). Contenitore con
+  `role="dialog" aria-modal="true" aria-label` (menu: `role="menu"`/`menuitem`).
+  NON sono modali e non intrappolano: card di sistema (WhatsNew/Update/IosInstallHint),
+  ShareCard, ConnectGate (schermata intera, niente dietro), suggerimenti ricerca
+  (listbox, il focus resta nell'input).
+- **Seek mobile**: la progress-line della mini-bar è `role="slider"` con tastiera
+  (frecce ±5s, PgUp/PgDn ±30s, Home/End); la seek precisa è l'input range nativo
+  in NowPlaying (frecce di serie). Righe del testo sincronizzato, poster e righe
+  coda/playlist sono bottoni veri: tutto ciò che si tocca si raggiunge da tastiera.
+- **Focus visibile**: un'unica regola `:focus-visible` globale in `index.css`
+  (button/input/select/textarea/a/[tabindex], outline accent) — solo tastiera,
+  mai outline sul click. Non aggiungere stili `:focus` locali.
+- **Guardrail**: `tests/fase2-accessibilita.test.ts` fallisce se un icon-button
+  perde l'aria-label o un input resta senza label. Eccezioni vere vanno nella
+  sua ALLOWLIST con motivazione, non si abbassa il test.
+
 ## Installer NSIS (build/installer.nsh) — trappole risolte, NON reintrodurle
 
 
@@ -46,6 +87,12 @@
   → falso "cannot be closed". La nostra versione kill+attende ~15s, niente dialog.
 - `customUnInstallCheck` fa Return senza check d'errore: se il vecchio uninstaller
   esce non-zero l'update prosegue comunque (i file nuovi vengono copiati sopra).
-- Diagnostica riusabile in `scripts/`: `diag-installer.ps1`, `diag-locks.ps1`,
-  `inspect-installer.ps1`, `inspect-uninstaller.ps1`, `drive-uninst.ps1`,
-  `test-update-running.ps1` (update /S con app running — exit 0 atteso).
+- Diagnostica riusabile in `scripts/` (Fase 2.3, aggiornati a OPLAY con
+  auto-detect `Programs\OPLAY` → fallback `Programs\MasterHype` per gli
+  update in-place, `-InstallDir` per override): `diag-installer.ps1`
+  (processi sotto INSTDIR/contenuto cartella), `diag-locks.ps1` (lock
+  esclusivo sui file + test rinomina exe), `inspect-uninstaller.ps1`
+  (finestre UI Automation dell'uninstaller appeso, `-ProcessName` per
+  l'uninstall manuale). Gli archeologici `drive-uninst.ps1` (temp hardcoded),
+  `inspect-installer.ps1` e `test-update-running.ps1` (Setup 0.1.0/MasterHype)
+  sono stati eliminati: non erano più eseguibili come-sono.

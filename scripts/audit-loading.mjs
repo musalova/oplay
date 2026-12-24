@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createChecker, launchElectron, sleep } from './cdp.mjs';
 
 const root = join(import.meta.dirname, '..');
 const profile = mkdtempSync(join(tmpdir(), 'mh-loading-'));
@@ -22,48 +22,17 @@ ipcMain.handle = (channel, handler) => handle(channel, async (...args) => {
 });
 require(${JSON.stringify(join(root, 'out', 'main', 'index.js'))});
 `);
-const env = { ...process.env };
-delete env.ELECTRON_RUN_AS_NODE;
-const proc = spawn(join(root, 'node_modules', 'electron', 'dist', 'electron.exe'), [entry, '--remote-debugging-port=9237', `--user-data-dir=${profile}`], { env, stdio: 'ignore' });
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-let ws, seq = 0, failures = 0;
-const pending = new Map();
-const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); if (!ok) failures++; };
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-  const id = ++seq;
-  const timeout = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 15000);
-  pending.set(id, message => { clearTimeout(timeout); message.error ? reject(new Error(message.error.message)) : resolve(message.result); });
-  ws.send(JSON.stringify({ id, method, params }));
-});
-const ev = async expression => {
-  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-  return r.result?.value;
-};
-const waitFor = async (expression, timeout = 12000) => {
-  const start = Date.now();
-  while (Date.now() - start < timeout) { if (await ev(expression)) return true; await sleep(100); }
-  return false;
-};
-const screenshot = async name => {
-  const r = await send('Page.captureScreenshot', { format: 'png' });
-  writeFileSync(join(output, `${name}.png`), Buffer.from(r.data, 'base64'));
-};
+const checker = createChecker();
+const check = checker.check;
+const { proc, cdp } = await launchElectron({ root, entry, userDataDir: profile });
+const { send, ev } = cdp;
+const waitFor = (expression, timeout = 12000) => cdp.waitFor(expression, { timeoutMs: timeout, intervalMs: 100 });
+const screenshot = (name) => cdp.screenshot(join(output, `${name}.png`));
 const input = async value => {
   await ev(`(() => { const input = document.querySelector('main form input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 };
 
 try {
-  let page;
-  for (let i = 0; i < 80 && !page; i++) {
-    try { page = (await (await fetch('http://127.0.0.1:9237/json')).json()).find(p => p.type === 'page'); } catch {}
-    if (!page) await sleep(100);
-  }
-  if (!page) throw new Error('Electron non raggiungibile');
-  ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
-  await send('Page.enable');
   await sleep(1100);
   check('slow boot keeps splash visible beyond 900ms', await ev(`!!document.getElementById('splash') && !document.getElementById('splash').classList.contains('out')`));
   check('boot announces its actual stage', await ev(`document.getElementById('boot-status')?.textContent.includes('preferenze')`));
@@ -105,8 +74,8 @@ try {
   await screenshot('loading-boot-error-phone');
   await send('Network.setBlockedURLs', { urls: [] });
   await ev(`document.querySelector('.boot-retry').click()`);
-  check('recovery link restarts successfully', await waitFor(`!!document.querySelector('main') && !document.getElementById('splash')`));
+  check('recovery link restarts successfully', await waitFor(`!!document.querySelector('main') && !document.getElementById('splash') && !!window.__app`));
   check('no autoplay introduced', await ev(`!window.__app.getState().player.playing && [...document.querySelectorAll('audio')].every(a => a.paused)`));
   console.log(`Screenshots: ${output}`);
-} finally { ws?.close(); proc.kill(); }
-process.exitCode = failures ? 1 : 0;
+} finally { cdp.close(); proc.kill(); }
+process.exitCode = checker.failures ? 1 : 0;

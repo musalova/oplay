@@ -87,7 +87,7 @@ export function Toasts() {
 export function BackLink({ to, label }: { to: Screen; label: string }) {
   const nav = useApp((s) => s.nav);
   return (
-    <button onClick={() => nav(to)} className="flex items-center gap-1 text-xs text-dim hover:text-txt mb-3 -mt-1 transition-colors">
+    <button onClick={() => nav(to)} className="flex items-center gap-1 text-xs text-dim hover:text-txt mb-3 -mt-1 max-md:min-h-11 transition-colors">
       <ChevronLeft size={14} /> {label}
     </button>
   );

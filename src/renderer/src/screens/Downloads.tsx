@@ -117,14 +117,14 @@ export default function Downloads() {
               </div>
               <div className="flex items-center gap-2 text-xs shrink-0">
                 {j.status === 'error' && (
-                  <button onClick={() => retryDownload(j.id)} title="Riprova"
-                    className="p-1.5 rounded bg-panel2 hover:bg-line text-dim hover:text-txt">
+                  <button onClick={() => retryDownload(j.id)} title="Riprova" aria-label={`Riprova il download di ${j.track.title}`}
+                    className="p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded bg-panel2 hover:bg-line text-dim hover:text-txt">
                     <RotateCcw size={13} />
                   </button>
                 )}
                 {['done', 'error'].includes(j.status) && (
-                  <button onClick={() => dismissDownload(j.id)} title="Rimuovi dalla lista"
-                    className="p-1.5 rounded bg-panel2 hover:bg-line text-dim hover:text-txt opacity-0 group-hover:opacity-100 max-md:opacity-100 transition-opacity">
+                  <button onClick={() => dismissDownload(j.id)} title="Rimuovi dalla lista" aria-label={`Rimuovi ${j.track.title} dalla lista`}
+                    className="p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded bg-panel2 hover:bg-line text-dim hover:text-txt opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 transition-opacity">
                     <X size={13} />
                   </button>
                 )}

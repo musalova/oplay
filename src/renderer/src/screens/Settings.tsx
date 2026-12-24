@@ -114,7 +114,7 @@ function AppearanceCard() {
           {ACCENTS.map((a) => (
             <button key={a.id} onClick={() => setAccent(a.id)} title={a.name} aria-label={a.name}
               aria-pressed={selected === a.id} data-accent={a.id}
-              className={`theme-swatch w-9 h-9 rounded-full border-2 transition-all hover:scale-110 flex items-center justify-center
+              className={`theme-swatch w-9 h-9 max-md:w-11 max-md:h-11 rounded-full border-2 transition-all hover:scale-110 flex items-center justify-center
                 ${selected === a.id ? 'border-white scale-110 shadow-[0_0_16px_-2px_rgba(255,255,255,.35)]' : 'border-transparent opacity-80 hover:opacity-100'}`}
               style={{ background: `linear-gradient(135deg, ${a.c1}, ${a.c2})` }}>
               {selected === a.id && <Check size={14} className="text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.7)]" />}
@@ -148,7 +148,7 @@ function Row({ label, sub, children }: { label: string; sub?: string; children: 
 function Toggle({ v, onChange, label }: { v: boolean; onChange: (b: boolean) => void; label: string }) {
   return (
     <button onClick={() => onChange(!v)} role="switch" aria-checked={v} aria-label={label}
-      className={`w-11 h-6 rounded-full transition-all relative ${v ? 'bg-accent shadow-[0_0_14px_-2px_color-mix(in_srgb,var(--color-accent)_60%,transparent)]' : 'bg-panel2 border border-line'}`}>
+      className={`w-11 h-6 rounded-full transition-all relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] ${v ? 'bg-accent shadow-[0_0_14px_-2px_color-mix(in_srgb,var(--color-accent)_60%,transparent)]' : 'bg-panel2 border border-line'}`}>
       <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-md transition-all ${v ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
   );
@@ -227,7 +227,7 @@ function ProfilesCard() {
           <span className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0"
             style={{ background: u.color }}>{u.name[0]?.toUpperCase()}</span>
           {editId === u.id ? (
-            <input autoFocus value={editName} onChange={(e) => setEditName(e.target.value)}
+            <input autoFocus aria-label={`Nuovo nome per il profilo ${u.name}`} value={editName} onChange={(e) => setEditName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') void rename(u.id); if (e.key === 'Escape') setEditId(null); }}
               onBlur={() => void rename(u.id)} maxLength={30}
               className="flex-1 bg-panel2 border border-accent rounded-lg px-3 py-1.5 text-sm outline-none" />
@@ -245,8 +245,8 @@ function ProfilesCard() {
               </button>
             )}
             {isAdmin && (
-              <button onClick={() => { setEditId(u.id); setEditName(u.name); }} title="Rinomina"
-                className="p-1.5 rounded-lg bg-panel2 hover:bg-line text-dim hover:text-txt">
+              <button onClick={() => { setEditId(u.id); setEditName(u.name); }} title="Rinomina" aria-label={`Rinomina il profilo ${u.name}`}
+                className="p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded-lg bg-panel2 hover:bg-line text-dim hover:text-txt">
                 <Pencil size={13} />
               </button>
             )}
@@ -257,8 +257,8 @@ function ProfilesCard() {
                   Conferma
                 </button>
               ) : (
-                <button onClick={() => setConfirmDel(u.id)} title="Elimina profilo"
-                  className="p-1.5 rounded-lg bg-panel2 hover:bg-red-500/20 text-dim hover:text-red-400">
+                <button onClick={() => setConfirmDel(u.id)} title="Elimina profilo" aria-label={`Elimina il profilo ${u.name}`}
+                  className="p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded-lg bg-panel2 hover:bg-red-500/20 text-dim hover:text-red-400">
                   <Trash2 size={13} />
                 </button>
               )
@@ -269,7 +269,7 @@ function ProfilesCard() {
       <div className="flex gap-2 py-4">
         <div className="relative flex-1">
           <UserPlus size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
-          <input value={newName} onChange={(e) => setNewName(e.target.value)}
+          <input aria-label="Nome del nuovo profilo" value={newName} onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') void create(); }}
             placeholder="Nome del nuovo profilo…" maxLength={30}
             className="w-full bg-panel2 border border-line rounded-lg pl-9 pr-3 py-2.5 text-sm outline-none focus:border-accent" />
@@ -363,7 +363,7 @@ function DevicesList() {
             </div>
             {/* Riassegnazione profilo: il device non può farlo da solo — serve
                 proprio questo controllo lato PC per tenere il confine */}
-            <select value={d.userId ?? ''} disabled={busy}
+            <select aria-label={`Profilo del dispositivo ${d.name || 'Dispositivo'}`} value={d.userId ?? ''} disabled={busy}
               onChange={(e) => void assign(d, e.target.value === '' ? null : Number(e.target.value))}
               className="bg-panel2 border border-line rounded-lg px-2 py-1.5 text-xs outline-none max-w-36 truncate">
               <option value="">— nessun profilo —</option>
@@ -375,8 +375,8 @@ function DevicesList() {
                 Conferma
               </button>
             ) : (
-              <button onClick={() => setConfirmRev(d.id)} title="Scollega dispositivo" disabled={busy}
-                className="p-1.5 rounded-lg bg-panel2 hover:bg-red-500/20 text-dim hover:text-red-400 shrink-0 disabled:opacity-40">
+              <button onClick={() => setConfirmRev(d.id)} title="Scollega dispositivo" aria-label={`Scollega il dispositivo ${d.name || ''}`.trim()} disabled={busy}
+                className="p-1.5 max-md:min-h-11 max-md:min-w-11 flex items-center justify-center rounded-lg bg-panel2 hover:bg-red-500/20 text-dim hover:text-red-400 shrink-0 disabled:opacity-40">
                 <Trash2 size={13} />
               </button>
             )}
@@ -446,7 +446,7 @@ function DesktopUpdateCard({ s, save }: { s: Settings; save: (p: Partial<Setting
         <Toggle label="Aggiorna automaticamente" v={s.autoUpdateApp !== false} onChange={(v) => void save({ autoUpdateApp: v })} />
       </Row>
       <Row label="Server aggiornamenti" sub="Vuoto = GitHub Releases (default). Compila solo per un feed alternativo/privato">
-        <input value={feed} onChange={(e) => setFeed(e.target.value)} onBlur={() => void saveFeed()}
+        <input aria-label="Server aggiornamenti" value={feed} onChange={(e) => setFeed(e.target.value)} onBlur={() => void saveFeed()}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
           placeholder="github.com/…/releases/latest/download" spellCheck={false}
           className="w-56 max-sm:w-full bg-panel2 border border-line rounded-lg px-3 py-1.5 text-xs outline-none focus:border-accent font-mono" />
@@ -904,7 +904,7 @@ export default function Settings() {
           </Row>
         )}
         <Row label="Qualità MP3" sub="Bitrate dei file in libreria">
-          <select value={s.audioQuality} onChange={(e) => save({ audioQuality: e.target.value as Settings['audioQuality'] })}
+          <select aria-label="Qualità MP3" value={s.audioQuality} onChange={(e) => save({ audioQuality: e.target.value as Settings['audioQuality'] })}
             className="bg-panel2 border border-line rounded-lg px-3 py-1.5 text-xs outline-none">
             <option value="320">320 kbps (consigliato)</option>
             <option value="256">256 kbps</option>
@@ -918,7 +918,7 @@ export default function Settings() {
           <Toggle label="Taglia silenzi inizio/fine" v={s.trimSilence} onChange={(v) => save({ trimSilence: v })} />
         </Row>
         <Row label="Paese classifiche" sub="Per Trend Radar e chart">
-          <select value={s.country} onChange={(e) => save({ country: e.target.value })}
+          <select aria-label="Paese classifiche" value={s.country} onChange={(e) => save({ country: e.target.value })}
             className="bg-panel2 border border-line rounded-lg px-3 py-1.5 text-xs outline-none">
             {['IT', 'US', 'GB', 'DE', 'FR', 'ES', 'BR'].map((c) => <option key={c}>{c}</option>)}
           </select>
@@ -931,7 +931,7 @@ export default function Settings() {
           <span className="text-xs text-dim">2s fissa</span>
         </Row>
         <Row label="Velocità di scrittura" sub="0 = automatica (più bassa = più affidabile)">
-          <select value={s.burnSpeed} onChange={(e) => save({ burnSpeed: +e.target.value })}
+          <select aria-label="Velocità di scrittura" value={s.burnSpeed} onChange={(e) => save({ burnSpeed: +e.target.value })}
             className="bg-panel2 border border-line rounded-lg px-3 py-1.5 text-xs outline-none">
             <option value={0}>Auto</option><option value={8}>8x</option><option value={16}>16x</option><option value={24}>24x</option><option value={48}>48x</option>
           </select>
@@ -1060,7 +1060,7 @@ export default function Settings() {
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50">Fonti suggerimenti (opzionali, gratis)</div>
         <Row label="Last.fm API key" sub="Migliora similarità artisti e nicchie — key gratis su last.fm/api">
           <div className="flex items-center gap-2">
-            <input type="password" value={s.lastfmApiKey} placeholder="API key…"
+            <input type="password" aria-label="Last.fm API key" value={s.lastfmApiKey} placeholder="API key…"
               onChange={(e) => setS({ ...s, lastfmApiKey: e.target.value })}
               onBlur={() => save({ lastfmApiKey: s.lastfmApiKey })}
               className="w-44 max-sm:flex-1 bg-panel2 border border-line rounded-lg px-3 py-1.5 text-xs outline-none focus:border-accent" />
@@ -1071,13 +1071,13 @@ export default function Settings() {
           </div>
         </Row>
         <Row label="Spotify Client ID" sub="developer.spotify.com → Create App (gratis)">
-          <input value={s.spotifyClientId} onChange={(e) => setS({ ...s, spotifyClientId: e.target.value })}
+          <input aria-label="Spotify Client ID" value={s.spotifyClientId} onChange={(e) => setS({ ...s, spotifyClientId: e.target.value })}
             onBlur={() => save({ spotifyClientId: s.spotifyClientId })}
             placeholder="Client ID…"
             className="w-44 max-sm:w-full bg-panel2 border border-line rounded-lg px-3 py-1.5 text-xs outline-none focus:border-accent" />
         </Row>
         <Row label="Spotify Client Secret">
-          <input type="password" value={s.spotifyClientSecret} onChange={(e) => setS({ ...s, spotifyClientSecret: e.target.value })}
+          <input type="password" aria-label="Spotify Client Secret" value={s.spotifyClientSecret} onChange={(e) => setS({ ...s, spotifyClientSecret: e.target.value })}
             onBlur={() => save({ spotifyClientSecret: s.spotifyClientSecret })}
             placeholder="Client Secret…"
             className="w-44 max-sm:w-full bg-panel2 border border-line rounded-lg px-3 py-1.5 text-xs outline-none focus:border-accent" />
@@ -1113,7 +1113,7 @@ export default function Settings() {
       <div className="bg-panel border border-line/80 rounded-2xl px-5 mb-6 shadow-[0_2px_16px_-8px_rgba(0,0,0,.5)]">
         <div className="py-3 text-xs font-bold text-dim uppercase tracking-wider border-b border-line/50 flex items-center justify-between">
           <span className="flex items-center gap-1.5"><Activity size={13} /> Diagnostica & auto-miglioramento</span>
-          <button onClick={loadDiag} className="text-dim hover:text-txt normal-case" title="Aggiorna"><RefreshCw size={12} /></button>
+          <button onClick={loadDiag} className="text-dim hover:text-txt normal-case max-md:min-h-11 max-md:min-w-11 flex items-center justify-center" title="Aggiorna" aria-label="Aggiorna la diagnostica"><RefreshCw size={12} /></button>
         </div>
         {!diag || (Object.keys(diag.byKind).length === 0 && !diag.healed && !diag.bad && !diag.picks) ? (
           <div className="py-5 text-xs text-dim">

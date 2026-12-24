@@ -94,12 +94,12 @@ export default function ShareCard() {
                   <div className="text-[11px] text-dim leading-snug">{r.sub}</div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button onClick={() => void copy(r.url, r.id)} title={`Copia il link ${r.label}`}
+                  <button onClick={() => void copy(r.url, r.id)} title={`Copia il link ${r.label}`} aria-label={`Copia il link ${r.label}`}
                     className="text-[11px] px-2.5 py-1.5 rounded-lg bg-panel2 hover:bg-line text-dim hover:text-txt flex items-center gap-1.5">
                     {copied === r.id ? <Check size={12} className="text-green-400" /> : <Copy size={12} />}
                     {copied === r.id ? 'Copiato' : 'Copia'}
                   </button>
-                  <button onClick={() => void share(r.url, r.pitch)} title={`Condividi il link ${r.label}`}
+                  <button onClick={() => void share(r.url, r.pitch)} title={`Condividi il link ${r.label}`} aria-label={`Condividi il link ${r.label}`}
                     className="text-[11px] px-2.5 py-1.5 rounded-lg bg-accent text-ink font-bold hover:opacity-90 flex items-center gap-1.5">
                     <Share2 size={12} /> Condividi
                   </button>

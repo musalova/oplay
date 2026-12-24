@@ -2,18 +2,16 @@
 // Verifica l'isolamento dei dati personali tra profili: like, preferenze,
 // eventi, playlist, validazione X-MH-User, protezioni delete, deny-list.
 // Uso: node scripts/audit-users.mjs <token>  (token = Impostazioni → Telefono)
+import { createChecker } from './cdp.mjs';
+
 const TOKEN = process.argv[2];
 const BASE = process.argv[3] || 'http://127.0.0.1:48484';
 if (!TOKEN) { console.log('uso: node scripts/audit-users.mjs <token>'); process.exit(1); }
 
-let pass = 0, fail = 0;
-const ok = (name, cond, detail = '') => {
-  if (cond) { pass++; console.log(`  PASS  ${name}${detail ? ' — ' + detail : ''}`); }
-  else { fail++; console.log(`  FAIL  ${name}${detail ? ' — ' + detail : ''}`); }
-};
+const checker = createChecker();
+const ok = (name, cond, detail = '') => checker.check(name, cond, detail);
 
-async function call(c, a = [], u = 1) {
-  const res = await fetch(`${BASE}/api/call`, {
+async function call(c, a = [], u = 1) {  const res = await fetch(`${BASE}/api/call`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-MH-Token': TOKEN, 'X-MH-User': String(u) },
     body: JSON.stringify({ c, a }),
@@ -189,5 +187,5 @@ await call('users:remove', [sara2.id], u1);
 // cleanup prefs audit
 await call('remote:prefs:set', ['mh-pref-auditx', null], u1);
 
-console.log(`\n${pass} pass, ${fail} fail\n`);
-process.exit(fail ? 1 : 0);
+console.log(`\n${checker.passed} pass, ${checker.failed} fail\n`);
+process.exit(checker.failed ? 1 : 0);

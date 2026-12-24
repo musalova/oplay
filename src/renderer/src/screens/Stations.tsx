@@ -269,8 +269,8 @@ export default function Stations() {
           {/* Filtro per gruppo: la pagina è lunga — un tap restringe il campo */}
           <div className="flex gap-1.5 flex-wrap -mt-3">
             {([['all', 'Tutte'], ['per-te', 'Per te'], ['mood', 'Mood'], ['genere', 'Generi'], ['sottogenere', 'Sottogeneri'], ['decennio', 'Decenni'], ['news', 'Novità']] as const).map(([id, label]) => (
-              <button key={id} onClick={() => setGroupFilter(id as StationDef['group'] | 'all')}
-                className={`text-xs px-3.5 py-1.5 rounded-full font-medium border transition-colors
+              <button key={id} onClick={() => setGroupFilter(id as StationDef['group'] | 'all')} aria-pressed={groupFilter === id}
+                className={`text-xs px-3.5 py-1.5 max-md:min-h-11 rounded-full font-medium border transition-colors
                   ${groupFilter === id ? 'bg-accent text-ink border-transparent shadow-md' : 'bg-panel2/70 border-line/60 text-dim hover:text-txt'}`}>
                 {label}
               </button>

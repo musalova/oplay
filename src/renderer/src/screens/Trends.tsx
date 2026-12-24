@@ -64,11 +64,11 @@ export default function Trends({ embedded = false }: { embedded?: boolean }) {
         action={
           <div className="flex gap-2 items-center flex-wrap">
             <div className="flex bg-panel2 rounded-lg p-0.5">
-              <button onClick={() => setTab('all')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'all' ? 'bg-accent text-ink' : 'text-dim'}`}>
+              <button onClick={() => setTab('all')} aria-pressed={tab === 'all'} className={`text-xs px-3 py-1.5 max-md:min-h-11 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'all' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Globe size={12} /> Trend</button>
-              <button onClick={() => setTab('niche')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'niche' ? 'bg-accent text-ink' : 'text-dim'}`}>
+              <button onClick={() => setTab('niche')} aria-pressed={tab === 'niche'} className={`text-xs px-3 py-1.5 max-md:min-h-11 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'niche' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Gem size={12} /> Nicchia</button>
-              <button onClick={() => setTab('mine')} className={`text-xs px-3 py-1.5 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'mine' ? 'bg-accent text-ink' : 'text-dim'}`}>
+              <button onClick={() => setTab('mine')} aria-pressed={tab === 'mine'} className={`text-xs px-3 py-1.5 max-md:min-h-11 rounded-md flex items-center gap-1 whitespace-nowrap ${tab === 'mine' ? 'bg-accent text-ink' : 'text-dim'}`}>
                 <Heart size={12} /> Per te</button>
             </div>
             <button onClick={() => load(true)} disabled={loading}

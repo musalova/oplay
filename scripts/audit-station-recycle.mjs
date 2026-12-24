@@ -2,50 +2,23 @@
 // rimescolate"): 5 rigenerazioni consecutive come farebbe l’utente, misura
 // sovrapposizione cumulativa e profondità del pool. Uso: node scripts/
 // audit-station-recycle.mjs [stationId] — esita 1 se il riciclo supera la soglia.
-import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, cpSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { launchElectron, sleep } from './cdp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const electronBin = join(root, 'node_modules', 'electron', 'dist', 'electron.exe');
 const userDir = mkdtempSync(join(tmpdir(), 'mh-mr-'));
 mkdirSync(join(userDir, 'data'), { recursive: true });
 for (const f of ['masterhype.db', 'masterhype.db-wal', 'masterhype.db-shm']) {
   try { cpSync(join(process.env.APPDATA, 'oplay', 'data', f), join(userDir, 'data', f)); } catch {}
 }
 try { cpSync(join(process.env.APPDATA, 'oplay', 'settings.json'), join(userDir, 'settings.json')); } catch {}
-const env = { ...process.env, MH_AUDIT_TAGS: '1' };
-delete env.ELECTRON_RUN_AS_NODE;
-const port = 9247;
-const proc = spawn(electronBin, [join(root, 'out', 'main', 'index.js'), `--remote-debugging-port=${port}`, `--user-data-dir=${userDir}`], { env, stdio: 'pipe' });
-let mainLog = '';
-proc.stdout?.on('data', (d) => { mainLog += String(d); });
-proc.stderr?.on('data', (d) => { mainLog += String(d); });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const page = await (async () => {
-  for (let i = 0; i < 90; i++) {
-    try {
-      const pages = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      const p = pages.find((x) => x.type === 'page');
-      if (p) return p;
-    } catch { }
-    await sleep(500);
-  }
-  throw new Error('no cdp');
-})();
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let msgId = 0; const pend = new Map();
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
-const ev = (expr) => new Promise((res) => {
-  const id = ++msgId;
-  pend.set(id, (m) => res(m.result?.result?.value));
-  ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } }));
-});
+const app = await launchElectron({ root, userDataDir: userDir, env: { MH_AUDIT_TAGS: '1' }, stdio: 'pipe' });
+const { proc, cdp } = app;
+const ev = cdp.evOrUndefined;
 await sleep(4000);
-
 const station = process.argv[2] ?? 'techno';
 const key = (t) => `${t.artist}|${t.title}`.toLowerCase();
 const gens = [];
@@ -72,7 +45,7 @@ for (let round = 0; round < 5; round++) {
 }
 console.log('\nscaletta finale campione:', (gens[3] ?? []).slice(0, 8).map((t) => `${t.artist} — ${t.title}`).join(' · '));
 // pool size dai log main
-const poolLines = mainLog.split('\n').filter((l) => l.includes('cands=') || l.includes('resolve-done') || l.includes('pool-grezzo') || l.includes('seed-tag') || l.includes('wave') || l.includes('[prev]') || l.includes('[bg-gen]') || l.includes('[cache-write]'));
+const poolLines = app.mainLog.split('\n').filter((l) => l.includes('cands=') || l.includes('resolve-done') || l.includes('pool-grezzo') || l.includes('seed-tag') || l.includes('wave') || l.includes('[prev]') || l.includes('[bg-gen]') || l.includes('[cache-write]'));
 console.log('\npool (da log main):');
 for (const l of poolLines.slice(-12)) console.log(' ', l.trim().slice(0, 140));
 // Verdetto: nelle ultime due rigenerazioni i brani già visti devono essere

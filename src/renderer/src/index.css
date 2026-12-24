@@ -97,8 +97,12 @@ input[type='range']::-moz-range-thumb {
   background: #fff; box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 60%, transparent);
 }
 
-/* Focus visibile ma elegante */
-button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+/* Focus visibile ma elegante (Fase 2.9): un'unica regola per TUTTI i
+   controlli — prima select/textarea/link avevano un secondo stile in fondo
+   al file e [role=slider] nessun anello. :focus-visible = solo tastiera,
+   mai outline sul click del mouse/tocco. */
+button:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
   outline-offset: 2px;
 }
@@ -279,7 +283,7 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
   position: relative; flex-shrink: 0; border-radius: 10px; overflow: visible;
   transition: transform .22s cubic-bezier(.2,.7,.3,1.2), box-shadow .22s ease;
 }
-.poster:hover, .poster:focus-visible {
+.poster:hover, .poster:focus-visible, .poster:focus-within {
   transform: translateY(-4px);
   z-index: 30;
 }
@@ -301,7 +305,7 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
   opacity: 0; transition: opacity .2s ease;
   display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px;
 }
-.poster:hover .poster-veil, .poster:focus-visible .poster-veil { opacity: 1; }
+.poster:hover .poster-veil, .poster:focus-visible .poster-veil, .poster:focus-within .poster-veil { opacity: 1; }
 
 /* Frecce di scorrimento della shelf: pillole vetro circolari centrate sulle copertine */
 .shelf-wrap { position: relative; }
@@ -370,7 +374,6 @@ button:disabled { cursor: not-allowed; }
 button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 input, textarea { user-select: text; }
 button, a, input, select, textarea { touch-action: manipulation; }
-select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .bg-accent.text-white, .bg-accent2.text-white, .from-accent.to-accent2.text-white { color: var(--color-ink); }
 .eyebrow { color: var(--color-accent); font-size: 10px; font-weight: 650; letter-spacing: .2em; text-transform: uppercase; }
 .app-shell { padding: 12px 12px 0; gap: 10px; }
@@ -392,7 +395,7 @@ select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .nav-item[data-active='1']::before { opacity: 1; }
 .nav-item svg { stroke-width: 1.75; }
 .player-bar { border-top: 1px solid color-mix(in srgb, var(--color-line) 85%, transparent); background: color-mix(in srgb, var(--color-bg) 92%, transparent); backdrop-filter: blur(20px); }
-.player-bar input[type='range'] { height: 20px; }
+.player-bar input[type='range'] { height: 24px; }
 .player-controls > button { min-width: 28px; min-height: 32px; }
 .player-controls > button svg { margin-inline: auto; }
 .player-controls > .player-play { width: 42px; height: 42px; color: var(--color-ink); background: var(--color-accent); box-shadow: 0 6px 22px -6px color-mix(in srgb, var(--color-accent) 55%, transparent); }
@@ -441,12 +444,12 @@ select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   .nav-item svg { width: 20px; height: 20px; }
   .player-bar { margin-bottom: var(--mobile-nav-height); padding-inline: 10px; background: color-mix(in srgb, var(--color-panel) 95%, transparent); backdrop-filter: blur(20px); }
   .player-controls { gap: 2px; }
-  .player-controls > button { min-width: 32px; min-height: 44px; }
-  .player-controls > .player-play { min-width: 42px; min-height: 42px; }
+  .player-controls > button { min-width: 40px; min-height: 44px; }
+  .player-controls > .player-play { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
   .home-header { padding: 24px 18px 4px; }
   .home-header p { font-size: 11px; }
   .home-tools { gap: 6px; }
-  .home-tool { width: 38px; height: 38px; }
+  .home-tool { width: 44px; height: 44px; }
   .home-sections { padding: 0 16px 28px; }
   .quick-tile { gap: 8px; padding: 6px; }
   .quick-tile > div:first-child { width: 36px; height: 40px; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X, CameraOff } from 'lucide-react';
 import jsQR from 'jsqr';
 import { pushBack } from '../backStack';
+import { useFocusTrap } from './useFocusTrap';
 
 // Scanner QR in-app per il pairing: fotocamera via getUserMedia (il WebChrome
 // client nativo di Capacitor converte la richiesta in permesso CAMERA di
@@ -9,6 +10,8 @@ import { pushBack } from '../backStack';
 // sotto la pagina e basta chiuderlo per spegnere tutto (cleanup tracks).
 export default function QrScanner({ onCode, onClose }: { onCode: (text: string) => void; onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(rootRef, { onClose });
   const [err, setErr] = useState('');
 
   // Tasto indietro Android = "Annulla" (e spegne la fotocamera via onClose)
@@ -68,7 +71,7 @@ export default function QrScanner({ onCode, onClose }: { onCode: (text: string) 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col">
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label="Scanner del codice QR" className="fixed inset-0 z-50 bg-black flex flex-col">
       <video ref={videoRef} playsInline muted className="absolute inset-0 w-full h-full object-cover" />
       {/* mirino */}
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -78,7 +81,7 @@ export default function QrScanner({ onCode, onClose }: { onCode: (text: string) 
         <div className="text-sm text-white/90 font-medium">Inquadra il codice in Impostazioni → Telefono sul PC</div>
         {err && <div className="text-xs text-amber-300 flex items-center justify-center gap-1.5"><CameraOff size={13} /> {err}</div>}
         <button onClick={onClose}
-          className="px-6 py-2.5 rounded-xl bg-white/10 border border-white/25 text-white text-sm font-bold inline-flex items-center gap-2">
+          className="px-6 py-2.5 min-h-11 rounded-xl bg-white/10 border border-white/25 text-white text-sm font-bold inline-flex items-center gap-2">
           <X size={14} /> Annulla
         </button>
       </div>

@@ -4,9 +4,9 @@
 // viewport, esclusi i container scrollabili intenzionali: shelf/hscroll),
 // immagini rotte, errori console. Screenshot in %TEMP%\mh-resp-shots.
 import { createServer } from 'http';
-import { readFile, mkdir, writeFile } from 'fs/promises';
+import { readFile, mkdir } from 'fs/promises';
 import { join, extname } from 'path';
-import { spawn } from 'child_process';
+import { launchChrome, sleep } from './cdp.mjs';
 
 const ROOT = 'out/renderer';
 const SHOTS = `${process.env.TEMP}\\mh-resp-shots`;
@@ -136,12 +136,13 @@ await mkdir(SHOTS, { recursive: true });
 console.log(`server finto su :${PORT}`);
 
 const prof = `${process.env.TEMP}\\mh-resp-${Date.now()}`;
-const chrome = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
-  `--remote-debugging-port=9236`, `--user-data-dir=${prof}`, '--no-first-run',
-  '--headless=new', '--disable-web-security', '--disable-features=Translate',
-  '--mute-audio', '--autoplay-policy=no-user-gesture-required', `http://127.0.0.1:${PORT}/`,
-], { stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { proc: chrome, cdp } = await launchChrome({
+  userDataDir: prof,
+  url: `http://127.0.0.1:${PORT}/`,
+  extraArgs: ['--no-first-run', '--headless=new', '--disable-web-security',
+    '--disable-features=Translate', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+  pageMatch: (p) => p.type === 'page' && p.url.includes(String(PORT)),
+});
 
 const SEED = `
 localStorage.clear();
@@ -153,32 +154,9 @@ localStorage.setItem('mh-device-volume','0.6');
 'seeded'`;
 
 try {
-  let pages;
-  for (let i = 0; i < 20 && !pages; i++) {
-    await sleep(500);
-    try { pages = await (await fetch('http://127.0.0.1:9236/json')).json(); } catch {}
-  }
-  const page = pages?.find((p) => p.type === 'page' && p.url.includes(String(PORT)));
-  if (!page) { console.log('FAIL: chrome page'); process.exit(1); }
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
-  let id = 0; const pend = new Map();
-  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
-  const send = (mth, p) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method: mth, params: p })); });
-  const ev = async (e) => {
-    const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true });
-    const v = r.result?.result;
-    if (v && v.value !== undefined) return v.value;
-    if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-    return JSON.stringify(r.result).slice(0, 400);
-  };
-  const errors = [];
-  ws.addEventListener('message', (m) => {
-    const d = JSON.parse(m.data);
-    if (d.method === 'Runtime.exceptionThrown') errors.push('exc: ' + String(d.params?.exceptionDetails?.exception?.description || d.params?.exceptionDetails?.text).slice(0, 200));
-    if (d.method === 'Log.entryAdded' && d.params?.entry?.level === 'error') errors.push('err: ' + String(d.params.entry.text).slice(0, 160));
-  });
-  await send('Runtime.enable', {}); await send('Page.enable', {}); await send('Log.enable', {});
+  const { send } = cdp;
+  const ev = (e) => cdp.evSoft(e);
+  const errors = cdp.errors;
 
   await ev(SEED);
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
@@ -186,9 +164,8 @@ try {
   await sleep(3000);
 
   const shot = async (name) => {
-    const r = await send('Page.captureScreenshot', { format: 'png' });
     const file = join(SHOTS, `${name}.png`);
-    await writeFile(file, Buffer.from(r.result.data, 'base64'));
+    await cdp.screenshot(file);
     return file;
   };
 
@@ -276,6 +253,7 @@ try {
   console.log(uniq.length ? uniq.slice(0, 20).join('\n') : '(pulito)');
   console.log(`\nScreenshot in ${SHOTS}`);
 } finally {
+  cdp.close();
   chrome.kill();
   srv.close();
 }

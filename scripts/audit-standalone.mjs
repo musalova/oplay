@@ -9,7 +9,7 @@
 import { createServer } from 'http';
 import { readFile } from 'fs/promises';
 import { join, extname } from 'path';
-import { spawn } from 'child_process';
+import { createChecker, launchChrome, sleep } from './cdp.mjs';
 
 const ROOT = 'out/renderer';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -29,42 +29,21 @@ const PORT = srv.address().port;
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const prof = `${process.env.TEMP}\\mh-standalone-${Date.now()}`;
-const chrome = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
-  `--remote-debugging-port=9234`, `--user-data-dir=${prof}`, '--no-first-run',
-  '--disable-web-security', '--disable-features=Translate', BASE,
-], { stdio: 'ignore' });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let fail = 0;
-const check = (name, ok, extra = '') => {
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`);
-  if (!ok) fail++;
-};
+const { proc: chrome, cdp } = await launchChrome({
+  userDataDir: prof,
+  url: BASE,
+  extraArgs: ['--no-first-run', '--disable-web-security', '--disable-features=Translate'],
+  pageMatch: (p) => p.type === 'page' && p.url.includes(String(PORT)),
+});
+const checker = createChecker();
+const check = checker.check;
 
 try {
-  let pages;
-  for (let i = 0; i < 20 && !pages; i++) {
-    await sleep(500);
-    try { pages = await (await fetch('http://127.0.0.1:9234/json')).json(); } catch {}
-  }
-  const page = pages?.find((p) => p.type === 'page' && p.url.includes(String(PORT)));
-  if (!page) { console.log('FAIL: chrome page'); process.exit(1); }
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
-  let id = 0; const pend = new Map();
-  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); } };
-  const send = (mth, p) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method: mth, params: p })); });
-  const ev = async (e) => {
-    const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true });
-    const v = r.result?.result;
-    if (v && v.value !== undefined) return v.value;
-    if (r.result?.exceptionDetails) return 'ERR: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-    return JSON.stringify(r.result).slice(0, 400);
-  };
-  await send('Runtime.enable', {}); await send('Page.enable', {});
-  const waitFor = async (expr, ms = 15000) => {
-    for (let t = 0; t < ms; t += 200) { if (await ev(expr).catch(() => false)) return true; await sleep(200); }
-    return false;
-  };
+  const { send } = cdp;
+  // ev "soft" storico: 'ERR: ...' su eccezione, JSON del risultato se
+  // l'espressione non ritorna valore — replicato da evSoft, non da ev.
+  const ev = (e) => cdp.evSoft(e);
+  const waitFor = (expr, ms = 15000) => cdp.waitFor(expr, { timeoutMs: ms, intervalMs: 200 });
   const goto = async (url, expr) => {
     await send('Page.navigate', { url });
     return waitFor(expr);
@@ -158,9 +137,10 @@ try {
   check('niente gate col pairing salvato', j3.gate === false);
   check('resyncWhen torna "alla riconnessione"', j3.rw === 'alla riconnessione', j3.rw);
 
-  console.log(`\n${fail === 0 ? 'TUTTI PASS' : fail + ' CHECK FALLITI'}`);
+  console.log(`\n${checker.failed === 0 ? 'TUTTI PASS' : checker.failed + ' CHECK FALLITI'}`);
 } finally {
+  cdp.close();
   chrome.kill();
   srv.close();
 }
-process.exit(fail === 0 ? 0 : 1);
+process.exit(checker.failed === 0 ? 0 : 1);

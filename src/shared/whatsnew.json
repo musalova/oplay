@@ -1,4 +1,9 @@
 {
+  "0.7.14": [
+    "Sul telefono i pulsanti sono più facili da toccare e l'app si usa meglio anche con la tastiera o con un lettore di schermo: ogni comando ha un nome chiaro e le finestre si chiudono con Esc",
+    "Nomi dei file più robusti: i brani con titoli strani, emoji o molto lunghi non creano più problemi quando vengono scaricati, caricati dal telefono o masterizzati su CD",
+    "Tante pulizie interne e piccole correzioni di stabilità su PC e telefono"
+  ],
   "0.7.13": [
     "Android Auto capisce la ricerca a voce: chiedi un brano o un artista e OPLAY lo trova e lo fa partire",
     "L'app sul telefono funziona anche su Android più vecchi e sui dispositivi senza fotocamera: la camera serve solo per inquadrare il codice di collegamento, tutto il resto va anche senza",

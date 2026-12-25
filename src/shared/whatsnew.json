@@ -1,4 +1,8 @@
 {
+  "0.7.18": [
+    "Sul telefono il video di presentazione ora riempie tutto lo schermo in verticale, senza bande sopra e sotto",
+    "Video di presentazione più leggero e suggerimenti senza generi ripetuti"
+  ],
   "0.7.17": [
     "Ora il video di presentazione con il logo parte a ogni avvio anche sul telefono e sul web, a tutto schermo senza tagli: si salta con un tocco e si può spegnere nelle Impostazioni"
   ],

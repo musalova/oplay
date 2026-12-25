@@ -114,8 +114,11 @@
   video importato `?url` dalla STESSA sorgente `resources/showcase/`
   (Vite lo emette hashato in `assets/`, incluso in APK/web; escluso
   dall'asar desktop in electron-builder per non duplicarlo), autoplay
-  muto `playsInline`, `object-fit: contain` + safe-area (mai tagli a
-  logo/testo in portrait/landscape), poster/fallback logo, skip
+  muto `playsInline`, portrait = video verticale 9:16
+  (`oplay-showcase-verticale.mp4`, cover fullscreen senza bande,
+  logo/testo centrali mai tagliati), landscape = 16:9 contain +
+  safe-area, rotazione durante l'intro = cambio sorgente riprendendo
+  dallo stesso istante, poster/fallback logo, skip
   tap/tasto/bottone Salta, timeout 12s, opt-out per-dispositivo
   `mh-startup-showcase` in Impostazioni → Sistema, movimento ridotto =
   solo boot splash statico. L'app si prepara SOTTO l'intro (pairing/

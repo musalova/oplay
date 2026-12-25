@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   INTRO_PREF_KEY,
   INTRO_TIMEOUT_MS,
+  introOrientationForViewport,
   introShowcaseEnabled,
+  introVideoSrcForOrientation,
   setIntroShowcaseEnabled,
   shouldShowIntroShowcase,
 } from '../src/renderer/src/introShowcase';
@@ -37,6 +39,15 @@ describe('intro showcase telefono/web', () => {
     };
     expect(introShowcaseEnabled(denied)).toBe(true);
     expect(() => setIntroShowcaseEnabled(false, denied)).not.toThrow();
+  });
+  it('picks the vertical video in portrait and 16:9 in landscape', () => {
+    expect(introOrientationForViewport(390, 844)).toBe('portrait');
+    expect(introOrientationForViewport(844, 390)).toBe('landscape');
+    expect(introOrientationForViewport(800, 800)).toBe('landscape');
+    expect(introOrientationForViewport(0, 844)).toBe('landscape');
+    const sources = { portrait: 'verticale.mp4', landscape: 'showcase.mp4' };
+    expect(introVideoSrcForOrientation('portrait', sources)).toBe('verticale.mp4');
+    expect(introVideoSrcForOrientation('landscape', sources)).toBe('showcase.mp4');
   });
   it('has a safety timeout beyond the 10s video', () => {
     expect(INTRO_TIMEOUT_MS).toBeGreaterThan(10_000);

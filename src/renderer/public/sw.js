@@ -2,7 +2,7 @@
 // la shell dell'app. API e media vanno SEMPRE in rete (il PC è la fonte).
 // index.html è NETWORK-FIRST: se restasse cache-first un aggiornamento
 // dell'app servirebbe per sempre la vecchia shell con asset hashati spariti.
-const CACHE = 'mh-shell-v6';
+const CACHE = 'mh-shell-v7';
 
 // ---- Proxy /__pc/* verso il PC pairato ----
 // Media (<audio>/<img>) ed EventSource non possono portare header custom: il

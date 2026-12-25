@@ -2,10 +2,14 @@ import {
   INTRO_FALLBACK_MS,
   INTRO_POSTER_SRC,
   INTRO_TIMEOUT_MS,
+  introOrientationForViewport,
   introShowcaseEnabled,
+  introVideoSrcForOrientation,
   shouldShowIntroShowcase,
+  type IntroOrientation,
 } from './introShowcase';
 import showcaseVideoUrl from '../../../resources/showcase/oplay-showcase.mp4?url';
+import showcaseVerticalVideoUrl from '../../../resources/showcase/oplay-showcase-verticale.mp4?url';
 
 // Boot splash + intro showcase telefono/web. Coordinamento: l'app si
 // prepara SOTTO l'intro (pairing, discovery, sync preferenze non aspettano
@@ -74,9 +78,13 @@ export function startIntroShowcase(): void {
   poster.alt = '';
   poster.setAttribute('aria-hidden', 'true');
 
+  const videoSources = { portrait: showcaseVerticalVideoUrl, landscape: showcaseVideoUrl };
+  let orientation: IntroOrientation = introOrientationForViewport(innerWidth, innerHeight);
+  overlay.dataset.orientation = orientation;
+
   const video = document.createElement('video');
   video.className = 'intro-video';
-  video.src = showcaseVideoUrl;
+  video.src = introVideoSrcForOrientation(orientation, videoSources);
   video.poster = INTRO_POSTER_SRC;
   video.autoplay = true;
   video.muted = true;
@@ -106,6 +114,8 @@ export function startIntroShowcase(): void {
     clearTimeout(timeout);
     if (fallbackTimer) clearTimeout(fallbackTimer);
     removeEventListener('keydown', onKey);
+    removeEventListener('resize', onResize);
+    removeEventListener('orientationchange', onResize);
     video.removeEventListener('ended', onEnded);
     video.removeEventListener('error', onError, true);
   }
@@ -130,6 +140,26 @@ export function startIntroShowcase(): void {
   const onEnded = () => finish();
   const onError = () => fallback();
   const onKey = () => finish();
+  // Rotazione durante l'intro: cambia sorgente 9:16 <-> 16:9 riprendendo
+  // dallo stesso istante, senza riavviare la presentazione da zero.
+  const onResize = () => {
+    const next = introOrientationForViewport(innerWidth, innerHeight);
+    if (finished || next === orientation) return;
+    orientation = next;
+    overlay.dataset.orientation = next;
+    const resumeAt = video.currentTime;
+    const wasPlaying = !video.paused && !video.ended;
+    video.src = introVideoSrcForOrientation(next, videoSources);
+    video.addEventListener('loadedmetadata', () => {
+      try {
+        if (Number.isFinite(video.duration) && resumeAt > 0) {
+          video.currentTime = Math.min(resumeAt, Math.max(0, video.duration - 0.05));
+        }
+      } catch { /* seek negato: prosegue dall'inizio del nuovo formato */ }
+      if (wasPlaying) video.play().catch(fallback);
+    }, { once: true });
+    video.load();
+  };
   finishIntro = finish;
 
   video.addEventListener('playing', () => overlay.classList.add('playing'));
@@ -137,6 +167,8 @@ export function startIntroShowcase(): void {
   video.addEventListener('error', onError, true);
   overlay.addEventListener('pointerdown', () => finish());
   addEventListener('keydown', onKey);
+  addEventListener('resize', onResize);
+  addEventListener('orientationchange', onResize);
   // Autoplay muto inline: consentito su Android WebView (Capacitor spegne
   // mediaPlaybackRequiresUserGesture) e iOS (muted + playsInline). Se un
   // browser lo nega lo stesso, fallback logo invece di schermo nero.

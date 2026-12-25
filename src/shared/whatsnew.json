@@ -1,7 +1,10 @@
 {
+  "0.7.20": [
+    "Sul telefono niente più schermata grigia con logo enorme prima del video di presentazione: avvio pulito fino alla Home"
+  ],
   "0.7.19": [
     "Il video di presentazione ora è la schermata di caricamento iniziale, senza vecchie schermate o logo enorme prima",
-    "All\u0027apertura su PC e telefono la prima pagina è sempre la Home, con tutto già pronto"
+    "All'apertura su PC e telefono la prima pagina è sempre la Home, con tutto già pronto"
   ],
   "0.7.18": [
     "Sul telefono il video di presentazione ora riempie tutto lo schermo in verticale, senza bande sopra e sotto",

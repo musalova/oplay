@@ -68,17 +68,23 @@
       /* Poster = stesso primo frame del boot splash: logo nuovo centrato
          min(44vw,190px), MAI enorme/sfocato a tutto schermo. Sparisce
          appena il video parte (classe .playing). */
-      #intro-showcase .intro-poster { position: absolute; left: 50%; top: 50%; width: min(44vw, 190px); height: min(44vw, 190px); transform: translate(-50%, -50%); filter: drop-shadow(0 12px 32px #0008); }
+      #intro-showcase .intro-poster { position: absolute; z-index: 1; left: 50%; top: 50%; width: min(44vw, 190px); height: min(44vw, 190px); transform: translate(-50%, -50%); filter: drop-shadow(0 12px 32px #0008); }
       #intro-showcase.playing .intro-poster { opacity: 0; }
-      #intro-showcase .intro-video { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); object-fit: contain; background: transparent; }
+      /* Video INVISIBILE finche non sta davvero riproducendo: prima del
+         primo frame Android WebView dipinge il suo poster di default
+         (fondo grigio, anello+triangolo neri stirati a tutto schermo)
+         sopra il poster DOM. Con opacity 0 resta il primo frame coerente
+         (fondo #090e10 + logo centrato) fino a .playing. */
+      #intro-showcase .intro-video { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); object-fit: contain; background: #090e10; opacity: 0; }
+      #intro-showcase.playing .intro-video { opacity: 1; }
       #intro-showcase[data-orientation="portrait"] .intro-video { padding: 0; object-fit: cover; object-position: center; }
       /* Fallback senza video: resta il poster centrato. */
       #intro-showcase.fallback .intro-poster { opacity: 1; }
-      #intro-showcase .intro-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); min-width: 76px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #ffffff3d; background: #090e10b8; color: #f2f6f5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+      #intro-showcase .intro-skip { position: absolute; z-index: 2; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); min-width: 76px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #ffffff3d; background: #090e10b8; color: #f2f6f5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
       #intro-showcase .intro-skip:focus-visible { outline: 2px solid var(--color-accent, #79e2cb); outline-offset: 3px; }
       /* Video = loading screen: se il caricamento supera il video (loop)
          o l'utente salta prima che l'app sia pronta, stato esplicito. */
-      #intro-showcase .intro-status { position: absolute; left: 50%; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px); transform: translateX(-50%); color: #f2f6f5; font-size: 13px; font-weight: 600; text-shadow: 0 1px 8px #000; opacity: 0; }
+      #intro-showcase .intro-status { position: absolute; z-index: 2; left: 50%; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px); transform: translateX(-50%); color: #f2f6f5; font-size: 13px; font-weight: 600; text-shadow: 0 1px 8px #000; opacity: 0; }
       #intro-showcase.loading .intro-status { opacity: 1; }
       @media (prefers-reduced-motion: reduce) { #intro-showcase { transition: none; } }
       @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none !important; transition: none !important; } #splash .name, #splash .tagline, #splash .bar, #boot-status { opacity: 1; } #splash .boot-help { visibility: visible; } }

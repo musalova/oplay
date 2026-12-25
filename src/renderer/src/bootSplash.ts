@@ -194,6 +194,9 @@ export function startIntroShowcase(): void {
     if (finished || next === orientation) return;
     orientation = next;
     overlay.dataset.orientation = next;
+    // Nuova sorgente = nuovo caricamento: torna al poster finche il
+    // video non riparte, niente poster di default WebView in mezzo.
+    overlay.classList.remove('playing');
     const resumeAt = video.currentTime;
     const wasPlaying = !video.paused && !video.ended;
     video.src = introVideoSrcForOrientation(next, videoSources);

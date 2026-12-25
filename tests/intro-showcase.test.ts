@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   INTRO_PREF_KEY,
   INTRO_READY_TIMEOUT_MS,
@@ -58,5 +59,15 @@ describe('intro showcase telefono/web', () => {
     expect(shouldRevealIntro({ appReady: true, videoDone: false, skipRequested: true })).toBe(true);
     expect(shouldRevealIntro({ appReady: false, videoDone: false, skipRequested: false, timedOut: true })).toBe(true);
     expect(INTRO_READY_TIMEOUT_MS).toBeGreaterThan(10_000);
+  });
+  it('video element stays invisible until playing (no WebView default poster)', () => {
+    // Android WebView prima del primo frame dipinge il suo poster di
+    // default (grigio, anello+triangolo neri stirati): il video deve
+    // essere opacity 0 finche .playing, poster DOM sopra di lui.
+    const html = readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
+    expect(html).toMatch(/#intro-showcase \.intro-video \{[^}]*opacity: 0;/);
+    expect(html).toMatch(/#intro-showcase\.playing \.intro-video \{ opacity: 1; \}/);
+    expect(html).toMatch(/#intro-showcase \.intro-poster \{[^}]*z-index: 1;/);
+    expect(html).not.toContain('video.poster =');
   });
 });

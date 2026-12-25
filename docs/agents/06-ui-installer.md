@@ -141,7 +141,12 @@
   (`index.html`: solo logo centrato `min(44vw,190px)`, nome/barra/stato
   rivelati dopo 1.4s o in errore/movimento ridotto) e poster intro sono
   lo STESSO frame; poster intro mai enorme/sfocato (niente 150vmax,
-  niente `video.poster` stirato), sparisce a `.playing`. Intro avviata
+  niente `video.poster` stirato), sparisce a `.playing`. Il `<video>`
+  resta `opacity: 0` finche `.playing` (poster DOM `z-index: 1` sopra):
+  prima del primo frame Android WebView dipinge il suo poster di default
+  (fondo grigio, anello+triangolo neri stirati a tutto schermo) e senza
+  questo si vede quel frame tra boot splash e video. Rotazione =
+  rimozione `.playing` finche la nuova sorgente non riparte. Intro avviata
   da entry leggera `src/introBoot.ts` caricata prima di `main.tsx` in
   index.html (grafo senza React), stato condiviso via `bootSplash.ts`.
 - Splash desktop primo frame/riapertura (fix 2026-12-25): finestra creata

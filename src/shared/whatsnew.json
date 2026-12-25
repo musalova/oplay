@@ -1,4 +1,8 @@
 {
+  "0.7.16": [
+    "Nuovo logo OPLAY con sfondo trasparente, più luminoso in tutta l'app",
+    "Sul PC, all'avvio, un breve video di presentazione con il logo: si salta con un clic o un tasto e si può spegnere nelle Impostazioni"
+  ],
   "0.7.15": [
     "I consigli sulla Home si preparano con più garbo: prima l'app faceva troppe richieste tutte insieme a ogni avvio e rischiava di farsi rallentare — ora chiede solo quello che serve, quando serve",
     "Le stazioni si rinnovano una alla volta dietro le quinte, così trovi musica fresca più spesso"

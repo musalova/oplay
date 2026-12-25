@@ -80,10 +80,8 @@ export const savedPrefs = (): PlayerPrefs => {
 export const savePrefs = (p: { shuffle: boolean; repeat: string; radio: boolean }) =>
   savePref(PREF_KEY, { shuffle: p.shuffle, repeat: p.repeat, radio: p.radio });
 export const QUEUE_KEY = 'mh-pref-queue';
-export const SCREEN_KEY = 'mh-pref-screen';
 export const SCREENS: Screen[] = ['home', 'stations', 'search', 'library', 'playlists', 'cd', 'trends', 'downloads', 'settings'];
-// Riapre l'app sull'ultima schermata visitata (preferenza persistente)
-export const savedScreen = (): Screen => {
-  const s = loadPref<Screen>(SCREEN_KEY, 'home');
-  return SCREENS.includes(s) ? s : 'home';
-};
+// Apertura = sempre Home (PC e telefono), mai restore dell'ultima vista.
+// Nessun deep-link schermata esiste: pairing resta l'unica eccezione
+// (ConnectGate in main.tsx finché manca il collegamento/profilo).
+export const initialScreen = (): Screen => 'home';

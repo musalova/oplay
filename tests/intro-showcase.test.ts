@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   INTRO_PREF_KEY,
-  INTRO_TIMEOUT_MS,
+  INTRO_READY_TIMEOUT_MS,
+  shouldRevealIntro,
   introOrientationForViewport,
   introShowcaseEnabled,
   introVideoSrcForOrientation,
@@ -49,7 +50,13 @@ describe('intro showcase telefono/web', () => {
     expect(introVideoSrcForOrientation('portrait', sources)).toBe('verticale.mp4');
     expect(introVideoSrcForOrientation('landscape', sources)).toBe('showcase.mp4');
   });
-  it('has a safety timeout beyond the 10s video', () => {
-    expect(INTRO_TIMEOUT_MS).toBeGreaterThan(10_000);
+  it('video is the loading screen: reveal only when app ready AND video done/skip', () => {
+    expect(shouldRevealIntro({ appReady: false, videoDone: true, skipRequested: false })).toBe(false);
+    expect(shouldRevealIntro({ appReady: false, videoDone: false, skipRequested: true })).toBe(false);
+    expect(shouldRevealIntro({ appReady: true, videoDone: false, skipRequested: false })).toBe(false);
+    expect(shouldRevealIntro({ appReady: true, videoDone: true, skipRequested: false })).toBe(true);
+    expect(shouldRevealIntro({ appReady: true, videoDone: false, skipRequested: true })).toBe(true);
+    expect(shouldRevealIntro({ appReady: false, videoDone: false, skipRequested: false, timedOut: true })).toBe(true);
+    expect(INTRO_READY_TIMEOUT_MS).toBeGreaterThan(10_000);
   });
 });

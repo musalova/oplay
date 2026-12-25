@@ -1,27 +1,30 @@
 import {
   INTRO_FALLBACK_MS,
   INTRO_POSTER_SRC,
-  INTRO_TIMEOUT_MS,
+  INTRO_READY_TIMEOUT_MS,
   introOrientationForViewport,
   introShowcaseEnabled,
   introVideoSrcForOrientation,
+  shouldRevealIntro,
   shouldShowIntroShowcase,
   type IntroOrientation,
 } from './introShowcase';
 import showcaseVideoUrl from '../../../resources/showcase/oplay-showcase.mp4?url';
 import showcaseVerticalVideoUrl from '../../../resources/showcase/oplay-showcase-verticale.mp4?url';
 
-// Boot splash + intro showcase telefono/web. Coordinamento: l'app si
-// prepara SOTTO l'intro (pairing, discovery, sync preferenze non aspettano
-// il video); il boot splash statico si rivela solo quando ENTRAMBI sono
-// pronti — primo commit React (dismissSplash) e fine/skip dell'intro.
-// Se l'intro finisce prima, resta il logo statico finché l'app è pronta;
-// se l'app è pronta prima, resta il video finché finisce o viene saltato.
+// Boot splash + intro showcase telefono/web. Il video È la schermata di
+// caricamento iniziale: l'app si prepara SOTTO (pairing, discovery, sync,
+// Home) e il reveal avviene solo quando l'app è davvero funzionante
+// (markAppReady: Home renderizzata + stato essenziale noto, o pairing
+// mostrato) E il video è completato o saltato esplicitamente. Se il
+// caricamento dura più del video, il video riparte in loop con stato
+// "Caricamento…"; skip anticipato non rivela una Home a metà. Tetto
+// anti-blocco INTRO_READY_TIMEOUT_MS: oltre si rivela lo stato reale.
 let appReady = false;
 let introActive = false;
 let introStarted = false;
 let bootFailed = false;
-let finishIntro: (() => void) | null = null;
+let onAppReady: (() => void) | null = null;
 
 export function setBootStage(label: string): void {
   const status = document.getElementById('boot-status');
@@ -36,16 +39,24 @@ function hideBootSplash(): void {
   setTimeout(() => splash.remove(), 320);
 }
 
-export function dismissSplash(): void {
+// Segnale "app funzionante": lo chiama App a Home renderizzata + essenziali
+// settled (o main.tsx per la schermata di pairing, che è lo stato onesto
+// quando manca il collegamento). Desktop: il flag su window lo legge il
+// main Electron per tenere lo splash nativo finché il renderer è pronto.
+export function markAppReady(): void {
   appReady = true;
-  if (introActive || bootFailed) return; // rivela finishIntro / failBoot
+  if (typeof window !== 'undefined') (window as unknown as { __oplayAppReady?: boolean }).__oplayAppReady = true;
+  if (bootFailed) return;
+  if (introActive) { onAppReady?.(); return; }
   hideBootSplash();
 }
+// Compatibilità nome storico.
+export const dismissSplash = markAppReady;
 
 export function failBoot(): void {
   bootFailed = true;
   // Un errore di boot non deve restare nascosto dietro il video.
-  finishIntro?.();
+  onAppReady?.();
   const splash = document.getElementById('splash');
   if (!splash) return;
   splash.classList.remove('out');
@@ -85,7 +96,8 @@ export function startIntroShowcase(): void {
   const video = document.createElement('video');
   video.className = 'intro-video';
   video.src = introVideoSrcForOrientation(orientation, videoSources);
-  video.poster = INTRO_POSTER_SRC;
+  // Niente video.poster: il browser lo stirerebbe a tutto il box video
+  // (logo enorme); il poster è l'img centrata sopra, stessa misura del boot.
   video.autoplay = true;
   video.muted = true;
   video.playsInline = true;
@@ -103,12 +115,20 @@ export function startIntroShowcase(): void {
   skip.textContent = 'Salta';
   skip.setAttribute('aria-label', 'Salta la presentazione');
 
-  overlay.append(poster, video, skip);
+  const status = document.createElement('div');
+  status.className = 'intro-status';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  overlay.append(poster, video, status, skip);
   document.body.appendChild(overlay);
 
   let finished = false;
+  let videoDone = false;
+  let skipRequested = false;
   let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = setTimeout(() => finish(), INTRO_TIMEOUT_MS);
+  const timeout = setTimeout(() => {
+    if (shouldRevealIntro({ appReady, videoDone, skipRequested, timedOut: true })) finish();
+  }, INTRO_READY_TIMEOUT_MS);
 
   function cleanup(): void {
     clearTimeout(timeout);
@@ -123,23 +143,50 @@ export function startIntroShowcase(): void {
     if (finished) return;
     finished = true;
     introActive = false;
-    finishIntro = null;
+    onAppReady = null;
     cleanup();
     try { video.pause(); } catch { /* già fermo */ }
     overlay.classList.add('out');
     setTimeout(() => overlay.remove(), 320);
-    if (appReady && !bootFailed) hideBootSplash();
+    if (!bootFailed) hideBootSplash();
+  }
+  function maybeFinish(): void {
+    if (shouldRevealIntro({ appReady, videoDone, skipRequested })) finish();
+  }
+  function holdAsLoading(): void {
+    // Video finito/saltato ma app non pronta: l'overlay resta loading
+    // screen, stato esplicito, nessun salto alla vecchia schermata.
+    overlay.classList.add('loading');
+    status.textContent = 'Caricamento…';
+    skip.textContent = 'Caricamento…';
+    skip.setAttribute('aria-label', 'Caricamento in corso');
   }
   function fallback(): void {
     if (finished || fallbackTimer) return;
-    // Video inutilizzabile: logo statico un attimo, poi avanti comunque.
+    // Video inutilizzabile: poster logo come loading screen finché
+    // l'app è pronta (minimo un attimo, poi gate normale).
     video.remove();
     overlay.classList.add('fallback');
-    fallbackTimer = setTimeout(finish, INTRO_FALLBACK_MS);
+    videoDone = true;
+    holdAsLoading();
+    fallbackTimer = setTimeout(maybeFinish, INTRO_FALLBACK_MS);
+    maybeFinish();
   }
-  const onEnded = () => finish();
+  const onEnded = () => {
+    videoDone = true;
+    if (appReady || skipRequested) { maybeFinish(); return; }
+    // Caricamento più lungo del video: loop coerente, stato chiaro.
+    holdAsLoading();
+    video.currentTime = 0;
+    video.play().catch(fallback);
+  };
   const onError = () => fallback();
-  const onKey = () => finish();
+  const requestSkip = () => {
+    skipRequested = true;
+    if (appReady) { maybeFinish(); return; }
+    holdAsLoading();
+  };
+  const onKey = () => requestSkip();
   // Rotazione durante l'intro: cambia sorgente 9:16 <-> 16:9 riprendendo
   // dallo stesso istante, senza riavviare la presentazione da zero.
   const onResize = () => {
@@ -160,12 +207,12 @@ export function startIntroShowcase(): void {
     }, { once: true });
     video.load();
   };
-  finishIntro = finish;
+  onAppReady = () => { if (bootFailed) finish(); else maybeFinish(); };
 
   video.addEventListener('playing', () => overlay.classList.add('playing'));
   video.addEventListener('ended', onEnded);
   video.addEventListener('error', onError, true);
-  overlay.addEventListener('pointerdown', () => finish());
+  overlay.addEventListener('pointerdown', () => requestSkip());
   addEventListener('keydown', onKey);
   addEventListener('resize', onResize);
   addEventListener('orientationchange', onResize);

@@ -9,7 +9,7 @@ import { savePref, saveDevice, migratePrefs, clearLocalPrefs, pushDirty, archive
 import { audioDuration, fetchTrackBlob } from './trackFetch';
 import {
   CD_KEY, VOL_KEY, persistCd, savedVolume, XF_KEY, savedXf,
-  savedPrefs, savePrefs, PREF_KEY, QUEUE_KEY, SCREEN_KEY, SCREENS, savedScreen,
+  savedPrefs, savePrefs, PREF_KEY, QUEUE_KEY, SCREENS, initialScreen,
   loadPendingCdSet,
 } from './storePersist';
 import type { Screen } from './storePersist';
@@ -236,13 +236,12 @@ export function pickNextIndex(p: Pick<PlayerState, 'queue' | 'queueIndex' | 'shu
 
 
 export const useApp = create<AppState>((set, get) => ({
-  screen: savedScreen(),
+  screen: initialScreen(), // ogni apertura parte da Home
   hist: [],
   nav: (screen) => {
     if (!SCREENS.includes(screen)) return; // nome invalido → mai crashare nel boundary
     const cur = get().screen;
     const changed = screen !== cur;
-    savePref(SCREEN_KEY, screen);
     set((s) => ({ screen, hist: changed && cur !== s.hist[s.hist.length - 1] ? [...s.hist.slice(-19), cur] : s.hist }));
     if (changed) void api().diag.track(`screen:${screen}`).catch(() => {});
   },
@@ -250,7 +249,6 @@ export const useApp = create<AppState>((set, get) => ({
     const h = get().hist;
     if (!h.length) return false;
     const prev = h[h.length - 1];
-    savePref(SCREEN_KEY, prev);
     set({ screen: prev, hist: h.slice(0, -1) });
     void api().diag.track(`screen:${prev}`).catch(() => {});
     return true;
@@ -1303,8 +1301,8 @@ window.addEventListener('mh-pref-live', (e) => {
   } else if (key === XF_KEY) {
     useApp.setState({ player: { ...s.player, crossfade: savedXf() } });
   }
-  // mh-pref-queue e mh-pref-screen non si applicano live: non interrompiamo
-  // la riproduzione né rubiamo la navigazione — valgono al prossimo avvio.
+  // mh-pref-queue non si applica live: non interrompiamo la riproduzione.
+  // La schermata non si ripristina mai: ogni apertura parte da Home.
 });
 
 // Rete di sicurezza: una promise rifiutata non gestita (es. azione su schermata

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, protocol, shell, dialog, globalShortcut, net, Tray, Menu, nativeImage, ipcMain, powerMonitor, session } from 'electron';
+import { app, BrowserWindow, protocol, shell, dialog, globalShortcut, net, Tray, Menu, nativeImage, ipcMain, powerMonitor, session, screen } from 'electron';
 import { join, dirname } from 'path';
 import { pathToFileURL } from 'url';
 import { initDb, getDb } from './db';
@@ -21,7 +21,7 @@ import { statSync, existsSync, renameSync, readdirSync, rmdirSync } from 'fs';
 import { IPC } from '../shared/types';
 import { gsDecode } from '../shared/eqRelay';
 import { rewritePathUnder } from './libMigration';
-import { shouldShowStartupShowcase, splashFinishReason, SPLASH_TIMEOUT_MS } from './splash';
+import { shouldShowStartupShowcase, splashFinishReason, isSplashReady, shouldRevealSplash, SPLASH_TIMEOUT_MS, SPLASH_READY_TIMEOUT_MS } from './splash';
 
 // ============================================================================
 // Migrazione identità MasterHype → OPLAY (una tantum, primo avvio della nuova
@@ -120,7 +120,7 @@ function createTray(): void {
   const img = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
   tray = new Tray(img);
   tray.setToolTip('OPLAY');
-  tray.on('click', () => { if (win) { win.show(); win.focus(); } });
+  tray.on('click', () => revealWithShowcase());
   rebuildTrayMenu();
 }
 
@@ -135,7 +135,7 @@ function rebuildTrayMenu(): void {
     { label: 'Successivo', click: () => send(IPC.mediaKey, 'next') },
     { label: 'Precedente', click: () => send(IPC.mediaKey, 'prev') },
     { type: 'separator' },
-    { label: 'Mostra OPLAY', click: () => { if (win) { win.show(); win.focus(); } } },
+    { label: 'Mostra OPLAY', click: () => revealWithShowcase() },
     ...(appUpdateState().phase === 'ready'
       ? [{ label: `Riavvia e aggiorna a ${appUpdateState().version ?? 'nuova versione'}`, click: () => { try { installAppUpdate(); } catch (e) { dialog.showErrorBox('Aggiornamento', e instanceof Error ? e.message : String(e)); } } }]
       : []),
@@ -145,17 +145,45 @@ function rebuildTrayMenu(): void {
 
 
 // Splash showcase desktop: finestra separata senza cornice col video logo.
-// La finestra principale nasce nascosta e si prepara in parallelo; lo splash
-// finisce a fine video, click/tasto (hash dalla pagina), errore asset o
-// timeout — mai un cancello sull'avvio. Solo avvio desktop principale:
-// activate/second-instance/tray mostrano subito la finestra vera.
+// Il video È la schermata di caricamento iniziale: finestra principale
+// nascosta in preparazione parallela, reveal solo a renderer pronto
+// (Home renderizzata + essenziali noti, flag __oplayAppReady) E video
+// finito/saltato; se il caricamento dura di più, splash in loop con stato
+// Caricamento (tetto anti-blocco SPLASH_READY_TIMEOUT_MS). Video a OGNI apertura: primo avvio
+// E riapertura dopo la X (che nasconde in tray, processo vivo per il server
+// telefono) via icona/second-instance/tray. Se la finestra è già visibile
+// è solo un focus, non una riapertura: niente video. Opt-out: setting
+// startupShowcase. Alla chiusura nessun video, mai.
 let splashWin: BrowserWindow | null = null;
 function showcaseDir(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'showcase')
     : join(__dirname, '../../resources/showcase');
 }
+function revealMainWindow(): void {
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+}
+// Riapertura da tray/icona: se nascosta (X → tray) è una nuova apertura →
+// showcase di nuovo, poi finestra vera. Già visibile → solo focus.
+function goHome(): void {
+  // Prima pagina a ogni apertura = Home, mai l'ultima vista (tray/icona).
+  if (win && !win.isDestroyed()) {
+    void win.webContents.executeJavaScript("window.dispatchEvent(new Event('oplay:open-home'))").catch(() => {});
+  }
+}
+function revealWithShowcase(): void {
+  if (!win || win.isDestroyed()) return;
+  if (splashWin && !splashWin.isDestroyed()) { splashWin.focus(); return; }
+  goHome();
+  if (win.isVisible() && !win.isMinimized()) { win.focus(); return; }
+  if (!showStartupShowcase(revealMainWindow)) revealMainWindow();
+}
 function showStartupShowcase(onDone: () => void): boolean {
+  if (splashWin && !splashWin.isDestroyed()) return true; // già in corso
   const dir = showcaseDir();
   const page = join(dir, 'splash.html');
   const video = join(dir, 'oplay-showcase.mp4');
@@ -169,19 +197,75 @@ function showStartupShowcase(onDone: () => void): boolean {
     assetExists: existsSync(page) && existsSync(video),
     isMainDesktopLaunch: true,
   })) return false;
+  // Dimensioni finali SUBITO, in coordinate logiche del display primario
+  // (DPI-aware): niente finestra che nasce piccola e si ridimensiona a
+  // video partito (bug "un quarto di rettangolo poi si aggiusta").
+  const work = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(960, work.width);
+  const height = Math.min(540, work.height);
+  const bounds = {
+    x: work.x + Math.round((work.width - width) / 2),
+    y: work.y + Math.round((work.height - height) / 2),
+    width, height,
+  };
   let finished = false;
+  let shown = false;
+  let windowReady = false;
+  let pageReady = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let poll: ReturnType<typeof setInterval> | undefined;
   const finish = () => {
     if (finished) return;
     finished = true;
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
+    if (poll) clearInterval(poll);
+    clearTimeout(safety);
     try { splashWin?.close(); } catch { /* già chiusa */ }
     splashWin = null;
     onDone();
   };
-  const timer = setTimeout(finish, SPLASH_TIMEOUT_MS);
+  // Gate loading: fine/skip video NON rivela finché il renderer non è
+  // pronto; nel frattempo splash in hold (loop + Caricamento) e poll flag.
+  const requestFinish = (reason: 'done' | 'skip' | 'fallback') => {
+    if (finished) return;
+    const check = async (): Promise<boolean> => {
+      let appReady: boolean;
+      try {
+        appReady = !win || win.isDestroyed()
+          || await win.webContents.executeJavaScript('window.__oplayAppReady === true') === true;
+      } catch { appReady = false; }
+      if (shouldRevealSplash({ finishReason: reason, appReady })) { finish(); return true; }
+      return false;
+    };
+    void check().then((revealed) => {
+      if (revealed || finished || poll) return;
+      void splashWin?.webContents
+        .executeJavaScript('window.__oplaySplashHold ? window.__oplaySplashHold() : false')
+        .catch(() => {});
+      poll = setInterval(() => { void check(); }, 250);
+    });
+  };
+  // Mostra SOLO quando finestra (ready-to-show) e pagina (layout finale +
+  // primo frame video caricato, hash #ready) sono pronti, poi avvia il
+  // video: il primo frame visibile è già a dimensione piena.
+  const maybeShow = () => {
+    if (finished || shown || !windowReady || !pageReady || !splashWin) return;
+    shown = true;
+    splashWin.setBounds(bounds);
+    splashWin.show();
+    splashWin.focus();
+    timer = setTimeout(() => requestFinish('done'), SPLASH_TIMEOUT_MS);
+    void splashWin.webContents
+      .executeJavaScript('window.__oplaySplashPlay ? window.__oplaySplashPlay() : false')
+      .catch(() => requestFinish('fallback'));
+  };
+  // Tetto anti-blocco: pagina/renderer mai pronti → rivela comunque lo
+  // stato reale dell'app, mai splash infinito.
+  const safety = setTimeout(finish, SPLASH_READY_TIMEOUT_MS);
   splashWin = new BrowserWindow({
-    width: 960, height: 540, frame: false, resizable: false, movable: false,
-    center: true, alwaysOnTop: true, skipTaskbar: true, backgroundColor: '#090e10',
+    ...bounds, useContentSize: true,
+    frame: false, resizable: false, movable: false,
+    alwaysOnTop: true, skipTaskbar: true, backgroundColor: '#090e10',
     title: 'OPLAY', show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -190,11 +274,16 @@ function showStartupShowcase(onDone: () => void): boolean {
     if (!url.startsWith('file://')) e.preventDefault();
   });
   splashWin.webContents.on('did-navigate-in-page', (_e, url) => {
-    try { if (splashFinishReason(new URL(url).hash)) finish(); } catch { /* */ }
+    try {
+      const hash = new URL(url).hash;
+      if (isSplashReady(hash)) { pageReady = true; maybeShow(); return; }
+      const reason = splashFinishReason(hash);
+      if (reason) requestFinish(reason);
+    } catch { /* */ }
   });
-  splashWin.once('ready-to-show', () => splashWin?.show());
+  splashWin.once('ready-to-show', () => { windowReady = true; maybeShow(); });
   splashWin.on('closed', () => { if (!finished) finish(); });
-  void splashWin.loadFile(page).catch(() => finish());
+  void splashWin.loadFile(page).catch(() => requestFinish('fallback'));
   return true;
 }
 
@@ -357,7 +446,9 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
 app.on('second-instance', () => {
-  if (win) { win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
+  // Rilancio da icona con app in tray = nuova apertura → showcase di nuovo
+  // (revealWithShowcase); finestra già visibile = solo focus.
+  revealWithShowcase();
 });
 
 app.whenReady().then(() => {
@@ -452,8 +543,7 @@ app.whenReady().then(() => {
     // dell'handler riapplicano lo stesso stato — idempotente.
     send(IPC.settingsEvent, getSettings());
   });
-  const revealMain = () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } };
-  const showcaseShown = showStartupShowcase(revealMain);
+  const showcaseShown = showStartupShowcase(revealMainWindow);
   createWindow(!showcaseShown);
   createTray();
   // Download rimasti in coda all'ultima chiusura/aggiornamento: ripartono
@@ -487,7 +577,8 @@ app.whenReady().then(() => {
   setTimeout(() => { void import('./services/library').then((m) => m.backfillTrackGenres()); }, 20000);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!win || win.isDestroyed()) createWindow();
+    else revealWithShowcase();
   });
 });
 

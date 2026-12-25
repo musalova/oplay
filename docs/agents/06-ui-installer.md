@@ -119,9 +119,37 @@
   logo/testo centrali mai tagliati), landscape = 16:9 contain +
   safe-area, rotazione durante l'intro = cambio sorgente riprendendo
   dallo stesso istante, poster/fallback logo, skip
-  tap/tasto/bottone Salta, timeout 12s, opt-out per-dispositivo
+  tap/tasto/bottone Salta, opt-out per-dispositivo
   `mh-startup-showcase` in Impostazioni → Sistema, movimento ridotto =
-  solo boot splash statico. L'app si prepara SOTTO l'intro (pairing/
-  discovery/sync non aspettano): rivelazione a intro finita E primo
-  commit React. Server remoto: MIME `.mp4` + Range 206 sugli statici
+  solo boot splash statico. Il video È la schermata di caricamento
+  iniziale (PC e telefono): l'app si prepara SOTTO (pairing/discovery/
+  sync/Home) e il reveal avviene solo a app funzionante (Home
+  renderizzata + profilo/settings/libreria settled o tetto 12s in App;
+  pairing = ConnectGate) E video completato/skip esplicito
+  (`shouldRevealIntro`/`shouldRevealSplash`, flag `__oplayAppReady` per
+  il main desktop). Caricamento più lungo del video = loop + stato
+  "Caricamento…", skip anticipato non rivela Home a metà; tetto
+  anti-blocco 30s. Prima pagina a OGNI apertura = Home, mai restore
+  ultima vista (`initialScreen()`, niente `mh-pref-screen`; riapertura
+  tray/second-instance dispatcha `oplay:open-home`); unica eccezione
+  pairing finché manca collegamento/profilo, nessun deep-link schermata
+  esiste. Server remoto: MIME `.mp4` + Range 206 sugli statici
   (iOS esige Content-Range); SW cache-first mp4 solo senza Range.
+- Sequenza avvio telefono senza flash (fix 2026-12-25): primo frame
+  nativo Android (`drawable*/splash.png`, logo trasparente nuovo centrato
+  ~44% lato corto su `#090e10`, niente vecchio disco), boot splash web
+  (`index.html`: solo logo centrato `min(44vw,190px)`, nome/barra/stato
+  rivelati dopo 1.4s o in errore/movimento ridotto) e poster intro sono
+  lo STESSO frame; poster intro mai enorme/sfocato (niente 150vmax,
+  niente `video.poster` stirato), sparisce a `.playing`. Intro avviata
+  da entry leggera `src/introBoot.ts` caricata prima di `main.tsx` in
+  index.html (grafo senza React), stato condiviso via `bootSplash.ts`.
+- Splash desktop primo frame/riapertura (fix 2026-12-25): finestra creata
+  già a bounds finali DPI-aware (`screen` workArea, `useContentSize`),
+  mostrata solo a `ready-to-show` E hash `#ready` della pagina (layout
+  finale + primo frame video + doppio rAF), poi il main avvia il video
+  via `__oplaySplashPlay`; poster logo 190px sotto, video opaco solo a
+  `.playing`. Niente quarter-size/resize visibile. Video a OGNI apertura:
+  primo avvio e riapertura dopo X→tray via icona/second-instance/tray/
+  activate (`revealWithShowcase`); finestra già visibile = solo focus;
+  alla chiusura mai. Opt-out `startupShowcase`.

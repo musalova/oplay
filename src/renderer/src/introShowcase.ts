@@ -9,11 +9,31 @@ export const INTRO_PREF_KEY = 'mh-startup-showcase';
 // assets/ dalle sorgenti uniche resources/showcase/oplay-showcase*.mp4
 // (16:9 landscape/desktop, 9:16 portrait telefono).
 export const INTRO_POSTER_SRC = './logo-trasparente.png';
-// Il video dura 10s: tetto di sicurezza oltre la durata, come il desktop.
-export const INTRO_TIMEOUT_MS = 12_000;
-// Se il video non parte (codec/autoplay negato/asset assente) resta il logo
-// statico del boot splash per un attimo, poi l'app si rivela comunque.
+// Il video dura 10s ed È la schermata di caricamento iniziale: resta
+// finché l'app è davvero funzionante (Home renderizzata + stato essenziale
+// noto). Se il caricamento dura più del video, il video riparte in loop
+// con stato "Caricamento…" — niente buchi, niente vecchia schermata.
+// Tetto onesto anti-blocco: oltre, si rivela comunque lo stato dell'app
+// (banner offline/errore spiegano), mai intro infinita.
+export const INTRO_READY_TIMEOUT_MS = 30_000;
+// Se il video non parte (codec/autoplay negato/asset assente) resta il
+// poster logo come loading screen finché l'app è pronta.
 export const INTRO_FALLBACK_MS = 1_600;
+
+export interface IntroGate {
+  appReady: boolean;
+  videoDone: boolean;
+  skipRequested: boolean;
+  timedOut?: boolean;
+}
+
+// Reveal solo a app pronta E (video completato O skip esplicito). Skip
+// prima che l'app sia pronta NON rivela una Home a metà: l'overlay resta
+// come loading screen con stato chiaro finché appReady. Se l'app è pronta
+// prima, il video completa la presentazione (o l'utente salta).
+export function shouldRevealIntro(g: IntroGate): boolean {
+  return !!g.timedOut || (g.appReady && (g.videoDone || g.skipRequested));
+}
 
 export type IntroPlatform = 'desktop' | 'remote';
 export type IntroOrientation = 'portrait' | 'landscape';

@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { isRemote, hasRemoteConf, needsProfilePick, isStandalone, ensureDeviceToken, redeemPairParam } from './remote';
 import { syncPrefs } from './persist';
-import { dismissSplash, failBoot, setBootStage, startIntroShowcase } from './bootSplash';
+import { markAppReady, failBoot, setBootStage } from './bootSplash';
 import './index.css';
 
 // Bootstrap: su telefono (no preload Electron) servono host+token del PC —
@@ -11,9 +11,8 @@ import './index.css';
 // needsProfilePick: il pairing è valido ma il profilo salvato è stato
 // eliminato sul PC — ConnectGate mostra solo la scelta "chi sei?".
 const remote = isRemote();
-// Intro showcase a ogni avvio telefono/web: parte subito, l'app si prepara
-// sotto (boot() non la aspetta). Desktop: no-op, splash nativo Electron.
-startIntroShowcase();
+// Intro showcase: avviata da introBoot.ts (entry leggera caricata prima di
+// questa in index.html), l'app si prepara sotto senza aspettarla.
 
 async function boot(): Promise<void> {
   // QR aperto nel browser: ?pair=<codice monouso> va riscattato PRIMA del
@@ -56,7 +55,7 @@ async function boot(): Promise<void> {
       <RootErrorBoundary>
         <Entry />
       </RootErrorBoundary>
-      <BootReady />
+      {needsPairing ? <BootReady /> : null}
     </React.StrictMode>,
   );
 }
@@ -74,8 +73,10 @@ if (remote && location.protocol.startsWith('http') && 'serviceWorker' in navigat
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
-// Splash: resta visibile fino al primo commit React, poi fade-out senza attese artificiali
+// Pairing: la ConnectGate È lo stato funzionante/onesto (manca il
+// collegamento) — ready al primo commit. App normale: ready lo segnala
+// App a Home renderizzata + essenziali settled, l'intro resta loading.
 function BootReady() {
-  React.useEffect(() => { dismissSplash(); }, []);
+  React.useEffect(() => { markAppReady(); }, []);
   return null;
 }

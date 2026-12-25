@@ -22,18 +22,28 @@
     <meta name="referrer" content="no-referrer" />
     <title>OPLAY</title>
     <style>
+      html, body { margin: 0; background: #090e10; }
       #splash {
         position: fixed; inset: 0; z-index: 9999; box-sizing: border-box; padding: 24px;
-        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-        background: radial-gradient(ellipse at 50% 38%, var(--color-panel2, #17302e), transparent 65%), var(--color-bg, #090e10);
+        display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 14px;
+        /* Logo centrato esattamente come il poster intro: niente salto
+           verticale quando l'overlay video sostituisce il boot splash. */
+        padding-top: calc(50vh - min(22vw, 95px)); padding-top: calc(50dvh - min(22vw, 95px));
+        background: var(--color-bg, #090e10);
         color: var(--color-txt, #f2f6f5); font-family: 'Inter Variable', 'Segoe UI', system-ui, sans-serif; text-align: center;
         transition: opacity .3s ease;
       }
       #splash.out { opacity: 0; pointer-events: none; }
-      #splash .boot-mark { position: relative; width: 132px; height: 132px; display: grid; place-items: center; margin-bottom: 10px; }
-      #splash .boot-mark::before, #splash .boot-mark::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--color-line, #2c3c40); }
-      #splash .boot-mark::after { border-color: transparent; border-top-color: var(--color-accent, #79e2cb); animation: boot-orbit 5s linear infinite; }
-      #splash .logo { filter: drop-shadow(0 12px 32px #0005); }
+      /* Primo frame = poster dell'intro: solo logo nuovo centrato, stessa
+         misura del poster video (min(44vw,190px)), stesso fondo. Nome,
+         barra e stato compaiono solo se il boot dura (o in errore): prima
+         del video non deve vedersi la vecchia schermata di caricamento. */
+      #splash .boot-mark { position: relative; width: min(44vw, 190px); height: min(44vw, 190px); display: grid; place-items: center; }
+      #splash .logo { width: 100%; height: 100%; filter: drop-shadow(0 12px 32px #0008); }
+      #splash .name, #splash .tagline, #splash .bar, #boot-status { opacity: 0; animation: boot-reveal .4s ease 1.4s forwards; }
+      #splash[data-state='error'] .name, #splash[data-state='error'] .tagline,
+      #splash[data-state='error'] #boot-status { opacity: 1; animation: none; }
+      @keyframes boot-reveal { to { opacity: 1; } }
       #splash .name { font-size: 28px; font-weight: 650; letter-spacing: -1px; }
       #splash .name b { color: var(--color-accent, #79e2cb); font-weight: 650; }
       #splash .tagline { color: var(--color-dim, #a5b7b7); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; }
@@ -46,33 +56,37 @@
       #splash .boot-retry:hover, #splash .boot-retry:focus-visible { border-color: var(--color-accent, #79e2cb); outline: 2px solid var(--color-accent, #79e2cb); outline-offset: 3px; }
       #splash[data-state='error'] .boot-help { visibility: visible; animation: none; }
       #splash[data-state='error'] .bar { visibility: hidden; }
-      #splash[data-state='error'] .boot-mark::after { animation: none; border-top-color: var(--color-accent2, #efb18a); }
-      @keyframes boot-orbit { to { transform: rotate(360deg); } }
       @keyframes boot-help { to { visibility: visible; } }
       @keyframes splash-bar { 0% { transform: translateX(-110%); } 100% { transform: translateX(400%); } }
-      @media (max-height: 540px) { #splash { gap: 8px; padding-bottom: 88px; } #splash .boot-mark { width: 80px; height: 80px; margin: 0; } #splash .logo { width: 56px; height: 56px; } #splash .bar { margin-top: 8px; } #splash .boot-help { bottom: 12px; } }
+      @media (max-height: 540px) { #splash { gap: 8px; padding-bottom: 88px; padding-top: calc(50vh - min(15vh, 75px)); padding-top: calc(50dvh - min(15vh, 75px)); } #splash .boot-mark { width: min(30vh, 150px); height: min(30vh, 150px); } #splash .bar { margin-top: 8px; } #splash .boot-help { bottom: 12px; } }
       /* Intro showcase telefono/web: portrait = video verticale 9:16
          fullscreen (cover, logo/testo centrali mai tagliati, niente bande);
          landscape = video 16:9 intero (contain). Safe-area rispettata;
          poster logo finché il primo frame non parte e come fallback. */
-      #intro-showcase { position: fixed; inset: 0; z-index: 10000; background: radial-gradient(ellipse at 50% 42%, #17302e, transparent 68%), #090e10; transition: opacity .3s ease; }
+      #intro-showcase { position: fixed; inset: 0; z-index: 10000; background: #090e10; transition: opacity .3s ease; }
       #intro-showcase.out { opacity: 0; pointer-events: none; }
-      /* Poster = backdrop ambientale sfocato: riempie le barre del contain
-         in portrait con la luce del logo, senza tagliare il video. */
-      #intro-showcase .intro-poster { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; transform: translate(-50%, -50%); filter: blur(70px) saturate(1.3); opacity: .30; }
+      /* Poster = stesso primo frame del boot splash: logo nuovo centrato
+         min(44vw,190px), MAI enorme/sfocato a tutto schermo. Sparisce
+         appena il video parte (classe .playing). */
+      #intro-showcase .intro-poster { position: absolute; left: 50%; top: 50%; width: min(44vw, 190px); height: min(44vw, 190px); transform: translate(-50%, -50%); filter: drop-shadow(0 12px 32px #0008); }
+      #intro-showcase.playing .intro-poster { opacity: 0; }
       #intro-showcase .intro-video { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); object-fit: contain; background: transparent; }
       #intro-showcase[data-orientation="portrait"] .intro-video { padding: 0; object-fit: cover; object-position: center; }
-      /* Fallback senza video: poster nitido e centrato, non backdrop. */
-      #intro-showcase.fallback .intro-poster { width: min(44vw, 190px); height: min(44vw, 190px); filter: drop-shadow(0 12px 32px #0008); opacity: 1; }
+      /* Fallback senza video: resta il poster centrato. */
+      #intro-showcase.fallback .intro-poster { opacity: 1; }
       #intro-showcase .intro-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); min-width: 76px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #ffffff3d; background: #090e10b8; color: #f2f6f5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
       #intro-showcase .intro-skip:focus-visible { outline: 2px solid var(--color-accent, #79e2cb); outline-offset: 3px; }
+      /* Video = loading screen: se il caricamento supera il video (loop)
+         o l'utente salta prima che l'app sia pronta, stato esplicito. */
+      #intro-showcase .intro-status { position: absolute; left: 50%; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px); transform: translateX(-50%); color: #f2f6f5; font-size: 13px; font-weight: 600; text-shadow: 0 1px 8px #000; opacity: 0; }
+      #intro-showcase.loading .intro-status { opacity: 1; }
       @media (prefers-reduced-motion: reduce) { #intro-showcase { transition: none; } }
-      @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none !important; transition: none !important; } #splash .boot-mark::after { animation: none !important; } #splash .boot-help { visibility: visible; } }
+      @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none !important; transition: none !important; } #splash .name, #splash .tagline, #splash .bar, #boot-status { opacity: 1; } #splash .boot-help { visibility: visible; } }
     </style>
   </head>
   <body>
     <div id="splash" aria-label="Avvio di OPLAY">
-      <div class="boot-mark" aria-hidden="true"><img class="logo" src="./logo-trasparente.png" width="96" height="96" alt="" /></div>
+      <div class="boot-mark" aria-hidden="true"><img class="logo" src="./logo-trasparente.png" width="190" height="190" alt="" /></div>
       <div class="name">O<b>PLAY</b></div>
       <div class="tagline">Musica, a modo tuo.</div>
       <div class="bar" aria-hidden="true"><i></i></div>
@@ -84,6 +98,9 @@
       <noscript>Per aprire OPLAY è necessario abilitare JavaScript.</noscript>
     </div>
     <div id="root"></div>
+    <!-- Intro prima di React: entry leggera (niente grafo App) così il
+         video parte subito dopo il primo frame poster, senza flash. -->
+    <script type="module" src="/src/introBoot.ts"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

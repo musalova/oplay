@@ -11,6 +11,7 @@ import { syncPrefs, usePersistedState } from './persist';
 import { MOTION_KEY } from './appearance';
 import { initNativeMedia, crashResume } from './nativeMedia';
 import { handleBack } from './backStack';
+import { markAppReady } from './bootSplash';
 import Sidebar from './components/Sidebar';
 import PlayerBar from './components/PlayerBar';
 import UpdateCard from './components/UpdateCard';
@@ -128,10 +129,12 @@ export default function App() {
     // Profilo attivo: il server lo sa già (header X-MH-User su remoto,
     // settings.currentUser su desktop) — qui lo specchiamo per la UI e
     // per il filtro delle preferenze live
-    void api().users.current().then((id) => { setLocalUserId(id); useApp.setState({ currentUser: id }); }).catch(() => {});
-    void useApp.getState().loadUsers();
-    void loadSettings();
-    void loadLibrary().then(() => {
+    const essential: Promise<unknown>[] = [
+      api().users.current().then((id) => { setLocalUserId(id); useApp.setState({ currentUser: id }); }).catch(() => {}),
+      useApp.getState().loadUsers().catch(() => {}),
+      loadSettings().catch(() => {}),
+    ];
+    const libraryReady = loadLibrary().then(() => {
       // "Aggiungi al CD" su download partiti prima dell'ultimo riavvio:
       // pendingCd è persistito — chi era in coda e ora è in libreria entra
       const s = useApp.getState();
@@ -140,6 +143,15 @@ export default function App() {
         if (lib) { s.pendingCd.delete(vid); s.addToCd(lib, true); }
       }
     }).catch(() => {});
+    essential.push(libraryReady);
+    // Intro = loading screen: ready solo a Home renderizzata (chunk Home
+    // risolto, schermata iniziale sempre Home) + stato essenziale noto
+    // (profilo/settings/libreria settled). Tetto onesto 12s: PC spento o
+    // rete lenta non tengono l'intro appesa — si rivela con banner offline.
+    void Promise.race([
+      Promise.allSettled([...essential, import('./screens/Home')]),
+      new Promise((r) => setTimeout(r, 12_000)),
+    ]).then(() => requestAnimationFrame(() => requestAnimationFrame(() => markAppReady())));
     void useApp.getState().phoneInit(); // brani scaricati sul telefono (offline)
     void useApp.getState().loadRemoteLikes();
     // Prepara il client YouTube diretto in idle: la riproduzione è direct-first
@@ -357,6 +369,15 @@ export default function App() {
       return useApp.getState().navBack();
     };
     return () => { delete window.__mhBack; };
+  }, []);
+
+  // Riapertura desktop da tray/icona/second-instance: il main dispatcha
+  // questo evento prima del reveal — prima pagina sempre Home, mai
+  // l'ultima vista. (Apertura normale: screen iniziale già 'home'.)
+  useEffect(() => {
+    const onOpenHome = () => useApp.getState().nav('home');
+    window.addEventListener('oplay:open-home', onOpenHome);
+    return () => window.removeEventListener('oplay:open-home', onOpenHome);
   }, []);
 
   // Tasti multimediali hardware (anche con finestra in background)

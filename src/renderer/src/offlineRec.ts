@@ -2,7 +2,7 @@ import { STATIONS } from '../../shared/types';
 import type { LibraryTrack, RemoteLike, SuggestedTrack, TrackRef, TrendItem } from '../../shared/types';
 import { myUserId } from './remote';
 import { localTaste, mergeTaste, localSkipKeys, trackBaseKey, localAffinity, localContextBoosts, localCooc, localRecent } from './localData';
-import { normText, normTag, trackKey, trackLooseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
+import { normText, normTag, tagsCollide, trackKey, trackLooseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
 import { spillGenreOf, gcGet, gcHas, gcSet } from './spillGenres';
 
 // Approssimazioni locali delle funzioni "taste" che normalmente calcola il PC
@@ -75,14 +75,19 @@ export const JUNK_TAGS = new Set([
   'seen live', 'favorites', 'favourite', 'favorite', 'love', 'hate', 'my favorite',
   'male vocalists', 'female vocalists', 'all', 'misc', 'other', 'various',
 ]);
-// Filtra una lista di tag/generi: fuori la spazzatura e i duplicati
-// case-insensitive ("Pop" e "pop" non devono apparire due volte).
+// Filtra una lista di tag/generi: fuori la spazzatura e i duplicati.
+// Due livelli di dedup: esatta (case/separatori — "Hip-Hop" = "hip hop")
+// e per collisione (stessa semantica di tagsCollide del motore: un tag che
+// ne contiene un altro è lo stesso genere — "Hip-Hop/rap" e "Hip-Hop" non
+// devono diventare due chip). I chiamanti passano la lista in ordine di
+// peso: in caso di collisione sopravvive la variante più forte.
 export function cleanTags(values: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const v of values) {
-    const k = normText(v);
+    const k = normTag(v);
     if (!k || JUNK_TAGS.has(k) || seen.has(k)) continue;
+    if (out.some((kept) => tagsCollide(kept, v))) continue;
     seen.add(k); out.push(v);
   }
   return out;

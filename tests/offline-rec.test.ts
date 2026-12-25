@@ -142,3 +142,20 @@ describe('cache scalette (mh-auto-cache)', () => {
     expect(cachedAuto('st:per-te')).toBeNull(); // node env: niente localStorage
   });
 });
+
+describe('cleanTags — dedupe generi per i chip', () => {
+  it('unisce separatori diversi dello stesso genere', async () => {
+    const { cleanTags } = await import('../src/renderer/src/offlineRec');
+    expect(cleanTags(['Hip-Hop', 'hip hop', 'Pop'])).toEqual(['Hip-Hop', 'Pop']);
+  });
+  it('unisce varianti contenute: "Hip-Hop/rap" e "Hip-Hop" sono lo stesso chip', async () => {
+    const { cleanTags } = await import('../src/renderer/src/offlineRec');
+    // il primo (più forte nel peso) sopravvive, la variante contenuta sparisce
+    expect(cleanTags(['Hip-Hop', 'Hip-Hop/rap', 'Techno'])).toEqual(['Hip-Hop', 'Techno']);
+    expect(cleanTags(['Hip-Hop/rap', 'Hip-Hop', 'Techno'])).toEqual(['Hip-Hop/rap', 'Techno']);
+  });
+  it('non unisce generi davvero distinti', async () => {
+    const { cleanTags } = await import('../src/renderer/src/offlineRec');
+    expect(cleanTags(['Techno', 'House', 'Trance'])).toEqual(['Techno', 'House', 'Trance']);
+  });
+});

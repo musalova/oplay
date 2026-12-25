@@ -365,6 +365,14 @@ export async function launchElectron({
     main,
     ...(debugPort ? [`--remote-debugging-port=${port}`] : []),
     ...(userDataDir ? [`--user-data-dir=${userDataDir}`] : []),
+    // La finestra dell'audit non riceve mai il focus del sistema operativo:
+    // senza queste flag Chromium la strozza — rAF a ~2fps, animazioni
+    // framer-motion quantizzate sui tick radi (una transizione da 0.4s
+    // misurata in 1.5-2s), timer rallentati. Ogni misura temporale degli
+    // audit diventerebbe artefatto del harness invece che verità.
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling',
     ...extraArgs,
   ];
   const proc = spawn(bin, args, { env: fullEnv, stdio, cwd: root });
@@ -374,6 +382,9 @@ export async function launchElectron({
     try {
       cdp = await connectCdp({ port, timeoutMs, pageMatch, defaultTimeoutMs });
       await persistDebugFlag(cdp);
+      // Anche con le flag la pagina resta inattiva: portarla in primo piano
+      // completa il quadro (hasFocus, compositing a piena velocità).
+      await cdp.send('Page.bringToFront').catch(() => {});
     } catch (e) {
       try { proc.kill('SIGKILL'); } catch { /* già morto */ }
       throw e;

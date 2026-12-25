@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { isRemote, hasRemoteConf, needsProfilePick, isStandalone, ensureDeviceToken, redeemPairParam } from './remote';
 import { syncPrefs } from './persist';
-import { dismissSplash, failBoot, setBootStage } from './bootSplash';
+import { dismissSplash, failBoot, setBootStage, startIntroShowcase } from './bootSplash';
 import './index.css';
 
 // Bootstrap: su telefono (no preload Electron) servono host+token del PC —
@@ -11,6 +11,9 @@ import './index.css';
 // needsProfilePick: il pairing è valido ma il profilo salvato è stato
 // eliminato sul PC — ConnectGate mostra solo la scelta "chi sei?".
 const remote = isRemote();
+// Intro showcase a ogni avvio telefono/web: parte subito, l'app si prepara
+// sotto (boot() non la aspetta). Desktop: no-op, splash nativo Electron.
+startIntroShowcase();
 
 async function boot(): Promise<void> {
   // QR aperto nel browser: ?pair=<codice monouso> va riscattato PRIMA del

@@ -51,6 +51,21 @@
       @keyframes boot-help { to { visibility: visible; } }
       @keyframes splash-bar { 0% { transform: translateX(-110%); } 100% { transform: translateX(400%); } }
       @media (max-height: 540px) { #splash { gap: 8px; padding-bottom: 88px; } #splash .boot-mark { width: 80px; height: 80px; margin: 0; } #splash .logo { width: 56px; height: 56px; } #splash .bar { margin-top: 8px; } #splash .boot-help { bottom: 12px; } }
+      /* Intro showcase telefono/web: video 16:9 intero (contain, mai tagli
+         a logo/testo) centrato su fondo scuro, safe-area rispettata in
+         portrait e landscape; poster logo finché il primo frame non parte
+         e come fallback se il video non è riproducibile. */
+      #intro-showcase { position: fixed; inset: 0; z-index: 10000; background: radial-gradient(ellipse at 50% 42%, #17302e, transparent 68%), #090e10; transition: opacity .3s ease; }
+      #intro-showcase.out { opacity: 0; pointer-events: none; }
+      /* Poster = backdrop ambientale sfocato: riempie le barre del contain
+         in portrait con la luce del logo, senza tagliare il video. */
+      #intro-showcase .intro-poster { position: absolute; left: 50%; top: 50%; width: 150vmax; height: 150vmax; transform: translate(-50%, -50%); filter: blur(70px) saturate(1.3); opacity: .30; }
+      #intro-showcase .intro-video { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); object-fit: contain; background: transparent; }
+      /* Fallback senza video: poster nitido e centrato, non backdrop. */
+      #intro-showcase.fallback .intro-poster { width: min(44vw, 190px); height: min(44vw, 190px); filter: drop-shadow(0 12px 32px #0008); opacity: 1; }
+      #intro-showcase .intro-skip { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); min-width: 76px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid #ffffff3d; background: #090e10b8; color: #f2f6f5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+      #intro-showcase .intro-skip:focus-visible { outline: 2px solid var(--color-accent, #79e2cb); outline-offset: 3px; }
+      @media (prefers-reduced-motion: reduce) { #intro-showcase { transition: none; } }
       @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none !important; transition: none !important; } #splash .boot-mark::after { animation: none !important; } #splash .boot-help { visibility: visible; } }
     </style>
   </head>

@@ -15,6 +15,7 @@ import { report } from './services/telemetry';
 import { serveUpdateRoutes } from './update';
 import { sanitizeRemoteSettings, safeUploadName, redactRemoteSettings, remoteChannelLevel, canRemoteCall, corsOriginAllowed, pairRequestAllowed } from './remoteGuards';
 import { validateChannelArgs, isVideoId } from './validate';
+import { parseByteRange } from './staticRange';
 import { feedUrl, appVersion } from './services/appUpdate';
 import { openPairingWindow, pairingOpenLeft, tryPair, mintPairCode, PAIR_CODE_TTL_MS } from './pairing';
 import { startDiscovery, stopDiscovery } from './discovery';
@@ -43,7 +44,7 @@ const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
-  '.json': 'application/json', '.map': 'application/json',
+  '.json': 'application/json', '.map': 'application/json', '.mp4': 'video/mp4',
 };
 
 // Client SSE → profilo: null = token condiviso del PC (admin, vede tutti i
@@ -246,11 +247,34 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
   // Stream, non readFileSync: le letture sincrone bloccano l'event loop —
   // sotto carico (UI + media + SSE insieme) congelavano tutto il server.
   const immutable = /[/\\]assets[/\\]/.test(file);
-  res.writeHead(200, {
+  const size = statSync(file).size;
+  const headers: Record<string, string> = {
     'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',
     'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-    'Content-Length': statSync(file).size,
-  });
+    'Accept-Ranges': 'bytes',
+  };
+  // Range (video intro mp4): iOS/Safari esige 206 + Content-Range.
+  const range = parseByteRange(req.headers.range, size);
+  if (range === 'invalid') {
+    res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}` });
+    res.end();
+    return;
+  }
+  if (range) {
+    res.writeHead(206, {
+      ...headers,
+      'Content-Range': `bytes ${range.start}-${range.end}/${size}`,
+      'Content-Length': String(range.end - range.start + 1),
+    });
+    if (req.method === 'HEAD') { res.end(); return; }
+    const s = createReadStream(file, range);
+    res.on('close', () => { try { s.destroy(); } catch { /* */ } });
+    s.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });
+    s.pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': String(size) });
+  if (req.method === 'HEAD') { res.end(); return; }
   const s = createReadStream(file);
   res.on('close', () => { try { s.destroy(); } catch { /* */ } });
   s.on('error', () => { if (!res.headersSent) res.writeHead(500); res.end(); });

@@ -17,6 +17,7 @@ import { ACCENTS, ACCENT_KEY, MOTION_KEY, applyAppearance, type AccentId } from 
 import { displayTag } from '../../../shared/taste';
 import type { Settings, IssueStats, AppInfo, MhDevice } from '../../../shared/types';
 import { settingsForLocalCache } from '../../../shared/types';
+import { introShowcaseEnabled, setIntroShowcaseEnabled } from '../introShowcase';
 
 // Etichette leggibili per i tipi di evento della telemetria
 const KIND_LABEL: Record<string, string> = {
@@ -389,6 +390,17 @@ function DevicesList() {
         scollegarli, o ri-accoppiali per fargli avere un token proprio.
       </div>
     </div>
+  );
+}
+
+// Intro showcase sul telefono/web: opt-out del DISPOSITIVO (localStorage),
+// indipendente dal setting desktop sul PC. Default on: video a ogni avvio.
+function IntroShowcaseRow() {
+  const [on, setOn] = useState(() => introShowcaseEnabled());
+  return (
+    <Row label="Video di presentazione all'avvio" sub="Showcase con il logo OPLAY a ogni apertura su questo dispositivo: tocca per saltarlo">
+      <Toggle label="Video di presentazione all'avvio" v={on} onChange={(v) => { setOn(v); setIntroShowcaseEnabled(v); }} />
+    </Row>
   );
 }
 
@@ -943,11 +955,11 @@ export default function Settings() {
         <Row label="Aggiorna yt-dlp automaticamente" sub="YouTube cambia spesso: il motore di download si tiene aggiornato da solo">
           <Toggle label="Aggiorna yt-dlp automaticamente" v={s.autoUpdateTools} onChange={(v) => save({ autoUpdateTools: v })} />
         </Row>
-        {!isRemote() && (
-          <Row label="Video di presentazione all'avvio" sub="Showcase con il logo OPLAY all'apertura sul PC: clicca o premi un tasto per saltarlo">
+        {!isRemote() ? (
+          <Row label="Video di presentazione all'avvio" sub="Showcase con il logo OPLAY a ogni apertura sul PC: clicca o premi un tasto per saltarlo">
             <Toggle label="Video di presentazione all'avvio" v={s.startupShowcase !== false} onChange={(v) => save({ startupShowcase: v })} />
           </Row>
-        )}
+        ) : <IntroShowcaseRow />}
         {!isRemote() && (
           <Row label="Avvia con Windows" sub="Il telefono trova sempre il PC: OPLAY parte da solo all'accensione">
             <Toggle label="Avvia con Windows" v={s.autostart !== false} onChange={(v) => save({ autostart: v })} />

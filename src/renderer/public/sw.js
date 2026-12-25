@@ -2,7 +2,7 @@
 // la shell dell'app. API e media vanno SEMPRE in rete (il PC è la fonte).
 // index.html è NETWORK-FIRST: se restasse cache-first un aggiornamento
 // dell'app servirebbe per sempre la vecchia shell con asset hashati spariti.
-const CACHE = 'mh-shell-v5';
+const CACHE = 'mh-shell-v6';
 
 // ---- Proxy /__pc/* verso il PC pairato ----
 // Media (<audio>/<img>) ed EventSource non possono portare header custom: il
@@ -197,6 +197,9 @@ self.addEventListener('fetch', (e) => {
   // (un giro su /download avvelenava il boot offline dell'app intera).
   if (u.pathname.startsWith('/download') || u.pathname.startsWith('/guida') || u.pathname.startsWith('/dl')) return;
   if (e.request.method !== 'GET') return;
+  // Range media (video intro): mai rispondere da cache con un 200 intero,
+  // iOS esige 206 — lascia fare alla rete/cache HTTP immutable.
+  if (e.request.headers.has('range')) return;
 
   // Navigazioni: prima la rete (shell sempre fresca), poi la cache se offline.
   // La cache come shell solo per la root vera: la fallback SPA risponde
@@ -218,7 +221,7 @@ self.addEventListener('fetch', (e) => {
   // ("Unexpected token <") invece di un fallimento diagnostico.
   e.respondWith(
     caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res.ok && (u.pathname.endsWith('.js') || u.pathname.endsWith('.css') || u.pathname.endsWith('.woff2'))) {
+      if (res.ok && (u.pathname.endsWith('.js') || u.pathname.endsWith('.css') || u.pathname.endsWith('.woff2') || u.pathname.endsWith('.mp4'))) {
         const copy = res.clone();
         e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {}));
       }

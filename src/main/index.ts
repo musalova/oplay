@@ -159,8 +159,13 @@ function showStartupShowcase(onDone: () => void): boolean {
   const dir = showcaseDir();
   const page = join(dir, 'splash.html');
   const video = join(dir, 'oplay-showcase.mp4');
+  // Audit CDP: niente showcase — la finestra principale nascosta dietro lo
+  // splash (fino a 12s) viene strozzata da Chromium (rAF ~2fps) e ogni
+  // misura temporale dell'audit diventa artefatto. Stesso segnale dei
+  // debug globals: nessun utente reale lancia con --remote-debugging-port.
+  const underAudit = process.argv.some((a) => a.startsWith('--remote-debugging-port'));
   if (!shouldShowStartupShowcase({
-    enabled: getSettings().startupShowcase,
+    enabled: underAudit ? false : getSettings().startupShowcase,
     assetExists: existsSync(page) && existsSync(video),
     isMainDesktopLaunch: true,
   })) return false;

@@ -98,17 +98,27 @@
   sono stati eliminati: non erano più eseguibili come-sono.
 
 
-## Logo trasparente e splash showcase desktop
+## Logo trasparente e splash showcase (desktop + telefono/web)
 
 - Logo UI aggiornato trasparente: sorgente `logo/oplay-trasparente.svg`,
   render `src/renderer/public/logo-trasparente.png` usato da `Logo.tsx` e
   splash HTML di boot. Icone launcher/installer/tray restano sul disco scuro
   da `logo/oplay.svg` via `make-icon.mjs`: leggibilità a piccole dimensioni
   e identità APK/installazione invariate.
-- Splash video solo avvio desktop principale: asset in
-  `resources/showcase/` (`splash.html`, `oplay-showcase.mp4`,
-  `logo-trasparente.png`), pacchettizzati via `extraResources` in
-  `showcase/`. Finestra principale nascosta in preparazione parallela;
-  fine video/click/tasto/errore/timeout 12s la rivelano. Setting
-  desktop-only `startupShowcase` (default on) in Impostazioni → Sistema.
-  Android/web mantengono il boot splash HTML, niente video.
+- Splash video a OGNI avvio, una sola intro per piattaforma: desktop =
+  finestra splash Electron da `resources/showcase/` (`splash.html`,
+  `oplay-showcase.mp4`, `logo-trasparente.png`) via `extraResources`,
+  finestra principale nascosta in preparazione parallela, setting PC
+  `startupShowcase` (default on). Telefono/web/iPhone = overlay renderer
+  (`bootSplash.ts` + `introShowcase.ts`, no-op se `window.masterhype`):
+  video importato `?url` dalla STESSA sorgente `resources/showcase/`
+  (Vite lo emette hashato in `assets/`, incluso in APK/web; escluso
+  dall'asar desktop in electron-builder per non duplicarlo), autoplay
+  muto `playsInline`, `object-fit: contain` + safe-area (mai tagli a
+  logo/testo in portrait/landscape), poster/fallback logo, skip
+  tap/tasto/bottone Salta, timeout 12s, opt-out per-dispositivo
+  `mh-startup-showcase` in Impostazioni → Sistema, movimento ridotto =
+  solo boot splash statico. L'app si prepara SOTTO l'intro (pairing/
+  discovery/sync non aspettano): rivelazione a intro finita E primo
+  commit React. Server remoto: MIME `.mp4` + Range 206 sugli statici
+  (iOS esige Content-Range); SW cache-first mp4 solo senza Range.

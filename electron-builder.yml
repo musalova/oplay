@@ -13,6 +13,9 @@ files:
   # intermediates Gradle (classi .class) generano path >260 char in
   # app.asar.unpacked -> il vecchio uninstaller abortiva su atomicRMDir.
   - "!**/node_modules/@capacitor/**"
+  # Il video intro nel renderer serve ad Android/web; sul desktop lo splash
+  # nativo usa la copia extraResources showcase/ — niente duplicato in asar.
+  - "!out/renderer/assets/*.mp4"
 extraResources:
   - from: resources/bin
     to: bin

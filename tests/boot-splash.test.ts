@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissSplash, failBoot, setBootStage } from '../src/renderer/src/bootSplash';
 
 let classes: Set<string>;
-let splash: { dataset: Record<string, string>; classList: { contains: (name: string) => boolean; add: (name: string) => void }; setAttribute: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> };
+let splash: { dataset: Record<string, string>; classList: { contains: (name: string) => boolean; add: (name: string) => void; remove: (name: string) => void }; setAttribute: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> };
 let status: { textContent: string };
 beforeEach(() => {
   vi.useFakeTimers();
   classes = new Set();
-  splash = { dataset: {}, classList: { contains: (name) => classes.has(name), add: (name) => { classes.add(name); } }, setAttribute: vi.fn(), remove: vi.fn() };
+  splash = { dataset: {}, classList: { contains: (name) => classes.has(name), add: (name) => { classes.add(name); }, remove: (name) => { classes.delete(name); } }, setAttribute: vi.fn(), remove: vi.fn() };
   status = { textContent: '' };
   vi.stubGlobal('document', { getElementById: (id: string) => id === 'splash' ? splash : id === 'boot-status' ? status : null });
 });

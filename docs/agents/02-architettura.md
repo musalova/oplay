@@ -97,6 +97,15 @@
   misurare. Sotto tarpit ATTIVO il breaker blocca le generazioni per design
   (pausa a tempo, 10min): un fallimento del test va letto nel log prima di
   concludere regressione.
+- **Meteo YouTube — la gerarchia delle prove**: il degrado ha firme precise
+  in ordine crescente di gravità. (1) tarpitting: search che rispondono ma
+  a 12-18s (timeout/error in massa nel funnel — artefatto di rate, non di
+  codice); (2) BAN IP: HTTP 403 con la pagina "Sorry… automated queries" di
+  Google — la prova regina, zero ambiguità: ogni search grezza fallisce,
+  novita-te/chart passano perché pre-risolte. Il ban si prende dopo giorni
+  di audit intensivi sulla stessa IP e dura ore: un audit rosso in queste
+  condizioni non misura NULLA del codice — aspettare e rilanciare, mai
+  inseguire il codice per un rosso da ban.
 - **Prima misura di produzione (25/12, post-0.7.11/14)**: warming riuscito —
   vid_cache 270→2107 righe (2058 con thumbnail); zero stream-dead dall'update;
   zero station-gen-empty; cache techno rigenerata 34min dopo il publish.

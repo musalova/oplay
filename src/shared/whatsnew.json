@@ -1,4 +1,8 @@
 {
+  "0.7.15": [
+    "I consigli sulla Home si preparano con più garbo: prima l'app faceva troppe richieste tutte insieme a ogni avvio e rischiava di farsi rallentare — ora chiede solo quello che serve, quando serve",
+    "Le stazioni si rinnovano una alla volta dietro le quinte, così trovi musica fresca più spesso"
+  ],
   "0.7.14": [
     "Sul telefono i pulsanti sono più facili da toccare e l'app si usa meglio anche con la tastiera o con un lettore di schermo: ogni comando ha un nome chiaro e le finestre si chiudono con Esc",
     "Nomi dei file più robusti: i brani con titoli strani, emoji o molto lunghi non creano più problemi quando vengono scaricati, caricati dal telefono o masterizzati su CD",

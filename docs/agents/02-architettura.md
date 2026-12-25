@@ -78,6 +78,30 @@
 - **Telemetria generazione**: 'station-gen-empty' segnala ogni generazione
   background a zero brani — prima il fallimento era silenzioso e la cache
   restava stantia senza traccia. Frequenza reale = salute della scoperta.
+- **Coda globale generazioni background (bgGenTail in handlers.ts)**: UNA
+  alla volta. Ogni gentle è seriale cadenzata, ma N gentle concorrenti si
+  SOMMANO verso il profilo di burst (4 stazioni in rigenerazione insieme =
+  ~1 ricerca/s — di nuovo il martello). L'attesa in coda è gratis: la cache
+  serve nel frattempo.
+- **Suggest a ondate adattive (NON tornare al batch unico da 50)**: la shelf
+  Home risolve a ondate da 10 con stop appena `limit` giocabili sono in
+  banca. Il batch unico da 50 a OGNI avvio era il martello quotidiano —
+  misurato in harness a cache fredda: 50 ricerche in ~5s e degrado entro
+  ~90s. Nel caso degrado le ondate convergono al comportamento precedente.
+  NON gentle-zzare il foreground: la shelf è user-facing, la latenza conta.
+- **Verifica gentle end-to-end (scripts/audit-station-gentle.mjs, manuale)**:
+  meccanismo confermato su rete vera — completamenti seriali a +2.5/3.6s,
+  scaletta prodotta (20 brani) nonostante tarpit a metà generazione grazie
+  alle risoluzioni cadenzate già in banca. Trappola di misura: il suggest
+  della Home al boot inquina i log — l'audit attende il silenzio prima di
+  misurare. Sotto tarpit ATTIVO il breaker blocca le generazioni per design
+  (pausa a tempo, 10min): un fallimento del test va letto nel log prima di
+  concludere regressione.
+- **Prima misura di produzione (25/12, post-0.7.11/14)**: warming riuscito —
+  vid_cache 270→2107 righe (2058 con thumbnail); zero stream-dead dall'update;
+  zero station-gen-empty; cache techno rigenerata 34min dopo il publish.
+  Uso natalizio leggero (17 ascolti/gg vs 125 picco): il verdetto sulla
+  rigenerazione continua attende l'uso pieno, ma nessun segnale negativo.
 - **Circuit breaker risoluzioni** (services/resolveHealth.ts): 5 fallimenti
   consecutivi (timeout/errore — un risultato vuoto è comunque una RISPOSTA e
   resetta) → 10min di pausa per i batch di resolveVideoIds. Il martellamento

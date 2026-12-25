@@ -403,9 +403,23 @@ export async function suggest(u: number, limit = 25): Promise<SuggestedTrack[]> 
 
   scored.sort((a, b) => b.score - a.score);
 
-  // Risolvi videoId mancanti per i top candidati (in parallelo)
+  // Risolvi videoId mancanti per i top candidati — a ondate con stop adattivo.
+  // I candidati sono ordinati per score e la shelf serve `limit` giocabili: in
+  // condizioni sane bastano le prime 2-3 ondate da 10. Risolvere sempre tutti e
+  // 50 era il martello del boot (50 ricerche in ~5s a ogni avvio — osservato in
+  // harness su cache fredda, degrado della rete entro ~90s): il suggest gira a
+  // OGNI apertura dell'app ed era il contributore di tarpitting più frequente
+  // dell'uso quotidiano. In caso degrado le ondate continuano fino in fondo:
+  // stesso risultato di prima, nel caso felice metà delle ricerche o meno.
   const top = capPerArtist(scored.filter((s) => s.score >= 0), (s) => s.c.artist).slice(0, limit * 2);
-  await resolveVideoIds(top.map((s) => s.c), limit * 2);
+  {
+    const WAVE = 10;
+    for (let at = 0; at < top.length; at += WAVE) {
+      await resolveVideoIds(top.slice(at, at + WAVE).map((s) => s.c), WAVE);
+      const playable = top.slice(0, at + WAVE).filter((s) => s.c.videoId).length;
+      if (playable >= limit) break;
+    }
+  }
 
   const out: SuggestedTrack[] = [];
   for (const { c, score, tags } of top) {

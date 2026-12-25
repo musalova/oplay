@@ -39,6 +39,7 @@ export const AUDITS = [
   { id: 'lyr-translate', file: 'audit-lyr-translate.mjs', category: 'manuale', timeoutMin: 8, reason: 'rete vera LRCLIB + Google Translate (dichiarato manuale nel suo header)' },
   { id: 'covers', file: 'audit-covers.mjs', category: 'manuale', timeoutMin: 8, reason: 'immagini reali da ytimg/googleusercontent + screenshot da ispezionare' },
   { id: 'station-rotation', file: 'audit-station-rotation.mjs', category: 'manuale', timeoutMin: 10, reason: 'DB reale copiato + generazione stazione da rete vera, attesa rigenerazione fino a 120s; informativo (esce sempre 0, misura da leggere)' },
+  { id: 'station-gentle', file: 'audit-station-gentle.mjs', category: 'manuale', timeoutMin: 10, reason: 'rete YouTube vera + 3-8min di attesa: verifica end-to-end del percorso gentle (cache stantia, cadenza seriale, cache riscritta); sotto tarpit attivo il breaker blocca per design e il test fallisce — leggere il log prima di concludere' },
   { id: 'offline-boot', file: 'audit-offline-boot.mjs', category: 'manuale', timeoutMin: 8, reason: 'Chrome + ricerca YouTube live; informativo (non esce non-zero a fallimento)' },
   { id: 'parity', file: 'audit-parity.mjs', category: 'manuale', timeoutMin: 10, reason: 'Chrome standalone; la parte pairing/drain richiede PC vero (MH_PC/MH_TOKEN)' },
   // --- manuale: verifica visiva / screenshot da ispezionare a occhio ---

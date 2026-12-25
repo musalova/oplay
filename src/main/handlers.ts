@@ -51,6 +51,13 @@ const stationRefreshing = new Set<string>();
 // rapida dell'utente, sempre meglio del riciclo servito).
 const stationEpoch = new Map<string, number>();
 
+// Coda globale delle generazioni in background: UNA alla volta. Ogni gentle è
+// seriale cadenzata, ma N gentle concorrenti si SOMMANO verso il profilo di
+// burst che scatena il tarpitting (4 stazioni in rigenerazione insieme =
+// ~1 ricerca/secondo — di nuovo il martello). L'attesa in coda è gratis:
+// nessuno sta aspettando la scaletta di riserva, e la cache serve nel frattempo.
+let bgGenTail: Promise<unknown> = Promise.resolve();
+
 // Memoria delle scalette servite: tracks_json evolve a { v, tracks, hist }
 // (array legacy letto ancora). Logica pura in services/stationHist.ts —
 // la storia dei brani serviti diventa esclusione alla prossima generazione
@@ -95,7 +102,10 @@ function refreshStationInBackground(u: number, id: string): void {
   // gentle=true: nessuno sta aspettando — la risoluzione seriale cadenzata
   // (~1 ricerca ogni 2-4s) non scatena il tarpitting YouTube che uccideva le
   // generazioni batch (produzione, dic 2026: cache stantia 7+ giorni).
-  stationTracks(u, id, prev, true)
+  // La partenza si accoda alla coda globale: una generazione alla volta.
+  const run = bgGenTail.then(() => stationTracks(u, id, prev, true));
+  bgGenTail = run.then(() => undefined, () => undefined);
+  run
     .then((t) => {
       if (process.env.MH_AUDIT_TAGS) {
         const exN = prev?.length ?? 0;

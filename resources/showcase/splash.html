@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>OPLAY</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090e10}
+  body{display:grid;place-items:center;font-family:'Segoe UI',system-ui,sans-serif;color:#f2f6f5;cursor:pointer}
+  video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+  .fallback{display:grid;place-items:center;gap:14px;text-align:center}
+  .fallback img{width:180px;height:180px}
+  .fallback b{font-size:34px;letter-spacing:-1px}.fallback span{color:#79e2cb}
+  .skip{position:fixed;right:18px;bottom:14px;font-size:12px;color:#ffffffb8;text-shadow:0 1px 8px #000}
+</style>
+</head>
+<body aria-label="Presentazione OPLAY, clicca per saltare">
+  <div class="fallback" aria-hidden="true"><img src="./logo-trasparente.png" alt="" /><b>O<span>PLAY</span></b></div>
+  <video id="showcase" src="./oplay-showcase.mp4" autoplay muted playsinline preload="auto"></video>
+  <div class="skip">Clicca o premi un tasto per saltare</div>
+<script>
+  const done = (why) => { if (!location.hash) location.hash = why; };
+  const video = document.getElementById('showcase');
+  video.addEventListener('ended', () => done('done'));
+  video.addEventListener('error', () => { video.remove(); setTimeout(() => done('fallback'), 1600); }, true);
+  video.play().catch(() => { video.remove(); setTimeout(() => done('fallback'), 1600); });
+  addEventListener('pointerdown', () => done('skip'));
+  addEventListener('keydown', () => done('skip'));
+</script>
+</body>
+</html>

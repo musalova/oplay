@@ -96,3 +96,19 @@
   l'uninstall manuale). Gli archeologici `drive-uninst.ps1` (temp hardcoded),
   `inspect-installer.ps1` e `test-update-running.ps1` (Setup 0.1.0/MasterHype)
   sono stati eliminati: non erano più eseguibili come-sono.
+
+
+## Logo trasparente e splash showcase desktop
+
+- Logo UI aggiornato trasparente: sorgente `logo/oplay-trasparente.svg`,
+  render `src/renderer/public/logo-trasparente.png` usato da `Logo.tsx` e
+  splash HTML di boot. Icone launcher/installer/tray restano sul disco scuro
+  da `logo/oplay.svg` via `make-icon.mjs`: leggibilità a piccole dimensioni
+  e identità APK/installazione invariate.
+- Splash video solo avvio desktop principale: asset in
+  `resources/showcase/` (`splash.html`, `oplay-showcase.mp4`,
+  `logo-trasparente.png`), pacchettizzati via `extraResources` in
+  `showcase/`. Finestra principale nascosta in preparazione parallela;
+  fine video/click/tasto/errore/timeout 12s la rivelano. Setting
+  desktop-only `startupShowcase` (default on) in Impostazioni → Sistema.
+  Android/web mantengono il boot splash HTML, niente video.

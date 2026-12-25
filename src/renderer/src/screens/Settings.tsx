@@ -944,6 +944,11 @@ export default function Settings() {
           <Toggle label="Aggiorna yt-dlp automaticamente" v={s.autoUpdateTools} onChange={(v) => save({ autoUpdateTools: v })} />
         </Row>
         {!isRemote() && (
+          <Row label="Video di presentazione all'avvio" sub="Showcase con il logo OPLAY all'apertura sul PC: clicca o premi un tasto per saltarlo">
+            <Toggle label="Video di presentazione all'avvio" v={s.startupShowcase !== false} onChange={(v) => save({ startupShowcase: v })} />
+          </Row>
+        )}
+        {!isRemote() && (
           <Row label="Avvia con Windows" sub="Il telefono trova sempre il PC: OPLAY parte da solo all'accensione">
             <Toggle label="Avvia con Windows" v={s.autostart !== false} onChange={(v) => save({ autostart: v })} />
           </Row>

@@ -21,6 +21,7 @@ import { statSync, existsSync, renameSync, readdirSync, rmdirSync } from 'fs';
 import { IPC } from '../shared/types';
 import { gsDecode } from '../shared/eqRelay';
 import { rewritePathUnder } from './libMigration';
+import { shouldShowStartupShowcase, splashFinishReason, SPLASH_TIMEOUT_MS } from './splash';
 
 // ============================================================================
 // Migrazione identità MasterHype → OPLAY (una tantum, primo avvio della nuova
@@ -142,8 +143,59 @@ function rebuildTrayMenu(): void {
   ]));
 }
 
-function createWindow(): void {
+
+// Splash showcase desktop: finestra separata senza cornice col video logo.
+// La finestra principale nasce nascosta e si prepara in parallelo; lo splash
+// finisce a fine video, click/tasto (hash dalla pagina), errore asset o
+// timeout — mai un cancello sull'avvio. Solo avvio desktop principale:
+// activate/second-instance/tray mostrano subito la finestra vera.
+let splashWin: BrowserWindow | null = null;
+function showcaseDir(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'showcase')
+    : join(__dirname, '../../resources/showcase');
+}
+function showStartupShowcase(onDone: () => void): boolean {
+  const dir = showcaseDir();
+  const page = join(dir, 'splash.html');
+  const video = join(dir, 'oplay-showcase.mp4');
+  if (!shouldShowStartupShowcase({
+    enabled: getSettings().startupShowcase,
+    assetExists: existsSync(page) && existsSync(video),
+    isMainDesktopLaunch: true,
+  })) return false;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    try { splashWin?.close(); } catch { /* già chiusa */ }
+    splashWin = null;
+    onDone();
+  };
+  const timer = setTimeout(finish, SPLASH_TIMEOUT_MS);
+  splashWin = new BrowserWindow({
+    width: 960, height: 540, frame: false, resizable: false, movable: false,
+    center: true, alwaysOnTop: true, skipTaskbar: true, backgroundColor: '#090e10',
+    title: 'OPLAY', show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  splashWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  splashWin.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('file://')) e.preventDefault();
+  });
+  splashWin.webContents.on('did-navigate-in-page', (_e, url) => {
+    try { if (splashFinishReason(new URL(url).hash)) finish(); } catch { /* */ }
+  });
+  splashWin.once('ready-to-show', () => splashWin?.show());
+  splashWin.on('closed', () => { if (!finished) finish(); });
+  void splashWin.loadFile(page).catch(() => finish());
+  return true;
+}
+
+function createWindow(showInitially = true): void {
   win = new BrowserWindow({
+    show: showInitially,
     width: 1400,
     height: 900,
     minWidth: 1100,
@@ -395,7 +447,9 @@ app.whenReady().then(() => {
     // dell'handler riapplicano lo stesso stato — idempotente.
     send(IPC.settingsEvent, getSettings());
   });
-  createWindow();
+  const revealMain = () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } };
+  const showcaseShown = showStartupShowcase(revealMain);
+  createWindow(!showcaseShown);
   createTray();
   // Download rimasti in coda all'ultima chiusura/aggiornamento: ripartono
   restoreQueue();

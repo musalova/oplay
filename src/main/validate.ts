@@ -69,6 +69,7 @@ export function validateSettingsPatch(patch: unknown): Partial<Settings> {
     }
   }
   put('autoUpdateApp', bool(patch.autoUpdateApp));
+  put('startupShowcase', bool(patch.startupShowcase));
   return out as Partial<Settings>;
 }
 

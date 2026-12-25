@@ -176,7 +176,7 @@ export interface MhDevice {
 export const DESKTOP_ONLY_SETTINGS = [
   'updateUrl', 'autoUpdateApp', 'libraryDir', 'currentUser',
   'remoteEnabled', 'remotePort', 'remoteToken', 'autostart',
-  'keepAwake', // tocca lo stato fisico del PC: un device remoto non decide la sospensione
+  'keepAwake', 'startupShowcase', // tocca lo stato fisico del PC: un device remoto non decide la sospensione
   'spotifyClientId', 'autoUpdateTools', 'burnSpeed',
 ] as const;
 
@@ -216,6 +216,7 @@ export interface Settings {
   currentUser: number;    // profilo attivo sul PC (i dispositivi remoti scelgono il loro)
   updateUrl: string;      // feed pubblico aggiornamenti (EXE + APK) — '' = nessuno
   autoUpdateApp: boolean; // controlla/scarica da solo le nuove versioni dell'app
+  startupShowcase: boolean; // video presentazione all'avvio desktop (saltabile)
 }
 
 // Stato dell'auto-aggiornamento dell'app desktop (electron-updater)

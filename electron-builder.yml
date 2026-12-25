@@ -26,6 +26,12 @@ extraResources:
       - "!ffprobe.exe"
   - from: resources/icon.png
     to: icon.png
+  - from: resources/showcase
+    to: showcase
+    filter:
+      - splash.html
+      - oplay-showcase.mp4
+      - logo-trasparente.png
   # APK Android della stessa release (scritto da `npm run build:android` in
   # build/apk): l'installer lo porta con sé e il server del PC lo distribuisce
   # ai telefoni → aggiornare l'EXE aggiorna in automatico anche l'app.

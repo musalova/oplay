@@ -41,6 +41,7 @@ const defaults = (): Settings => ({
   currentUser: 1,  // profilo attivo sul PC (creato dalla migrazione in db.ts)
   updateUrl: '',   // feed aggiornamenti (EXE + APK): vuoto = DEFAULT_UPDATE_FEED
   autoUpdateApp: true,
+  startupShowcase: true,
 });
 
 // Whitelist sulle chiavi di defaults(): un patch con chiavi arbitrarie (da

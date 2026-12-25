@@ -1,17 +1,16 @@
-// Logo OPLAY — la stessa icona dell'app (src/renderer/public/icon-512.png,
-// generata da scripts/make-icon.mjs dal logo sorgente in logo/).
-// Servita come asset statico: funziona in Electron, APK e client remoto.
-// Il marchio è un vinile: la maschera circolare mostra il disco com'è —
-// la cornice scura attorno è parte del tile e fonde sul fondo dell'app.
+// Logo OPLAY trasparente aggiornato (logo/oplay-trasparente.svg, render in
+// src/renderer/public/logo-trasparente.png): niente disco scuro in UI, dove
+// il fondo dell'app fa già da contrasto. Icone launcher/installer restano
+// sul disco scuro per leggibilità a piccole dimensioni (make-icon.mjs).
 export default function Logo({ size = 26 }: { size?: number }) {
   return (
     <img
-      src="./icon-512.png"
+      src="./logo-trasparente.png"
       width={size}
       height={size}
       alt="OPLAY"
       draggable={false}
-      style={{ borderRadius: '50%', display: 'block', flexShrink: 0 }}
+      style={{ display: 'block', flexShrink: 0 }}
     />
   );
 }

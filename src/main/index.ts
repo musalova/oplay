@@ -441,6 +441,27 @@ function repairLibraryPaths(): void {
   } catch (e) { console.error('[oplay] repairLibraryPaths:', e); }
 }
 
+// Stessa eredità del rebrand per le copertine: la rename di userData
+// (MasterHype → OPLAY) sposta covers/ ma cover_path nel DB è assoluto e
+// restava sul vecchio percorso — misurato: 110/110 copertine morte.
+// Idempotente: riscrive solo se il vecchio file manca e il nuovo esiste.
+function repairCoverPaths(): void {
+  try {
+    const userData = app.getPath('userData');
+    const legacy = join(dirname(userData), 'MasterHype');
+    const db = getDb();
+    const rows = db.prepare('SELECT id, cover_path FROM tracks WHERE cover_path IS NOT NULL').all() as { id: number; cover_path: string }[];
+    const upd = db.prepare('UPDATE tracks SET cover_path = ? WHERE id = ?');
+    let n = 0;
+    for (const r of rows) {
+      if (existsSync(r.cover_path)) continue;
+      const rw = rewritePathUnder(r.cover_path, legacy, userData);
+      if (rw && existsSync(rw)) { upd.run(rw, r.id); n++; }
+    }
+    if (n) console.log(`[oplay] riparati ${n} cover_path di libreria → ${userData}`);
+  } catch (e) { console.error('[oplay] repairCoverPaths:', e); }
+}
+
 // Evita doppie istanze: la seconda porta in primo piano la prima
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -461,6 +482,7 @@ app.whenReady().then(() => {
   initDb();
   runLibraryPathMigration();
   repairLibraryPaths();
+  repairCoverPaths();
   // Il renderer desktop non richiede permessi web (camera/mic/notifiche/geo/
   // USB): il gate di pairing con scanner QR gira solo sul telefono. Negare
   // tutto — superficie in meno se mai caricasse contenuto non previsto.

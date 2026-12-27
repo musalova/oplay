@@ -775,6 +775,9 @@ export const useApp = create<AppState>((set, get) => ({
     // non solo col periodo offline.
     void api().library.cooc().catch(() => {});
     void api().library.contextGrid().catch(() => {});
+    // Conoscenza generi del PC → la derivazione offline legge gli stessi
+    // artisti risolti del PC (centinaia) invece delle decine locali.
+    void api().library.genreKnowledge?.().catch(() => {});
     // cached() in remote.ts serve l'ultima copia vista se il PC è giù;
     // in standalone (mai pairato) arriva null — la base è vuota.
     const likes = await api().library.remoteLikes().catch(() => null);

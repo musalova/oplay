@@ -2,8 +2,8 @@ import { STATIONS } from '../../shared/types';
 import type { LibraryTrack, RemoteLike, SuggestedTrack, TrackRef, TrendItem } from '../../shared/types';
 import { myUserId } from './remote';
 import { localTaste, mergeTaste, localSkipKeys, trackBaseKey, localAffinity, localContextBoosts, localCooc, localRecent } from './localData';
-import { normText, normTag, tagsCollide, trackKey, trackLooseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
-import { spillGenreOf, gcGet, gcHas, gcSet } from './spillGenres';
+import { TAG_SPILL, genreKey, isJunkTag, collabParts, pickArtistMatch, normText, trackKey, trackLooseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, isPlaceholderArtist, isSeasonalTitle, flowOrder } from '../../shared/taste';
+import { spillGenreOf, spillTagsOf, gcGet, gcHas, gcSet } from './spillGenres';
 
 // Approssimazioni locali delle funzioni "taste" che normalmente calcola il PC
 // (suggest, autoplaylist, stazioni, radio, trends). Con il PC spento
@@ -69,28 +69,31 @@ export function cacheTrends(items: TrendItem[]): void {
   try { if (items.length) localStorage.setItem(`mh-trends-cache:u${myUserId()}`, JSON.stringify(items)); } catch {}
 }
 
-// Tag Last.fm che non sono generi veri: mai proporli come mix/radio.
-// Unica fonte — Home, Stazioni e Playlist filtravano ciascuna la sua copia.
-export const JUNK_TAGS = new Set([
-  'seen live', 'favorites', 'favourite', 'favorite', 'love', 'hate', 'my favorite',
-  'male vocalists', 'female vocalists', 'all', 'misc', 'other', 'various',
-]);
+// Re-export della fonte unica (shared/taste): la lista vive lì — il wiki di
+// MusicBrainz manda spazzatura misurata in produzione ('amici 23', 'cd'...).
 // Filtra una lista di tag/generi: fuori la spazzatura e i duplicati.
-// Due livelli di dedup: esatta (case/separatori — "Hip-Hop" = "hip hop")
-// e per collisione (stessa semantica di tagsCollide del motore: un tag che
-// ne contiene un altro è lo stesso genere — "Hip-Hop/rap" e "Hip-Hop" non
-// devono diventare due chip). I chiamanti passano la lista in ordine di
-// peso: in caso di collisione sopravvive la variante più forte.
+// I generi composti ("Hip-Hop/rap") valgono per ciascuna parte: non convivono
+// col chip "Hip-Hop". Confronto ESATTO sulle parti, mai per sottostringa
+// (tagsCollide): "trap" contiene "rap" e "deep house" contiene "house", ma
+// sono generi distinti. Lista in ordine di peso: sopravvive il più forte.
 export function cleanTags(values: string[]): string[] {
   const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v of values) {
-    const k = normTag(v);
-    if (!k || JUNK_TAGS.has(k) || seen.has(k)) continue;
-    if (out.some((kept) => tagsCollide(kept, v))) continue;
-    seen.add(k); out.push(v);
-  }
-  return out;
+  return values.filter((v) => {
+    const parts = v.split(/[/;,]/).map(genreKey).filter(Boolean);
+    if (!parts.length || isJunkTag(v) || parts.some((p) => seen.has(p))) return false;
+    parts.forEach((p) => seen.add(p));
+    return true;
+  });
+}
+
+// I generi da mostrare come chip ("i tuoi generi", mix): ordinati per peso,
+// con soglia RELATIVA al genere principale — tre ascolti isolati di nicchia
+// non devono diventare un "tuo genere" accanto a quelli di tutti i giorni, ma
+// un genere minore vero (techno al 4% del peso principale) resta. La soglia
+// assoluta copre i profili piccoli dove l'1% non filtra niente.
+export function topGenres(rows: { value: string; weight: number }[], n: number): string[] {
+  const floor = Math.max(0.3, Math.max(0, ...rows.map((r) => r.weight)) * 0.01);
+  return cleanTags(rows.filter((r) => r.weight > floor).sort((a, b) => b.weight - a.weight).map((r) => r.value)).slice(0, n);
 }
 
 // ---- helpers ----
@@ -189,13 +192,70 @@ const blockedLocal = (t: LocalTaste, artist: string): boolean =>
 // righe 'tag' arrivano dalla copia del PC — entrambe decadono con la stessa
 // formula del PC. I token del genere noto dell'artista (iTunes/MB/ID3 — le
 // STESSE fonti del fallback artistGenreTags del PC) fanno da chiave.
+// Chiavi canoniche (parità PC): 'hip-hop/rap' e 'hip hop' imparati in gesti
+// diversi sono lo stesso genere — i frammenti si sommano invece di diluirsi.
+const sumByGenreKey = (rows: { value: string; weight: number }[]): Map<string, number> => {
+  const m = new Map<string, number>();
+  for (const r of rows) {
+    const k = genreKey(r.value);
+    if (k && !isJunkTag(k)) m.set(k, (m.get(k) ?? 0) + r.weight);
+  }
+  return m;
+};
+
+// Derivazione dei generi dagli artisti — parità col PC (derivedGenreTaste):
+// lo spillover incrementale impara solo se il genere era noto al momento del
+// gesto; gli ascolti fatti a cache fredda non arrivavano mai ai generi. Qui
+// si ricalcola in lettura da ciò che il telefono conosce ORA (esportata per
+// i test di contratto): cache generi
+// condivisa (iTunes/MusicBrainz — spillGenreOf, forma anche 'a|b|c') e genere
+// ID3 della libreria cachata. Il registrato resta dove il derivato non copre.
+export function derivedGenreWeightsOffline(): Map<string, number> {
+  const lib = new Map<string, string>();
+  try {
+    for (const t of JSON.parse(localStorage.getItem(`mh-lib-cache:u${myUserId()}`) ?? '[]') as LibraryTrack[]) {
+      const a = normText(t.artist ?? '');
+      const g = (t.genre ?? '').trim().toLowerCase();
+      if (a && g && !lib.has(a)) lib.set(a, g);
+    }
+  } catch { /* cache assente */ }
+  const tagsOf = (artist: string): string[] => {
+    const merge = (an: string): string[] => {
+      const id3 = lib.get(an);
+      return [...new Set([...spillTagsOf(an), ...(id3 ? [id3] : [])])];
+    };
+    const own = merge(normText(artist));
+    if (own.length) return own;
+    for (const part of collabParts(artist)) {
+      const t = merge(normText(part));
+      if (t.length) return t;
+    }
+    return [];
+  };
+  const out = new Map<string, number>();
+  for (const r of tasteRowsOffline('artist')) {
+    if (!r.weight) continue;
+    const keys = [...new Set(tagsOf(r.value).map(genreKey))].filter((k) => k && !isJunkTag(k)).slice(0, 3);
+    for (const k of keys) out.set(k, (out.get(k) ?? 0) + r.weight * TAG_SPILL);
+  }
+  return out;
+}
+
 function genreTagWeights(): { tagW: Map<string, number>; genreW: Map<string, number>; maxT: number; maxG: number } {
   const tags = tasteRowsOffline('tag');
   const genres = tasteRowsOffline('genre');
+  const tagW = sumByGenreKey(tags);
+  const derived = derivedGenreWeightsOffline();
+  for (const [k, w] of derived) tagW.set(k, w);
+  // Parità col PC (tasteProfile): un segnale conta una volta sola — la chiave
+  // che la derivazione ricostruisce sparisce dal registrato di dimensione
+  // genre, altrimenti lo stesso gesto varrebbe 1.0 + 0.6 nell'affinità.
+  const genreW = sumByGenreKey(genres);
+  for (const k of derived.keys()) genreW.delete(k);
   return {
-    tagW: new Map(tags.map((r) => [normTag(r.value), r.weight])),
-    genreW: new Map(genres.map((r) => [normTag(r.value), r.weight])),
-    maxT: Math.max(1, ...tags.map((r) => Math.abs(r.weight))),
+    tagW,
+    genreW,
+    maxT: Math.max(1, ...[...tagW.values()].map((w) => Math.abs(w))),
     maxG: Math.max(1, ...genres.map((r) => Math.abs(r.weight))),
   };
 }
@@ -206,7 +266,7 @@ function genreTagWeights(): { tagW: Map<string, number>; genreW: Map<string, num
 // Esportata per i test di contratto (è pura).
 export function genreTagAff(w: ReturnType<typeof genreTagWeights>, genreStr: string | null): number {
   if (!genreStr) return 0;
-  const tokens = genreStr.split(/[|/,]/).map((x) => normTag(x)).filter((x) => x.length > 2);
+  const tokens = genreStr.split(/[|,]/).map((x) => genreKey(x)).filter((x) => x.length > 2 && !isJunkTag(x));
   if (!tokens.length) return 0;
   let s = 0;
   for (const nx of tokens) s += (w.tagW.get(nx) ?? 0) + (w.genreW.get(nx) ?? 0) * 0.6;
@@ -260,7 +320,7 @@ function tasteOrder(list: TrackRef[]): TrackRef[] {
       const affS = Math.max(-1, Math.min(1, (aff.get(trackBaseKey(x.artist, x.title)) ?? 0) / 4)) * 0.4;
       // Dimensione genere/tag (0.25 sul PC): il genere noto dell'artista
       // matcha i pesi imparati — una scoperta nel tuo genere batte una fuori.
-      const gAff = genreTagAff(gtw, spillGenreOf(a)) * 0.55;
+      const gAff = genreTagAff(gtw, spillTagsOf(a).join('|') || spillGenreOf(a)) * 0.55;
       // Co-ascolti coi top-artisti: cresce chi condivide le tue sessioni.
       const coS = (cooc.get(a) ?? 0) * 0.35;
       // Accordo fonti + novità come sul PC: proposto da più grafi = segnale;
@@ -523,12 +583,12 @@ async function tasteSeededPool(library: LibraryTrack[], remoteLikes: RemoteLike[
 // valorizzato dai download/tag). Sono i semi dei mix/radio di genere —
 // così "Radio rock" parte da ciò che ascolti davvero, non da "rock hits".
 function genreSeedTracks(genre: string, library: LibraryTrack[]): LibraryTrack[] {
-  const g = normText(genre);
+  const g = genreKey(genre);
   if (!g || g.length < 2) return [];
   return [...library]
     .filter((t) => {
-      const tg = normText(t.genre ?? '');
-      return !!tg && tg.length >= 2 && (tg === g || tg.includes(g) || g.includes(tg));
+      const tk = genreKey(t.genre ?? '');
+      return tk.length >= 2 && (tk === g || tk.includes(g) || g.includes(tk));
     })
     .sort((a, b) => (b.liked ? 5 : 0) + b.playCount - ((a.liked ? 5 : 0) + a.playCount));
 }
@@ -600,8 +660,18 @@ async function itunesGenreOf(artist: string): Promise<string | null> {
       if (!r.ok) { gcSet(ITG_BLOCKED, String(Date.now())); break; }
       const j = (await r.json()) as { results?: { artistName?: string; primaryGenreName?: string }[] };
       const res = j?.results ?? [];
-      const pick = res.find((x) => normText(x.artistName ?? '') === a) ?? res[0];
-      const g = pick?.primaryGenreName ? String(pick.primaryGenreName).toLowerCase() : null;
+      // Solo match esatto (parità PC): il primo risultato a caso assegnava
+      // il genere di un omonimo e restava in cache. Crediti multipli: il
+      // primo artista decide il genere della traccia.
+      const pick = pickArtistMatch(res, artist, (x) => x.artistName);
+      let g = pick?.primaryGenreName ? String(pick.primaryGenreName).toLowerCase() : null;
+      if (!g) {
+        const lead = collabParts(artist)[0];
+        if (lead && normText(lead) !== a) {
+          const sub = await itunesGenreOf(lead).catch(() => null);
+          if (sub) g = sub;
+        }
+      }
       gcSet(a, g);
       return g;
     } catch { /* riprova */ }
@@ -619,9 +689,14 @@ async function mbGenreOf(artist: string): Promise<string | null> {
   try {
     const r = await fetch(`https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(`artist:"${artist}"`)}&fmt=json&limit=1`);
     if (!r.ok) return null;
-    const j = (await r.json()) as { artists?: { name?: string; tags?: { name?: string }[] }[] };
-    const art = (j?.artists ?? []).find((x) => normText(x.name ?? '') === a) ?? j?.artists?.[0];
-    const tags = (art?.tags ?? []).map((t) => String(t.name ?? '').toLowerCase()).filter(Boolean);
+    const j = (await r.json()) as { artists?: { name?: string; country?: string; tags?: { name?: string; count?: number }[] }[] };
+    const art = pickArtistMatch(j?.artists ?? [], artist, (x) => x.name);
+    const tags = (art?.tags ?? [])
+      .filter((t) => (t.count ?? 1) > 0)
+      .sort((x, y) => (y.count ?? 1) - (x.count ?? 1))
+      .map((t) => String(t.name ?? '').toLowerCase())
+      .filter((t) => t && !isJunkTag(t));
+    if (art?.country === 'IT' && !tags.includes('italian')) tags.push('italian');
     const g = tags.length ? tags.join('|') : null;
     gcSet(k, g);
     return g;

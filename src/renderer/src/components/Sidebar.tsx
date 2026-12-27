@@ -6,6 +6,7 @@ import { api } from '../api';
 import { isStandalone } from '../remote';
 import { pushBack } from '../backStack';
 import Logo from './Logo';
+import { CoverImg } from './CoverImg';
 import { useFocusTrap } from './useFocusTrap';
 import type { Playlist } from '../../../shared/types';
 
@@ -148,12 +149,12 @@ function LibrarySection() {
         <span className="flex-1 text-left truncate text-[13px] font-medium">Brani che ti piacciono</span>
       </button>
       {pls.slice(0, 6).map((p) => {
-        const thumb = p.tracks?.find((t) => t.thumbnail)?.thumbnail;
+        const cover = p.tracks?.find((t) => t.thumbnail);
         return (
           <button key={p.id} onClick={() => openPlaylistById(p.id)}
             className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-sm text-dim hover:text-txt hover:bg-panel2/60 transition-colors">
             <span className="w-7 h-7 rounded-lg bg-panel2 border border-line/60 overflow-hidden flex items-center justify-center shrink-0">
-              {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" /> : <ListMusic size={13} />}
+              {cover ? <CoverImg src={cover.thumbnail} trackId={cover.id} videoId={cover.videoId} className="w-full h-full object-cover" icon={<ListMusic size={13} />} /> : <ListMusic size={13} />}
             </span>
             <span className="flex-1 text-left truncate text-[13px]">{p.name}</span>
             <span className="text-[10px] text-dim/70 tabular-nums shrink-0">{p.tracks?.length ?? 0}</span>

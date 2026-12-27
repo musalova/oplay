@@ -1217,11 +1217,12 @@ export default function PlayerBar() {
           className={`transition-colors max-md:min-h-11 max-md:min-w-9 max-md:flex max-md:items-center max-md:justify-center ${eq.enabled && eqOk ? 'text-accent' : 'text-dim hover:text-txt'}`}>
           <SlidersHorizontal size={16} />
         </button>
-        {/* Il muto resta visibile ANCHE su mobile: è l'unico stato che può
-            azzerare l'audio — se non si vede non si può riattivare. Lo slider
-            resta desktop-only: su telefono il cursore è nella vista brano. */}
+        {/* Su mobile il muto compare SOLO quando è attivo: è l'unico stato che
+            può azzerare l'audio — se non si vede non si può riattivare. Da
+            spento lascia spazio al titolo: muto e cursore del volume sono
+            nella vista brano. */}
         <button onClick={() => setMuted(!muted)} aria-label={muted ? 'Riattiva audio' : 'Disattiva audio'} aria-pressed={muted}
-          title={muted ? 'Riattiva audio' : 'Disattiva audio'} className={`hover:text-txt max-md:min-h-11 max-md:min-w-9 max-md:flex max-md:items-center max-md:justify-center ${muted ? 'text-accent' : 'text-dim'}`}>
+          title={muted ? 'Riattiva audio' : 'Disattiva audio'} className={`hover:text-txt max-md:min-h-11 max-md:min-w-9 max-md:items-center max-md:justify-center ${muted ? 'text-accent max-md:flex' : 'text-dim max-md:hidden'}`}>
           {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
         </button>
         <input aria-label="Volume" type="range" min={0} max={1} step={0.05} value={muted ? 0 : player.volume}

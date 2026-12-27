@@ -13,7 +13,7 @@ import StatsView from '../components/StatsView';
 import YearReview from '../components/YearReview';
 import { STATIONS } from '../../../shared/types';
 import type { AppStats, TrackRef, OnboardArtist, SuggestedTrack } from '../../../shared/types';
-import { offlineSuggest, cleanTags } from '../offlineRec';
+import { offlineSuggest, topGenres } from '../offlineRec';
 import { queuePlOp } from '../pendingSync';
 import { junkTrack, displayTag } from '../../../shared/taste';
 
@@ -290,14 +290,13 @@ export default function Home() {
     void api().library.recent(10).then(setRecent).catch(() => {});
     // Tag/generi del profilo per la shelf "I tuoi mix"
     void Promise.all([api().library.taste('tag'), api().library.taste('genre')]).then(([tags, genres]) => {
-      const all = [...tags, ...genres].filter((r) => r.weight > 0.3).sort((a, b) => b.weight - a.weight);
-      setMixTags(cleanTags(all.map((r) => r.value)).slice(0, 6));
+            setMixTags(topGenres([...tags, ...genres], 6));
     }).catch(() => {
       // PC spento: "I tuoi mix" dai generi della libreria cachata
       const count = new Map<string, number>();
       for (const t of useApp.getState().library)
         if (t.genre) count.set(t.genre, (count.get(t.genre) ?? 0) + 1 + (t.liked ? 2 : 0));
-      setMixTags(cleanTags([...count.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g)).slice(0, 6));
+            setMixTags(topGenres([...count.entries()].sort((a, b) => b[1] - a[1]).map(([g, weight]) => ({ value: g, weight })), 6));
     });
   }, [library.length]);
 

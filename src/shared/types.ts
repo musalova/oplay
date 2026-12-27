@@ -488,6 +488,7 @@ export const IPC = {
   libraryAffinity: 'lib:affinity',    // saldi brano decaduti [baseKey, score][]: il telefono ordina preferiti/top come il PC anche offline
   libraryCooc: 'lib:cooc',          // coppie co-ascolto [a,b,n][]: la stazione offline espande con la storia reale
   libraryContextGrid: 'lib:ctxgrid', // griglia oraria grezza [artist,hour,we,n][]: contesto applicato all'ora di lettura
+  libraryGenreKnowledge: 'lib:genreknow', // mappa artista→generi [artist,itunes,mb][]: la derivazione offline del telefono legge la stessa conoscenza del PC
   libraryCover: 'lib:cover',          // copertina come data: URI (MediaImage.src non accetta media://)
   recOnboard: 'rec:onboard',          // artisti proposti per l'onboarding
   uxTrack: 'ux:track',                // uso funzioni (solo locale)

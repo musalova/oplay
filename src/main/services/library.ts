@@ -1,7 +1,7 @@
 import { getDb } from '../db';
 import type { LibraryTrack, Playlist, AppStats, ListenStats, YearReview, RemoteLike, TrackRef } from '../../shared/types';
 import { sanitizeFilename } from '../../shared/filename';
-import { signalWeight, TAG_SPILL, cleanTitle, decayedWeight, SKIP_ANNUL_WINDOW_MS, trackBaseKey, normText, negUnitWeight, negBuried, isPlaceholderArtist } from '../../shared/taste';
+import { genreKey, genreLabel, isJunkTag, collabParts, signalWeight, TAG_SPILL, cleanTitle, decayedWeight, SKIP_ANNUL_WINDOW_MS, trackBaseKey, normText, negUnitWeight, negBuried, isPlaceholderArtist } from '../../shared/taste';
 
 // Re-export di compatibilità: la formula vive in shared/taste.ts (unica fonte
 // PC↔telefono) — backup.ts e gli altri consumatori main non cambiano import.
@@ -290,7 +290,9 @@ function applyArtistSignal(artist: string, weight: number, trackId: number | nul
   const a = artist;
   const d = weight * TAG_SPILL;
   void import('./sources').then((s) => s.artistGenreTags(a))
-    .then((tags) => { for (const t of tags.slice(0, 3)) bumpTaste('tag', t, d, u); })
+    // La spazzatura dei wiki ('seen live', 'amici 23') non entra nel gusto:
+    // filtrata qui alla scrittura E comunque in lettura (tasteProfile).
+    .then((tags) => { for (const t of tags.slice(0, 3)) { if (!isJunkTag(genreKey(t))) bumpTaste('tag', t, d, u); } })
     .catch(() => { /* tag opzionali */ });
   // Il genere ID3 del file resta un segnale proprio (gratuito e offline).
   if (trackId) {
@@ -495,6 +497,72 @@ export function negativeTracks(u: number): { artist: string; title: string }[] {
     .map((c) => ({ artist: c.artist, title: c.title }));
 }
 
+// Conoscenza di genere OGGI nota, per artista: Last.fm se c'è, altrimenti
+// iTunes, altrimenti i tag MusicBrainz, altrimenti il genere ID3 di maggioranza
+// dei file in libreria — la stessa cascata dello spill, ma letta TUTTA dalla
+// cache (mai rete: questa funzione è sul cammino caldo dei gusti). Memoizzata
+// 60s: cambia solo quando il backfill o le stazioni imparano qualcosa di nuovo.
+let genreKnowCache: { at: number; map: Map<string, string[]> } | null = null;
+function genreKnowledge(): Map<string, string[]> {
+  if (genreKnowCache && Date.now() - genreKnowCache.at < 60_000) return genreKnowCache.map;
+  const db = getDb();
+  const map = new Map<string, string[]>();
+  const id3 = buildGenreFallbacks(db).artistGenreOf;
+  const read = <T,>(sql: string): T[] => {
+    try { return db.prepare(sql).all() as T[]; } catch { return []; } // schemi minimi di test
+  };
+  const itunes = new Map(read<{ artist: string; itunes: string | null }>('SELECT artist, itunes FROM artist_genres')
+    .filter((r) => r.itunes).map((r) => [r.artist, r.itunes as string] as const));
+  const mb = new Map(read<{ artist: string; mb: string | null }>('SELECT artist, mb FROM artist_genres')
+    .filter((r) => r.mb).map((r) => [r.artist, (r.mb as string).split('|').filter(Boolean)] as const));
+  const lf = new Map(read<{ artist: string; tags: string }>('SELECT artist, tags FROM artist_tags')
+    .flatMap((r) => { try { return [[normText(r.artist), JSON.parse(r.tags) as string[]] as const]; } catch { return []; } }));
+  for (const a of new Set([...id3.keys(), ...itunes.keys(), ...mb.keys(), ...lf.keys()])) {
+    // UNIONE delle fonti come artistGenreTags: il primario iTunes in testa,
+    // poi la nuvola Last.fm, poi scena/nazionalità MusicBrainz ('italian' —
+    // la prova della stazione italiana, che le altre fonti non garantiscono).
+    // La priorità a Last.fm scartava MB per gli artisti coperti da entrambe:
+    // la derivazione telefono legge già l'unione — qui la parità.
+    const tags = [...new Set([
+      ...itunes.get(a) ? [itunes.get(a)!] : [],
+      ...(lf.get(a) ?? []),
+      ...(mb.get(a) ?? []).slice(0, 4),
+      ...id3.get(a) ? [id3.get(a)!] : [],
+    ])];
+    if (tags.length) map.set(a, tags);
+  }
+  genreKnowCache = { at: Date.now(), map };
+  return map;
+}
+
+// Generi del gusto DERIVATI dagli artisti: peso decaduto dell'artista × spill,
+// distribuito sui suoi generi noti OGGI. Lo spillover incrementale impara solo
+// se il genere è noto nell'istante del gesto: mesi di ascolti fatti prima che
+// la cascata esistesse (o con lookup fallito quel giorno) non arrivavano MAI
+// ai generi — misurato sul profilo reale: 1176 artisti, 1 sola riga genere,
+// 'hip-hop/rap' frammentato in tre chiavi che non si incontrano. Ricalcolando
+// in lettura il profilo si ripara da solo appena il genere si scopre, e i
+// pesi negativi (skip) sottraggono come devono. Cache-only: mai rete qui.
+function derivedGenreTaste(artists: { value: string; weight: number }[]): Map<string, number> {
+  const know = genreKnowledge();
+  const out = new Map<string, number>();
+  const tagsOf = (a: string): string[] => {
+    const own = know.get(normText(a));
+    if (own?.length) return own;
+    for (const part of collabParts(a)) {
+      const t = know.get(normText(part));
+      if (t?.length) return t;
+    }
+    return [];
+  };
+  for (const r of artists) {
+    if (!r.weight) continue;
+    const keys = [...new Set(tagsOf(r.value).map(genreKey))].filter((k) => k && !isJunkTag(k)).slice(0, 3);
+    for (const k of keys) out.set(k, (out.get(k) ?? 0) + r.weight * TAG_SPILL);
+  }
+  return out;
+}
+
 export function tasteProfile(u: number, kind?: string): { kind: string; value: string; weight: number }[] {
   const db = getDb();
   const rows = (kind
@@ -503,9 +571,37 @@ export function tasteProfile(u: number, kind?: string): { kind: string; value: s
   // Decadimento in lettura: il peso memorizzato è ancorato a updated_at —
   // decayedWeight porta a "ora" il residuo non ancora decaduto in scrittura.
   const now = Date.now();
-  return rows
-    .map((r) => ({ kind: r.kind, value: r.value, weight: decayedWeight(r.weight, r.updated_at, now) }))
-    .sort((a, b) => b.weight - a.weight);
+  const decayed = rows
+    .map((r) => ({ kind: r.kind, value: r.value, weight: decayedWeight(r.weight, r.updated_at, now) }));
+  if (kind === 'artist') return decayed.sort((a, b) => b.weight - a.weight);
+  // Tag/generi del gusto: chiavi canoniche ('hip-hop/rap' e 'hip hop' si
+  // incontrano) e il derivato dagli artisti che SOSTITUISCE il registrato —
+  // sommarli conterebbe due volte lo stesso ascolto. INVARIANTE "un segnale
+  // conta una volta sola": la sostituzione copre ENTRAMBE le dimensioni —
+  // la riga kind='genre' (spillover ID3) nasce dagli stessi gesti che la
+  // derivazione ricostruisce dal peso artista, quindi la chiave coperta
+  // sparisce dal registrato; resta solo ciò che la derivazione non può
+  // sapere (tracce cancellate, artisti mai catalogati). Parità telefono:
+  // stessa cancellazione in genreTagWeights di offlineRec.
+  const rec = new Map<string, number>();
+  const gen = new Map<string, number>();
+  for (const r of decayed) {
+    if (r.kind !== 'tag' && r.kind !== 'genre') continue;
+    const k = genreKey(r.value);
+    if (!k || isJunkTag(k)) continue;
+    const m = r.kind === 'tag' ? rec : gen;
+    m.set(k, (m.get(k) ?? 0) + r.weight);
+  }
+  const artistRows = kind
+    ? tasteProfile(u, 'artist')
+    : decayed.filter((r) => r.kind === 'artist');
+  const derived = derivedGenreTaste(artistRows);
+  for (const [k, w] of derived) { rec.set(k, w); gen.delete(k); }
+  const tags = [...rec].map(([k, weight]) => ({ kind: 'tag', value: genreLabel(k), weight }));
+  const genres = [...gen].map(([k, weight]) => ({ kind: 'genre', value: genreLabel(k), weight }));
+  if (kind === 'tag') return tags.sort((a, b) => b.weight - a.weight);
+  if (kind === 'genre') return genres.sort((a, b) => b.weight - a.weight);
+  return [...decayed.filter((r) => r.kind !== 'tag' && r.kind !== 'genre'), ...tags, ...genres].sort((a, b) => b.weight - a.weight);
 }
 
 // "Dimentica tutto": azzera i pesi gusti DEL PROFILO (gli eventi storici restano).
@@ -631,7 +727,7 @@ export function stats(u: number): AppStats {
     playlistCount: pc.c,
     burnedCount: bc.c,
     topArtists: tasteProfile(u, 'artist').slice(0, 8).map((r) => ({ artist: r.value, weight: r.weight })),
-    topGenres: tasteProfile(u, 'genre').slice(0, 8).map((r) => ({ genre: r.value, weight: r.weight })),
+    topGenres: tasteProfile(u, 'tag').filter((r) => r.weight > 0).slice(0, 8).map((r) => ({ genre: r.value, weight: r.weight })),
   };
 }
 
@@ -652,8 +748,12 @@ function buildGenreFallbacks(db: ReturnType<typeof getDb>): { genreOf: Map<numbe
     genreOf.set(r.id, r.genre);
     const a = normText(r.artist ?? '');
     if (!a) continue;
+    // Voto per chiave canonica: librerie reali hanno tag ID3 inconsistenti
+    // ('Hip-Hop/Rap' su un file, 'Hip-Hop' sull'altro — stesso genere) e il
+    // voto grezzo si spezzava eleggendo la minoranza.
+    const k = genreKey(r.genre) || r.genre;
     const m = artistGenreCount.get(a) ?? new Map<string, number>();
-    m.set(r.genre, (m.get(r.genre) ?? 0) + 1);
+    m.set(k, (m.get(k) ?? 0) + 1);
     artistGenreCount.set(a, m);
   }
   const artistGenreOf = new Map<string, string>();
@@ -673,6 +773,31 @@ function buildGenreFallbacks(db: ReturnType<typeof getDb>): { genreOf: Map<numbe
     }
   } catch { /* tabella assente in schemi minimi di test: degrada come prima */ }
   return { genreOf, artistGenreOf };
+}
+
+// Conteggio per genere canonico: 'Hip-Hop/Rap' dai file, 'hip hop' dai tag e
+// 'hip-hop' da iTunes sono UNA voce nelle statistiche — prima si spezzavano in
+// righe separate che diluivano ogni classifica. L'etichetta mostrata e la
+// forma piu ricca incontrata. I crediti multipli contano col genere del primo
+// artista se il credito intero e ignoto (stessa regola dei gusti).
+function addGenreCount(m: Map<string, number>, g: string, w: number): void {
+  const k = genreKey(g);
+  if (!k) return;
+  const label = [...m.keys()].find((x) => genreKey(x) === k) ?? g;
+  m.set(label, (m.get(label) ?? 0) + w);
+}
+
+// Esporta la conoscenza generi per il telefono (canale device, sola lettura):
+// la derivazione offline è strutturalmente in parità ma senza la conoscenza
+// del PC restava muta — il telefono conosceva solo gli artisti risolti in
+// locale (decine) contro le centinaia del PC. Forma compatta [artist, iTunes,
+// mbPipe][]: i negativi iTunes ('') non viaggiano — il telefono non persiste
+// i negativi per costruzione e li ricercherebbe comunque una volta sola.
+export function exportGenreKnowledge(): [string, string, string][] {
+  try {
+    return (getDb().prepare("SELECT artist, itunes, mb FROM artist_genres WHERE (itunes IS NOT NULL AND itunes != '') OR (mb IS NOT NULL AND mb != '')").all() as { artist: string; itunes: string | null; mb: string | null }[])
+      .map((r) => [r.artist, r.itunes ?? '', r.mb ?? ''] as [string, string, string]);
+  } catch { return []; } // schemi minimi di test
 }
 
 interface ListenRow {
@@ -716,8 +841,9 @@ function listenStatsWindow(u: number, days: number, shiftDays = 0): ListenStats 
     const a = artists.get(artist) ?? { count: 0, sec: 0 };
     a.count += w; a.sec += sec;
     artists.set(artist, a);
-    const g = r.genre ?? (r.track_id != null ? genreOf.get(r.track_id) : undefined) ?? artistGenreOf.get(normText(artist));
-    if (g) genres.set(g, (genres.get(g) ?? 0) + w);
+    const g = r.genre ?? (r.track_id != null ? genreOf.get(r.track_id) : undefined)
+      ?? artistGenreOf.get(normText(artist)) ?? artistGenreOf.get(normText(collabParts(artist)[0] ?? ''));
+    if (g) addGenreCount(genres, g, w);
     if (r.title) {
       const k = trackBaseKey(artist, r.title);
       const t = tracks.get(k) ?? { title: r.title, artist, count: 0, sec: 0 };
@@ -760,15 +886,28 @@ export const listenStats = (u: number, days: number): ListenStats => listenStats
 // del motore stazioni. Lanciato una volta al boot: mai nel percorso critico.
 export async function backfillTrackGenres(): Promise<void> {
   try {
+    const { artistGenreTags } = await import('./sources');
     const rows = getDb().prepare(
       "SELECT DISTINCT artist FROM tracks WHERE (genre IS NULL OR genre = '') AND artist IS NOT NULL AND artist != '' LIMIT 60").all() as { artist: string }[];
-    if (!rows.length) return;
-    const { artistGenreTags } = await import('./sources');
     for (const r of rows) {
       try {
         const tags = await artistGenreTags(r.artist);
         if (tags.length) getDb().prepare("UPDATE tracks SET genre=? WHERE artist=? AND (genre IS NULL OR genre = '')").run(tags[0], r.artist);
       } catch { /* un artista fallito non ferma gli altri */ }
+    }
+    // Warming dei generi che CONTANO: i top-artisti dei gusti portano quasi
+    // tutta la massa del profilo e la derivazione dei generi legge solo cache
+    // — un artista mai risolto resta muto per sempre anche se pesa tantissimo
+    // (misurato: 'gemitaiz e carl brave' a peso 35 senza genere). artistGenreTags
+    // è cache-first: il costo reale lo pagano solo i mai-visti, una volta.
+    // I crediti multipli si risolvono dal primo artista dentro la cascata.
+    const users = getDb().prepare('SELECT id FROM users').all() as { id: number }[];
+    const names = new Set<string>();
+    for (const x of users) {
+      for (const r of tasteProfile(x.id, 'artist').filter((r) => r.weight > 1).slice(0, 40)) names.add(r.value);
+    }
+    for (const name of names) {
+      await artistGenreTags(name).catch(() => [] as string[]);
     }
   } catch { /* mai fatale */ }
 }
@@ -831,8 +970,9 @@ export function yearReview(u: number, year: number): YearReview {
     const a = artists.get(artist) ?? { count: 0, sec: 0 };
     a.count += w; a.sec += sec;
     artists.set(artist, a);
-    const g = r.genre ?? (r.track_id != null ? genreOf.get(r.track_id) : undefined) ?? artistGenreOf.get(normText(artist));
-    if (g) genres.set(g, (genres.get(g) ?? 0) + w);
+    const g = r.genre ?? (r.track_id != null ? genreOf.get(r.track_id) : undefined)
+      ?? artistGenreOf.get(normText(artist)) ?? artistGenreOf.get(normText(collabParts(artist)[0] ?? ''));
+    if (g) addGenreCount(genres, g, w);
     if (r.title) {
       const k = trackBaseKey(artist, r.title);
       const t = tracks.get(k) ?? { title: r.title, artist, count: 0, sec: 0 };

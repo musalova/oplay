@@ -136,6 +136,7 @@ export const REMOTE_CHANNEL_LEVELS: Readonly<Record<string, RemoteLevel>> = {
   [IPC.libraryNegative]: 'device',
   [IPC.libraryAffinity]: 'device',
   [IPC.libraryCooc]: 'device',
+  [IPC.libraryGenreKnowledge]: 'device', // sola lettura: mappa artista→generi, stessa sensibilità dei co-ascolti
   [IPC.libraryContextGrid]: 'device',
   [IPC.libraryCover]: 'device',
   [IPC.recOnboard]: 'device',

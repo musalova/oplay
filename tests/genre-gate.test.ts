@@ -46,10 +46,16 @@ describe('gate di genere senza chiave Last.fm', () => {
     expect(fetchMock.mock.calls.length).toBe(n);
   });
 
-  it('cascata: senza chiave → iTunes primaryGenre', async () => {
+  it('unione fonti: senza chiave il primario iTunes apre la nuvola', async () => {
     fetchMock.mockResolvedValue(jsonOk({ results: [{ artistName: 'Guns N Roses', primaryGenreName: 'Rock' }] }));
     expect(await artistGenreTags('Guns N Roses')).toEqual(['rock']);
-    expect(fetchMock.mock.lastCall?.[0]).toContain('itunes.apple.com');
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('itunes.apple.com'))).toBe(true);
+    // MusicBrainz si scalda SEMPRE in background quando la cache è vuota:
+    // è l'unica fonte di scena/nazionalità ('italian') — la prova che il
+    // primario iTunes non può dare. Il costo è una fetch per artista, mai.
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('musicbrainz.org'))).toBe(true);
+    }, { timeout: 3000, interval: 25 });
   });
 
   it('cascata: iTunes non classifica → MusicBrainz si riempie in background', async () => {

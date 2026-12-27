@@ -331,6 +331,24 @@ export const remoteApi: MasterHypeApi = {
         return cacheGet<{ rows?: [string, string, number][] }>(key)?.rows ?? [];
       }
     },
+    // Conoscenza generi del PC → cache mh-itunes-genres condivisa: la
+    // derivazione offline dei generi (parità strutturale col PC) legge gli
+    // stessi artisti che il PC conosce — centinaia, non le decine risolte
+    // in locale. Nessuna copia timestampata dedicata: la cache di spillGenres
+    // È già la persistenza, la fusione è additiva e non scade.
+    genreKnowledge: async () => {
+      try {
+        const r = await call<[string, string, string][]>(IPC.libraryGenreKnowledge);
+        try {
+          (await import('./spillGenres')).gcMergePc(r);
+          markPcFresh();
+        } catch { /* quota */ }
+        return r;
+      } catch (e) {
+        if (isOnline()) throw e;
+        return [] as [string, string, string][]; // offline: la cache fusa resta
+      }
+    },
     contextGrid: async () => {
       const key = `mh-ctx-cache:u${myUserId()}`;
       try {

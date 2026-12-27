@@ -44,7 +44,7 @@
   nelle righe, chiudi dialog, segmented): hit-area via `max-md:min-h-11/min-w-11`
   o pseudo-elemento invisibile (switch Impostazioni), senza allargare il desktop.
   Eccezioni dichiarate: nella mini-bar a 390px prev/next sono 40px larghi e i
-  secondari a destra (coda/EQ/muto/cuore) 36px — 44 pieni non ci stanno senza
+  secondari a destra (coda/EQ/cuore, muto solo se attivo) 36px — 44 pieni non ci stanno senza
   schiacciare titolo e controlli primari; l'altezza resta 44 ovunque. La checkbox
   di selezione in TrackRow resta piccola (hover desktop; su mobile è 20px).
 - **Dialog/overlay/menu**: focus trap SOLO via hook condiviso

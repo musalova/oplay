@@ -10,7 +10,7 @@ import { getDb } from '../db';
 import { mapLimit } from './util';
 import type { TrackRef, SuggestedTrack, StationDef } from '../../shared/types';
 import { STATIONS } from '../../shared/types';
-import { normText as norm, normTag, trackKey as key, trackBaseKey as baseKey, trackLooseKey as looseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, cleanTitle, isPlaceholderArtist, isSeasonalTitle, UMBRELLA_TAGS, tagOverlap, flowOrder, themeAnchorDelta, type JunkFilterOpts } from '../../shared/taste';
+import { genreKey, normText as norm, normTag, trackKey as key, trackBaseKey as baseKey, trackLooseKey as looseKey, junkTrack, artistWeightBlocked, artistBlockedMatch, artistNameContained, cleanTitle, isPlaceholderArtist, isSeasonalTitle, UMBRELLA_TAGS, tagOverlap, flowOrder, themeAnchorDelta, type JunkFilterOpts } from '../../shared/taste';
 
 // ---- Ricerca ordinata sui gusti ----
 // I risultati di YouTube Music arrivano in ordine "globale". Ricalcoliamo:
@@ -176,8 +176,8 @@ interface TasteCtx {
 
 function tasteCtx(u: number): TasteCtx {
   const artistW = tasteMap(tasteProfile(u, 'artist'), norm);
-  const tagW = tasteMap(tasteProfile(u, 'tag'), normTag);
-  const genreW = tasteMap(tasteProfile(u, 'genre'), normTag);
+  const tagW = tasteMap(tasteProfile(u, 'tag'), genreKey);
+  const genreW = tasteMap(tasteProfile(u, 'genre'), genreKey);
   return {
     artistW, tagW, genreW,
     blocked: [...artistW].filter(([, w]) => artistWeightBlocked(w)).map(([a]) => a),
@@ -210,7 +210,7 @@ function tagAffinity(t: TasteCtx, tags: string[]): number {
   if (!tags.length) return 0;
   let s = 0;
   for (const x of tags) {
-    const nx = normTag(x);
+    const nx = genreKey(x);
     s += (t.tagW.get(nx) ?? 0) + (t.genreW.get(nx) ?? 0) * 0.6;
   }
   return Math.max(-1, Math.min(1, s / (tags.length * Math.max(t.maxT, t.maxG * 0.6))));
@@ -773,7 +773,10 @@ async function stationNovita(u: number, prev?: TrackRef[], gentle = false): Prom
   // condividere almeno un genere/tag col profilo — verificabile anche senza
   // chiave (iTunes/MB/ID3). Un artista già amato o non verificabile resta;
   // profilo muto o filtro troppo cinico → pool intero.
-  const likedGenres = [...new Set([...t.tagW, ...t.genreW].filter(([, w]) => w > 0.3).map(([g]) => g))];
+  // Soglia relativa: con la derivazione dei generi i pesi coprono ordini di
+  // grandezza — un genere marginale (sotto il 3% del principale) e rumore di
+  // coda, non deve aprire la porta della classifica a mezza nicchia.
+  const likedGenres = [...new Set([...t.tagW, ...t.genreW].filter(([, w]) => w > Math.max(0.3, t.maxT * 0.03)).map(([g]) => g))];
   if (likedGenres.length) {
     mbSecondChance(cands.filter((c) => {
       const a = norm(c.artist);
@@ -910,9 +913,13 @@ const STATION_TAGS: Record<string, string[]> = {
 // ("<genere> hits") restituiva hit generiche fuori tema.
 // Quanti tag voluti collimano coi tag dell'artista, con match normalizzato e
 // substring ("italian trap" ↔ "trap"): i tag Last.fm non sono uniformi.
+// NORMALIZZATI entrambi i lati: i temi con punteggiatura ('k-pop', 'post-punk',
+// 'hip-hop/rap') confrontati grezzi contro i tag normalizzati non collimavano
+// MAI — il gate bocciava proprio gli artisti del genere richiesto e le stazioni
+// di nicchia si riempivano di pop generico (regressione provata in genre-canon).
 function wantHits(artistTags: string[], want: string[]): number {
-  const at = artistTags.map(normTag);
-  return want.filter((w) => at.some((x) => x === w
+  const at = artistTags.map(genreKey);
+  return want.map(genreKey).filter((w) => at.some((x) => x === w
     || (x.length > 2 && w.length > 2 && (x.includes(w) || w.includes(x))))).length;
 }
 
@@ -922,8 +929,8 @@ function wantHits(artistTags: string[], want: string[]): number {
 // è un'etichetta autorevole (iTunes primaryGenre): l'artista è nel tema se
 // il suo genere principale È il tema o ne è un sottogenere.
 function wantHitsStrict(artistTags: string[], want: string[]): number {
-  const at = artistTags.map(normTag);
-  return want.filter((w) => at.some((x) => x === w
+  const at = artistTags.map(genreKey);
+  return want.map(genreKey).filter((w) => at.some((x) => x === w
     || (x.length > 2 && w.length > 2 && x.includes(w)))).length;
 }
 
@@ -931,7 +938,21 @@ function wantHitsStrict(artistTags: string[], want: string[]): number {
 // artista, non i wanted coperti — 'electronic' + 'dance' nella stessa
 // nuvola valgono 2 segnali indipendenti (la concordanza della nuvola).
 const artistHits = (artistTags: string[], want: string[]): number =>
-  artistTags.filter((x) => wantHits([x], want) > 0).length;
+  artistTags.filter((x) => wantHitsStrict([x], want) > 0).length;
+
+// Prova di tema dalla nuvola di tag: hit ESATTO su qualsiasi wanted — anche
+// ombrello: 'italian' nella nuvola È la prova per la stazione italiana (il
+// primario iTunes di Pausini/Vasco è solo 'pop'/'rock', è la nuvola che li
+// salva) — oppure specializzazione stretta di un wanted NON-ombrello
+// ('minimal techno' prova techno; il solo ombrello 'electronic' no: è largo
+// quanto il tema, non dice nulla di specifico). Senza l'hit esatto sugli
+// ombrelli il gate bocciava TUTTI gli italiani nella stazione italiana.
+const cloudProof = (at: string[], wantTags: string[], spec: string[]): boolean => {
+  const keys = at.map(genreKey);
+  const wants = wantTags.map(genreKey);
+  if (keys.some((x) => wants.includes(x))) return true;
+  return artistHits(at, spec) >= 1;
+};
 
 // Etichette ombrello (fonte unica in shared/taste.ts): classificazioni larghe
 // condivise da tante stazioni ('electronic' su Tinashe non la rende techno,
@@ -1004,7 +1025,7 @@ async function genreGate(
     // Gli altri si verificano per pre-score; la coda iTunes è un pool da 3
     // (~0.7s cad.) quindi ogni lookup risparmiato sono secondi veri.
     const need = [...cands]
-      .filter((c) => artistHits(tags.get(norm(c.artist)) ?? [], spec) < 1)
+      .filter((c) => !cloudProof(tags.get(norm(c.artist)) ?? [], wantTags, spec))
       .sort((a, b) => preScore(b) - preScore(a))
       .slice(0, 24);
     await mapLimit(need, 6, async (c) => {
@@ -1023,7 +1044,7 @@ async function genreGate(
     const at = tags.get(a) ?? [];
     if (!at.length || sceneVeto(at, wantTags)) return false;
     if (!genre) return wantHits(at, wantTags) === 0;
-    if (artistHits(at, spec) >= 1) return false;              // già prova specifica
+    if (cloudProof(at, wantTags, spec)) return false;         // già prova di tema
     const p = prim.get(a);
     if (p && wantHitsStrict([p], wantTags) >= 1) return false; // primario nel tema
     return true;                                             // drop-bound: MB può salvare
@@ -1040,10 +1061,14 @@ async function genreGate(
       if (p && wantHitsStrict([p], wantTags) < 1) { hardOut.add(c.key); return false; }
       return true; // davvero non classificato: la fonte decide
     }
-    if (sceneVeto(at, wantTags)) return false;
+    // Il veto di scena e irrevocabile quanto quello di primario: senza, il
+    // ripiego "pool meno hardOut" riammetteva proprio i peggiori — Bollywood
+    // in "Italiana" rientrava ogni volta che il gate stringeva sotto soglia
+    // (regressione osservata in genre-canon/station-gate).
+    if (sceneVeto(at, wantTags)) { hardOut.add(c.key); return false; }
     if (c.sources.has('tilt')) return true;
     if (genre) {
-      if (artistHits(at, spec) >= 1) return true;
+      if (cloudProof(at, wantTags, spec)) return true;
       if (p) {
         if (wantHitsStrict([p], wantTags) < 1) { hardOut.add(c.key); return false; }
         return true;
@@ -1421,6 +1446,17 @@ export async function stationTracks(u: number, stationId: string, prev?: TrackRe
   }
 }
 
+// Tema completo di una radio di genere: la stazione equivalente se esiste
+// ('hip hop' dal chip → hip hop/rap/trap/italian hip hop della stazione), per
+// chiave canonica — i chip mostrano 'hip hop' e l'id stazione è 'hip-hop':
+// il confronto testuale non li faceva incontrare e la radio restava ancorata
+// al solo tag nudo. Altrimenti il genere stesso, nelle sue forme canoniche.
+const wantTagsOf = (tag: string): string[] => {
+  const k = genreKey(tag);
+  const st = STATIONS.find((s) => s.genre && genreKey(s.genre) === k) ?? STATIONS.find((s) => s.genre && genreKey(s.id) === k);
+  return (st && STATION_TAGS[st.id]) ?? [...new Set([normTag(tag), k])];
+};
+
 // Continuazione della radio infinita: upNext del brano corrente filtrato e
 // riordinato sui gusti, con un'ancora al seme della stazione per non derivare
 // verso il popolare. ctx: 'radio:artist:<nome>' | 'radio:genre:<tag>' | 'station:<id>'.
@@ -1436,7 +1472,7 @@ export async function stationContinue(u: number, videoId: string, artist: string
   // il gusto personale può battere il tema, la larghezza è voluta.
   let strictTheme = false;
   if (ctxStr?.startsWith('radio:artist:')) seedArtist = ctxStr.slice(13);
-  else if (ctxStr?.startsWith('radio:genre:')) { wantTags = [ctxStr.slice(12)]; strictTheme = true; }
+  else if (ctxStr?.startsWith('radio:genre:')) { wantTags = wantTagsOf(ctxStr.slice(12)); strictTheme = true; }
   else if (ctxStr?.startsWith('station:')) {
     wantTags = STATION_TAGS[ctxStr.slice(8)] ?? [];
     strictTheme = !!STATIONS.find((s) => s.id === ctxStr.slice(8))?.genre;
@@ -1715,7 +1751,7 @@ export async function radioForGenre(u: number, tag: string, prev?: TrackRef[]): 
     const res = await searchSongs(`${tag} hits`).catch(() => [] as TrackRef[]);
     for (const tr of res) addCand(map, tr.title, tr.artist, 'yt', { videoId: tr.videoId, thumbnail: tr.thumbnail, durationS: tr.durationS, taste: t });
   }
-  return finalizeRadio(map, u, undefined, prev, { genre: tag, wantTags: STATION_TAGS[tag] ?? [tag] }, t);
+  return finalizeRadio(map, u, undefined, prev, { genre: tag, wantTags: wantTagsOf(tag) }, t);
 }
 
 // ---- Playlist autogenerate (stile Spotify): non sono radio, sono scalette ----

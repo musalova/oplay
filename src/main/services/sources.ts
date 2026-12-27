@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { getSettings, setSettings } from '../settings';
 import { getDb } from '../db';
-import { normText, normTag } from '../../shared/taste';
+import { normText, normTag, genreKey, isJunkTag, collabParts, pickArtistMatch } from '../../shared/taste';
 
 // Aggregatore fonti gratuite: Deezer (no key), Last.fm (key gratis), Spotify (credenziali dev).
 // Ogni metodo restituisce [] se la fonte non è configurata/raggiungibile.
@@ -113,7 +113,15 @@ function deezerGenreMap(): Promise<Map<string, number>> {
     try {
       const r = await j<{ data?: { id: number; name: string }[] }>(`${DEEZER}/genre`);
       const m = new Map<string, number>();
-      for (const g of r?.data ?? []) if (g.id > 0) m.set(normTag(g.name), g.id);
+      for (const g of r?.data ?? []) if (g.id > 0) {
+        m.set(normTag(g.name), g.id);
+        // Deezer LOCALIZZA i nomi per paese ('Musica latina', 'Musica
+        // Asiatica'): gli alias inglesi non trovavano latin/african/asian/
+        // soundtrack in Italia e il seme ripiegava sulla chart pop. Gli id
+        // sono stabili in ogni paese — il nome inglese canonico si inietta.
+        const en = DEEZER_GENRE_EN[g.id];
+        if (en) m.set(en, g.id);
+      }
       if (process.env.MH_AUDIT_TAGS) console.log(`[catalogo] mappa generi: ${m.size} voci, raw=${r?.data?.length ?? 'null'} esempi=${(r?.data ?? []).slice(1, 5).map((g) => g.name).join('|')}`);
       // Mappa vuota = fetch fallito o rate-limit transitorio: NON tenerla —
       // la promise è cache di sessione e un boot sotto rete zoppa (o una
@@ -131,6 +139,18 @@ function deezerGenreMap(): Promise<Map<string, number>> {
 }
 // Tag nostri → nomi genere Deezer dove normTag da solo non basta
 // ("hip hop"→"Rap/Hip Hop", "lo-fi"→catalogo rap/jazz: Deezer non ha lofi).
+// Id stabili Deezer → nome inglese canonico (verificati contro /genre).
+const DEEZER_GENRE_EN: Record<number, string> = {
+  2: 'african music', 16: 'asian music', 67: 'salsa', 71: 'cumbia', 75: 'brazilian music',
+  81: 'indian music', 84: 'country', 85: 'alternative', 95: 'kids', 98: 'classical',
+  106: 'electro', 113: 'dance', 116: 'rap hip hop', 122: 'reggaeton', 129: 'jazz',
+  132: 'pop', 144: 'reggae', 152: 'rock', 153: 'blues', 165: 'r b', 169: 'soul funk',
+  173: 'soundtrack', 197: 'latin music', 464: 'metal', 466: 'folk',
+};
+// Chiavi normalizzate in lettura: 'k-pop'/'post-punk'/'lo-fi' scritte col
+// trattino non venivano mai trovate da deezerGenreId che cerca normTag.
+const DEEZER_ALIAS_NORM = new Map<string, string[]>();
+const deezerAlias = (t: string): string[] => DEEZER_ALIAS_NORM.get(t) ?? [];
 const DEEZER_TAG_ALIAS: Record<string, string[]> = {
   'hip hop': ['rap hip hop'], rap: ['rap hip hop'], trap: ['rap hip hop'], drill: ['rap hip hop'],
   'italian hip hop': ['rap hip hop', 'italian pop'], 'italian trap': ['rap hip hop', 'italian pop'],
@@ -160,16 +180,18 @@ const DEEZER_TAG_ALIAS: Record<string, string[]> = {
   americana: ['country', 'folk'], 'country rock': ['country'],
   dub: ['reggae'], ska: ['reggae'], 'roots reggae': ['reggae'],
   orchestral: ['classical'], opera: ['classical'], symphony: ['classical'],
-  soundtrack: ['classical'], score: ['classical'], 'film score': ['classical'],
+  soundtrack: ['soundtrack', 'classical'], score: ['soundtrack', 'classical'], 'film score': ['soundtrack', 'classical'],
   reggaeton: ['latin music', 'pop'], latin: ['latin music'], 'latin pop': ['latin music'],
   'lo-fi': ['rap hip hop', 'jazz'], chillhop: ['rap hip hop', 'jazz'], downtempo: ['electro'],
   '80s': ['pop'], '90s': ['pop'], '70s': ['pop'], '2000s': ['pop'], '2010s': ['pop'],
 };
+for (const [k, v] of Object.entries(DEEZER_TAG_ALIAS)) DEEZER_ALIAS_NORM.set(normTag(k), v);
+
 async function deezerGenreId(tag: string): Promise<number | null> {
   const m = await deezerGenreMap();
   const t = normTag(tag);
   if (m.has(t)) return m.get(t)!;
-  for (const alt of DEEZER_TAG_ALIAS[t] ?? []) { const id = m.get(alt); if (id) return id; }
+  for (const alt of [...deezerAlias(t), ...deezerAlias(genreKey(t))]) { const id = m.get(alt); if (id) return id; }
   for (const [n, id] of m) if (t.length > 2 && n.length > 2 && (t.includes(n) || n.includes(t))) return id;
   return null;
 }
@@ -568,7 +590,19 @@ const upsertArtistGenre = (artist: string, patch: { itunes?: string; mb?: string
 // primaryGenreName iTunes — match norm esatto preferito al primo risultato
 // ("Queen" non deve diventare "Queensrÿche"). 4xx = l'IP sta rafficando →
 // breaker persistente 10 min: insistere peggiora e basta (vedi itunesGate).
+// Genere primario iTunes: prima il nome intero, poi — per i crediti multipli
+// ("gemitaiz e carl brave", ignoti ai cataloghi come coppia — misurato ~30 nel
+// profilo reale con peso fino a 50) — il primo artista, che è lui a dettare
+// il genere della traccia. Ogni nome ha la sua riga di cache.
 export async function itunesArtistGenre(name: string): Promise<string | null> {
+  const exact = await itunesGenreExact(name);
+  if (exact) return exact;
+  const lead = collabParts(name)[0];
+  if (lead && normText(lead) !== normText(name)) return itunesGenreExact(lead);
+  return exact;
+}
+
+async function itunesGenreExact(name: string): Promise<string | null> {
   const a = normText(name);
   if (!a) return null;
   if (itgMem.has(a)) return itgMem.get(a) ?? null;
@@ -589,7 +623,11 @@ export async function itunesArtistGenre(name: string): Promise<string | null> {
       if (!res.ok) { itgMarkBlocked(); return null; }
       const jr = await res.json() as { results?: { artistName?: string; primaryGenreName?: string }[] };
       const r = jr.results ?? [];
-      const pick = r.find((x) => normText(x.artistName ?? '') === a) ?? r[0];
+      // Solo match ESATTO del nome (o di un membro del credito, via
+      // pickArtistMatch): il ripiego "il primo che arriva" assegnava il
+      // genere di un omonimo — misurato in produzione: l'artista techno
+      // 'george reynold' classificato 'christianity' per un omonimo gospel.
+      const pick = pickArtistMatch(r, name, (x) => x.artistName);
       const g = pick?.primaryGenreName ? String(pick.primaryGenreName).toLowerCase() : null;
       itgMem.set(a, g);
       upsertArtistGenre(a, { itunes: g ?? '' });
@@ -626,9 +664,23 @@ export async function mbArtistTags(name: string): Promise<string[]> {
       `https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(`artist:"${name}"`)}&fmt=json&limit=1`,
       { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'OPLAY/1.0 (github.com/musalova/oplay)' } });
     if (!res.ok) return [];
-    const jr = await res.json() as { artists?: { name?: string; tags?: { name?: string }[] }[] };
-    const art = (jr.artists ?? []).find((x) => normText(x.name ?? '') === a) ?? jr.artists?.[0];
-    const tags = (art?.tags ?? []).map((t) => String(t.name ?? '').toLowerCase()).filter(Boolean).slice(0, 8);
+    const jr = await res.json() as { artists?: { name?: string; country?: string; tags?: { name?: string; count?: number }[] }[] };
+    // Solo match esatto del nome (o di un membro del credito): il primo
+    // risultato era spesso un omonimo e il suo genere restava in cache per
+    // sempre. I tag arrivano in ordine sparso: contano i VOTI della comunita,
+    // non la posizione. La spazzatura del wiki ('amici 23', 'cd', titoli di
+    // brani) si filtra ALLA SCRITTURA: la cache resta pulita.
+    const art = pickArtistMatch(jr.artists ?? [], name, (x) => x.name);
+    const tags = (art?.tags ?? [])
+      .filter((t) => (t.count ?? 1) > 0)
+      .sort((x, y) => (y.count ?? 1) - (x.count ?? 1))
+      .map((t) => String(t.name ?? '').toLowerCase())
+      .filter((t) => t && !isJunkTag(t))
+      .slice(0, 8);
+    // La nazionalita e un campo strutturato, non un tag: per gli italiani e
+    // la prova che manca a iTunes ('Annalisa' e solo 'pop') e che decide il
+    // gate delle stazioni italiane.
+    if (art?.country === 'IT' && !tags.includes('italian')) tags.push('italian');
     upsertArtistGenre(a, { mb: tags.join('|') }); // vuota = negativo cache (fetch completata)
     return tags;
   } catch {
@@ -648,7 +700,13 @@ function mbWarm(name: string): void {
   const a = normText(name);
   if (!a || mbWarming.has(a) || mbWarming.size >= MB_WARM_CAP) return;
   mbWarming.add(a);
-  void mbArtistTags(name).catch(() => [] as string[]).finally(() => mbWarming.delete(a));
+  void mbArtistTags(name).catch(() => [] as string[])
+    .then((tags) => {
+      // Il credito intero ignoto scala al primo membro: e lui che il catalogo conosce.
+      if (!tags.length && collabParts(name).length) return mbArtistTags(collabParts(name)[0]).catch(() => [] as string[]);
+      return tags;
+    })
+    .finally(() => mbWarming.delete(a));
 }
 
 function mbCachedTags(name: string): string[] {
@@ -657,6 +715,11 @@ function mbCachedTags(name: string): string[] {
   try {
     const row = getDb().prepare('SELECT mb FROM artist_genres WHERE artist=?').get(a) as { mb: string | null } | undefined;
     if (row?.mb) return row.mb.split('|').filter(Boolean);
+    // Credito multiplo mai risolto intero: valgono i tag del primo membro.
+    for (const part of collabParts(name)) {
+      const pr = getDb().prepare('SELECT mb FROM artist_genres WHERE artist=?').get(normText(part)) as { mb: string | null } | undefined;
+      if (pr?.mb) return pr.mb.split('|').filter(Boolean);
+    }
   } catch { /* db non pronto: come cache vuota */ }
   return [];
 }
@@ -676,12 +739,18 @@ export function mbTagsOffline(name: string): string[] {
 // la chiave, altrimenti iTunes primaryGenre, altrimenti tag MusicBrainz.
 // È ciò che rende il gate di genere indipendente dalla chiave Last.fm.
 export async function artistGenreTags(name: string): Promise<string[]> {
-  const lf = await lastfmArtistTags(name).catch(() => [] as string[]);
-  if (lf.length) return lf;
-  const g = await itunesArtistGenre(name).catch(() => null);
-  if (g) return [g];
-  const cached = mbCachedTags(name);
-  if (cached.length) return cached;
-  mbWarm(name); // fire-and-forget: il prossimo giro lo trova cachato
-  return [];
+  // UNIONE delle fonti, non la prima che risponde: iTunes dà il primario
+  // ('pop'), MusicBrainz la scena e la nazionalità ('italian' — la prova
+  // della stazione italiana, che iTunes non conosce), Last.fm la nuvola
+  // curata. Prima-vinceva lasciava gli italiani indistinguibili dal pop
+  // mondiale ogni volta che il primario iTunes esisteva (misurato: il gate
+  // Italiana doveva aspettare la seconda chance MB per Pausini). Le fonti
+  // sono cache-first: il costo di rete lo paga solo il mai-visto, una volta.
+  const [lf, g] = await Promise.all([
+    lastfmArtistTags(name).catch(() => [] as string[]),
+    itunesArtistGenre(name).catch(() => null as string | null),
+  ]);
+  const mb = mbCachedTags(name);
+  if (!mb.length) mbWarm(name); // fire-and-forget: il prossimo giro lo trova cachato
+  return [...new Set([...(g ? [g] : []), ...lf, ...mb])];
 }

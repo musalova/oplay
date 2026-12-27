@@ -76,6 +76,7 @@ const api = {
     // Saldi affinità brano decaduti: il telefono li cacha per ordinare offline
     affinity: (): Promise<[string, number][]> => ipcRenderer.invoke(IPC.libraryAffinity),
     cooc: (): Promise<[string, string, number][]> => ipcRenderer.invoke(IPC.libraryCooc),
+    genreKnowledge: (): Promise<[string, string, string][]> => ipcRenderer.invoke(IPC.libraryGenreKnowledge),
     contextGrid: (): Promise<[string, number, number, number][]> => ipcRenderer.invoke(IPC.libraryContextGrid),
     remoteEvent: (e: { trackId?: number; artist: string; title?: string; videoId?: string; thumbnail?: string; type: 'play' | 'skip' | 'hide' | 'download'; ts?: number; eid?: string; playedS?: number }): Promise<void> =>
       ipcRenderer.invoke(IPC.libraryRemoteEvent, e),

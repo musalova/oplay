@@ -473,6 +473,7 @@ export const handlers: Record<string, Handler> = {
   // Storia co-ascolti + griglia contesto orario: parità della "stazione per
   // te" offline — il telefono espande e boosta con la storia reale del PC.
   [IPC.libraryCooc]: (u: number) => engine.exportCooc(u),
+  [IPC.libraryGenreKnowledge]: () => library.exportGenreKnowledge(),
   [IPC.libraryContextGrid]: (u: number) => engine.exportContextGrid(u),
   // Desktop: i path arrivano dal drag&drop. Remoto: niente file system → 0.
   // (PRIMA: tornava sempre 0 anche su desktop → import drag&drop rotto)

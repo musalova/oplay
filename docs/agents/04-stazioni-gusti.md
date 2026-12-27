@@ -275,6 +275,77 @@
     `UMBRELLA_TAGS` vive SOLO in shared/taste.ts.
   Test: tests/flow-order.test.ts (primitive reali) + tests/radio-coherence.test.ts
   (integrazione motore mockata, anti-flake con finestre da 8 tracce).
+- **Motore dei generi (passaggio dicembre 2026, NON regredire)**:
+  · **Chiave canonica `genreKey` (shared/taste.ts)**: le fonti chiamano lo
+    stesso genere in modi diversi (iTunes 'Hip-Hop/Rap' e 'Hip-Hop', Last.fm
+    'hip hop', MB 'rap') — senza canonizzazione il gusto si frammentava su
+    chiavi che non si incontravano (misurato: tre righe separate per lo
+    stesso genere). Solo sinonimi veri nella tabella: i sottogeneri (trap,
+    deep house) restano sé. `genreLabel` rende le sigle ('r&b','k-pop').
+    Usata in lettura su gusti/gate/statistiche/chip, PC e telefono.
+  · **Generi DERIVATI in lettura (`derivedGenreTaste`, library.ts — parità
+    telefono `derivedGenreWeightsOffline`)**: lo spillover incrementale
+    imparava solo se il genere era noto nell'istante del gesto — mesi di
+    ascolti a cache fredda non arrivavano MAI ai generi (misurato: 1176
+    artisti, 1 riga genere). In lettura si ricalcola peso-artista-decaduto
+    × TAG_SPILL sui generi noti OGGI (cache `artist_genres`/`artist_tags`/
+    ID3 — MAI rete, memo 60s) e il derivato SOSTITUISCE il registrato sulla
+    stessa chiave (sommarli conterebbe due volte). I negativi sottraggono.
+    iTunes+MB si COMPLETANO nella conoscenza (primario + scena/nazionalità).
+  · **Lookup cataloghi: solo match ESATTO** (`pickArtistMatch`) — il ripiego
+    "primo risultato" assegnava generi di omonimi per sempre (misurato:
+    techno 'george reynold' → 'christianity'). **Crediti multipli**
+    (`collabParts`): il catalogo conosce i singoli, non la coppia — il
+    genere del primo artista vale per il credito, ma SOLO come ripiego
+    dopo il fallimento del nome intero ('Earth, Wind & Fire' è una band).
+  · **`isJunkTag` (shared/taste.ts)**: il wiki MB manda spazzatura misurata
+    ('amici 23' — talent show, 'cd', 'tracks', titoli di brani): filtrata
+    ALLA SCRITTURA in cache e alla lettura dei gusti. MB si scrive ordinato
+    per VOTI (count) e arricchito della nazionalità strutturata ('italian'
+    per country=IT — la prova che iTunes non ha). Migrazione: la cache
+    `artist_genres` pre-match-esatto è stata azzerata una volta — è cache
+    per costruzione, torna corretta da sola (warming top-artisti nel
+    backfill, 20s dopo boot).
+  · **`artistGenreTags` è un'UNIONE di fonti, non la prima che risponde**:
+    primario iTunes + nuvola Last.fm + tag MB (scena/nazionalità). Prima gli
+    italiani erano indistinguibili dal pop mondiale ogni volta che il
+    primario iTunes esisteva — il gate Italiana trovava Pausini solo per
+    seconda chance. MB si scalda sempre in background a cache vuota (una
+    fetch per artista, mai in linea interattiva).
+  · **Gate di genere — `cloudProof`**: hit ESATTO su qualsiasi wanted
+    (ombrello incluso: 'italian' nella nuvola È la prova per la stazione
+    italiana) oppure specializzazione stretta di wanted NON-ombrello. Il
+    match è per chiave canonica su ENTRAMBI i lati — 'k-pop'/'hip-hop/rap'
+    grezzi non collimavano mai coi tag normalizzati. `artistHits` = prova
+    di specificità, direzione sola (artista almeno specifico quanto il
+    tema): la direzione inversa ('k pop' contiene 'pop') lasciava entrare
+    tutto il pop generico nella stazione k-pop. Il veto di scena è
+    `hardOut` quanto il primario: il ripiego "pool meno hardOut" altrimenti
+    riammette proprio i peggiori (Bollywood in Italiana).
+  · **Deezer `/genre` LOCALIZZA i nomi per paese**: gli alias inglesi non
+    trovavano latin/african/asian/soundtrack in Italia — `DEEZER_GENRE_EN`
+    inietta il nome inglese canonico per id stabile. Le chiavi alias si
+    leggono normalizzate ('k-pop' col trattino non si trovava mai).
+  · Chip generi UI: `topGenres` (offlineRec, fonte unica per
+    Home/Stazioni/Playlist) — soglia RELATIVA al genere principale (3
+    ascolti isolati non sono un "tuo genere") + dedup canonico.
+    `wantTagsOf` (recommend.ts): la radio di un genere eredita il tema
+    completo della stazione equivalente per chiave canonica (il chip
+    'hip hop' trova la stazione 'hip-hop' con tutto il suo tema trap/rap).
+  · **"Un segnale conta una volta sola"**: la derivazione SOSTITUISCE le
+    righe registrate su ENTRAMBE le dimensioni (tag E genre) — la riga
+    kind='genre' (spillover ID3) nasce dagli stessi gesti che la derivazione
+    ricostruisce, quindi la chiave coperta sparisce dal registrato: resta
+    solo ciò che la derivazione non può sapere. Senza, l'affinità contava la
+    stessa chiave due volte (tagW×1.0 + genreW×0.6). Parità telefono:
+    `genreTagWeights` cancella le stesse chiavi dal genreW locale.
+    `tagsCollide` unisce anche gli alias canonici ('rnb' × 'R&B' collimano)
+    — additivo per costruzione, mai restringente. La spazzatura è filtrata
+    sia alla SCRITTURA (applyArtistSignal) sia in lettura: le righe legacy
+    sporche restano nel db ma non pesano più. Voto ID3 di maggioranza per
+    chiave canonica (librerie reali hanno tag inconsistenti file per file).
+  Test: tests/genre-primitives.test.ts + tests/genre-derivation.test.ts +
+  tests/genre-canon.test.ts — casi costruiti sui valori reali di produzione.
 - **Timeout/latenza motore**: le API esterne hanno SEMPRE un budget — `j()`
   Deezer/Last.fm 12s, iTunes 10s via `itunesArtistGenre` (pool `itgSerialize`
   a 3 in volo — la coda seriale pura metteva 30+s sulle stazioni; il breaker

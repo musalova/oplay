@@ -131,6 +131,17 @@ const MIGRATIONS: (() => void)[] = [
       PRIMARY KEY (user_id, station_id)
     )`);
   },
+  // Bonifica cache generi: prima del match esatto il ripiego "primo risultato"
+  // assegnava generi di omonimi (misurato: l'artista techno 'george reynold'
+  // classificato 'christianity', fino al 15% del campione senza match esatto)
+  // e i tag MusicBrainz erano presi in ordine sparso, senza voti né filtro
+  // della spazzatura del wiki ('amici 23', 'cd'). Sono cache per costruzione:
+  // si azzerano e tornano corrette — i negativi legittimi si riscrivono in
+  // giornata, i positivi li ripaga il warming dei top-artisti al boot.
+  () => {
+    try { getDb().exec('UPDATE artist_genres SET itunes = NULL, mb = NULL'); }
+    catch { /* cache soltanto: tabella assente su schemi minimi — mai fatale */ }
+  },
 
 ];
 

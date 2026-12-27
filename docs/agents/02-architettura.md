@@ -32,6 +32,9 @@
   esistono già nella cartella nuova (misurato: 112/112 tracce disallineate
   in produzione — la libreria suonava tutta in streaming invece che da
   disco). NON rimuoverla: idempotente, solo path verificati su disco.
+  `repairCoverPaths()` fa lo stesso per `tracks.cover_path` dopo la rename di
+  userData (misurato: 110/110 copertine disallineate). Ogni NUOVO path
+  assoluto salvato nel DB va coperto da entrambe le migrazioni.
 - **Protocollo discovery LAN**: i PC nuovi si annunciano `name:'OPLAY'`, ma il
   renderer accetta ENTRAMBI (`isOurServer` in remote.ts: 'OPLAY' || 'MasterHype')
   — i PC vecchi pre-rebrand si annunciano ancora MasterHype. MAI rimuovere il

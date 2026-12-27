@@ -6,9 +6,10 @@ import type { StationSel } from '../store';
 import { api } from '../api';
 import { SectionTitle, Empty, LoadingState } from '../components/common';
 import TrackRow from '../components/TrackRow';
+import { CoverImg } from '../components/CoverImg';
 import { STATIONS } from '../../../shared/types';
 import type { StationDef, TrackRef } from '../../../shared/types';
-import { cacheAuto, cachedAuto, offlineStation, offlineRadio, cleanTags, stationOfflineFresh } from '../offlineRec';
+import { cacheAuto, cachedAuto, offlineStation, offlineRadio, topGenres, stationOfflineFresh } from '../offlineRec';
 import { pcGone, isOnline } from '../remote';
 import { pushBack } from '../backStack';
 import { displayTag } from '../../../shared/taste';
@@ -183,7 +184,7 @@ function StationDetail({ sel }: { sel: StationSel }) {
           <div className="w-20 h-20 md:w-24 md:h-24 rounded-xl bg-black/25 backdrop-blur overflow-hidden shrink-0 shadow-xl ring-1 ring-white/20 grid grid-cols-2 grid-rows-2">
             {tracks.filter((t) => t.thumbnail).length >= 4
               ? tracks.filter((t) => t.thumbnail).slice(0, 4).map((t) => (
-                <img key={t.videoId} src={t.thumbnail} alt="" className="w-full h-full object-cover" loading="lazy" />
+                <CoverImg key={t.videoId} src={t.thumbnail} videoId={t.videoId} className="w-full h-full object-cover" />
               ))
               : <div className="col-span-2 row-span-2 flex items-center justify-center"><Radio size={36} className="text-white/85" /></div>}
           </div>
@@ -238,17 +239,14 @@ export default function Stations() {
   useEffect(() => {
     // Tag Last.fm se ci sono; altrimenti i generi ID3 dei file scaricati
     void Promise.all([api().library.taste('tag'), api().library.taste('genre')]).then(([tags, genres]) => {
-      const all = [...tags, ...genres]
-        .filter((r) => r.weight > 0.3)
-        .sort((a, b) => b.weight - a.weight);
-      setMyTags(cleanTags(all.map((r) => r.value)).slice(0, 10));
+      setMyTags(topGenres([...tags, ...genres], 10));
     }).catch(() => {
       // PC spento: i chip "radio di genere" si ricavano dai generi della
       // libreria cachata — stesso effetto, senza il motore dei gusti.
       const lib = useApp.getState().library;
       const count = new Map<string, number>();
       for (const t of lib) if (t.genre) count.set(t.genre, (count.get(t.genre) ?? 0) + 1 + (t.liked ? 2 : 0));
-      setMyTags(cleanTags([...count.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g)).slice(0, 10));
+      setMyTags(topGenres([...count.entries()].sort((a, b) => b[1] - a[1]).map(([g, weight]) => ({ value: g, weight })), 10));
     });
   }, []);
 

@@ -12,6 +12,7 @@
 //   · userData rinominato MasterHype → OPLAY (con DB e settings dentro)
 //   · cartella musica rinominata MasterHype → OPLAY
 //   · file_path nel DB riscritto al nuovo prefisso
+//   · cover_path nel DB riscritto alla nuova userData
 //   · settings.libraryDir coerente
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,7 +30,9 @@ const musicFresh = join(musicBase, 'OPLAY');
 
 // --- fixture: l'installazione MasterHype pre-update ---
 mkdirSync(join(udLegacy, 'data'), { recursive: true });
+mkdirSync(join(udLegacy, 'covers'), { recursive: true });
 mkdirSync(musicLegacy, { recursive: true });
+writeFileSync(join(udLegacy, 'covers', 'abc12345678.jpg'), 'jpg finto');
 writeFileSync(join(musicLegacy, 'Brano.mp3'), 'mp3 finto');
 writeFileSync(join(udLegacy, 'settings.json'), JSON.stringify({
   // NIENTE libraryDir: l'utente non l'ha mai personalizzata → migrazione attesa
@@ -41,8 +44,8 @@ db.exec(`CREATE TABLE tracks (
   artist TEXT NOT NULL, album TEXT, genre TEXT, year INTEGER, duration_s INTEGER,
   file_path TEXT NOT NULL, cover_path TEXT, play_count INTEGER DEFAULT 0,
   added_at INTEGER NOT NULL, deleted_at INTEGER)`);
-db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,added_at) VALUES (?,?,?,?,?)')
-  .run('abc12345678', 'Brano', 'Artista', join(musicLegacy, 'Brano.mp3'), Date.now());
+db.prepare('INSERT INTO tracks (video_id,title,artist,file_path,cover_path,added_at) VALUES (?,?,?,?,?,?)')
+  .run('abc12345678', 'Brano', 'Artista', join(musicLegacy, 'Brano.mp3'), join(udLegacy, 'covers', 'abc12345678.jpg'), Date.now());
 db.close();
 
 // Niente CDP: l'audit osserva solo il filesystem dopo il boot (debugPort
@@ -65,9 +68,10 @@ check('cartella musica rinominata: MasterHype sparita', !existsSync(musicLegacy)
 
 if (existsSync(join(udTarget, 'data', 'masterhype.db'))) {
   const db2 = new DatabaseSync(join(udTarget, 'data', 'masterhype.db'));
-  const row = db2.prepare('SELECT file_path FROM tracks LIMIT 1').get();
+  const row = db2.prepare('SELECT file_path, cover_path FROM tracks LIMIT 1').get();
   db2.close();
   check('file_path riscritto al nuovo prefisso', row?.file_path === join(musicFresh, 'Brano.mp3'), row?.file_path);
+  check('cover_path riscritto alla nuova userData', row?.cover_path === join(udTarget, 'covers', 'abc12345678.jpg'), row?.cover_path);
 } else {
   check('file_path riscritto al nuovo prefisso', false, 'DB non trovato in userData migrato');
 }

@@ -405,8 +405,14 @@
   pre-offline non è più un residuo scoperto. Un tasteReset accodato ignora
   entrambe le cache (ripartire da zero azzera anche le abitudini);
   lo spillover generi (`spillGenres.ts`: tag ID3 libreria → iTunes →
-  MusicBrainz, cache per-artista) applica TAG_SPILL come la cascata del PC
-  (`artistGenreTags`: Last.fm → iTunes → MusicBrainz, più ID3 del file;
+  MusicBrainz, cache per-artista) applica TAG_SPILL come il PC
+  (`artistGenreTags`: UNIONE di iTunes primario + nuvola Last.fm + tag
+  MusicBrainz — non più la prima fonte che risponde, o la nazionalità
+  'italian' spariva per chi aveva il primario iTunes — più ID3 del file;
+  la conoscenza del PC arriva al telefono dal canale device `lib:genreknow`
+  → `gcMergePc` nella cache `mh-itunes-genres`, il PC vince i conflitti
+  perché la sua cache è quella migrata al match esatto; cache telefono
+  azzerata una volta al passaggio v2 come quella PC;
   `applyArtistSignal` non deve chiamare `lastfmArtistTags` diretto — senza
   chiave il profilo resta muto; regressione in tests/taste-spillover.test.ts
   e tests/genre-gate.test.ts). I like su tracce LIBRERIA accodati offline contano nei gusti

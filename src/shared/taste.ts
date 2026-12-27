@@ -17,6 +17,84 @@ export const normTag = (s: string): string => (s ?? '').toLowerCase()
   .normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
 
+// Chiave CANONICA di un genere: le fonti chiamano la stessa cosa in modi
+// diversi (iTunes 'Hip-Hop/Rap' e 'Hip-Hop', Last.fm 'hip hop', MB 'rap') e
+// senza canonizzazione il gusto si frammenta su chiavi che non si incontrano
+// mai — misurato in produzione: 'hip-hop/rap' (11.79), 'hip-hop' (1.75) e
+// 'hip hop' (0.7) come tre righe separate dello stesso genere. Solo sinonimi
+// veri: i sottogeneri (trap, deep house, hard rock) restano sé stessi.
+const GENRE_ALIAS: Record<string, string> = {
+  'hip hop rap': 'hip hop', 'rap hip hop': 'hip hop', hiphop: 'hip hop', rap: 'hip hop',
+  'r b soul': 'r b', rnb: 'r b', 'contemporary r b': 'r b', 'rhythm and blues': 'r b',
+  electronica: 'electronic', kpop: 'k pop', 'korean pop': 'k pop', lofi: 'lo fi',
+  dnb: 'drum and bass', 'drum bass': 'drum and bass', 'drum n bass': 'drum and bass',
+  'pop latino': 'latin', 'latin pop': 'latin', 'urbano latino': 'latin', 'latin urban': 'latin',
+  'musica tropical': 'latin', 'latin music': 'latin', latino: 'latin',
+  // Forme lunghe ricorrenti nei wiki ('trap music' è il tag MusicBrainz
+  // canonico della scena) e convergenza dei decenni: le stazioni anni2000/2010
+  // non incontravano mai gli artisti taggati '00s'/'10s' (forma Last.fm).
+  'trap music': 'trap', 'house music': 'house',
+  '00s': '2000s', '10s': '2010s', '1990s': '90s', '1980s': '80s', '1970s': '70s',
+};
+export const genreKey = (s: string): string => { const k = normTag(s); return GENRE_ALIAS[k] ?? k; };
+// Etichetta di presentazione della chiave canonica: le sigle musicali che la
+// normalizzazione ha smontato tornano nella forma in cui si scrivono.
+const GENRE_LABEL: Record<string, string> = { 'r b': 'r&b', 'k pop': 'k-pop', 'lo fi': 'lo-fi' };
+export const genreLabel = (key: string): string => GENRE_LABEL[key] ?? key;
+
+// Nomi che compongono un credito multiplo ("Anyma, Parisi", "Fred De Palma,
+// Anitta, Emis Killa"). I cataloghi conoscono i singoli, non la coppia —
+// misurato: ~30 crediti multipli nel profilo reale irrisolvibili con peso
+// fino a 50. Da usare SOLO come ripiego quando il nome intero è ignoto:
+// "Earth, Wind & Fire" è una band e i cataloghi la conoscono intera.
+export const collabParts = (artist: string): string[] => {
+  const parts = (artist ?? '').split(/\s*[,&]\s*|\s+(?:feat\.?|ft\.?|featuring|vs\.?|x|e)\s+/i)
+    .map((p) => p.trim()).filter((p) => normText(p).length > 1);
+  return parts.length > 1 ? parts : [];
+};
+
+// Risultato di catalogo che corrisponde DAVVERO all'artista cercato: nome
+// esatto, o uno dei nomi del credito in ordine. Mai "il primo che arriva":
+// il genere di un omonimo resterebbe in cache per sempre (misurato: query
+// multi-artista che risolvevano al genere del primo risultato casuale).
+export const pickArtistMatch = <T>(list: T[], query: string, nameOf: (x: T) => string | undefined): T | undefined => {
+  for (const q of [query, ...collabParts(query)]) {
+    const hit = list.find((x) => normText(nameOf(x) ?? '') === normText(q));
+    if (hit) return hit;
+  }
+  return undefined;
+};
+
+// Etichette che non descrivono musica: i tag MusicBrainz/Last.fm sono un
+// wiki libero e arrivano sporchi — misurato in produzione: 'amici 23' (un
+// programma TV), 'cd', 'tracks', 'vita spericolata' (un TITOLO di brano),
+// 'seen live', 'band', 'political'. Chi le impara come generi avvelena il
+// profilo e i chip "i tuoi generi". Mai proporle, mai impararle.
+export const JUNK_TAGS = new Set([
+  'seen live', 'favorites', 'favourite', 'favorite', 'love', 'hate', 'my favorite',
+  'male vocalists', 'female vocalists', 'all', 'misc', 'other', 'various',
+  'cd', 'tracks', 'track', 'band', 'bands', 'music', 'musica', 'songs', 'song',
+  'political', 'holiday', 'christmas', 'spirituality', 'amici', 'original songs',
+  'albums', 'album', 'single', 'singles', 'live', 'cover', 'remix', 'instrumental',
+]);
+// Euristica oltre alla lista: tag che citano un anno a 4 cifre ('eurovision
+// 2023 artists') o contengono numeri di edizione sono eventi/edizioni, non
+// generi. I decenni musicali ('80s', '90s') NON matchano: si scrivono senza
+// il secolo. I titoli di brano/album non si possono riconoscere in generale,
+// ma sono innocui come RUMORE statistico solo se rari: la difesa vera è il
+// filtro per consenso di chi legge.
+export const isJunkTag = (tag: string): boolean => {
+  const k = normTag(tag);
+  if (!k || k.length < 2) return true;
+  if (JUNK_TAGS.has(k)) return true;
+  if (/\b(19|20)\d{2}\b/.test(k)) return true;
+  // Edizioni numerate di non-generi: 'amici 23' è il talent show alla 23ª
+  // edizione — il tag meno i numeri di coda è spazzatura nota.
+  const stem = k.replace(/(\s+\d+)+\s*$/, '').trim();
+  if (stem !== k && (JUNK_TAGS.has(stem) || !stem)) return true;
+  return false;
+};
+
 // Chiave esatta brano — dedup candidati/coda: stessa canzone anche se il
 // videoId cambia (topic channel, re-upload con stesso titolo).
 export const trackKey = (artist: string, title: string): string =>
@@ -624,7 +702,14 @@ export const UMBRELLA_TAGS = new Set([
 export const tagsCollide = (x: string, y: string): boolean => {
   const a = normTag(x), b = normTag(y);
   if (!a || !b) return false;
-  return a === b || (a.length > 2 && b.length > 2 && (a.includes(b) || b.includes(a)));
+  if (a === b) return true;
+  // Le forme diverse dello stesso genere si incontrano per chiave canonica:
+  // 'rnb' × 'R&B' e 'trap music' × 'trap' sono la stessa cosa ma non hanno
+  // rapporto di sottostringa — senza questo passo non collimavano MAI nella
+  // coerenza di sequenza e nella prova di tema. Additivo per costruzione:
+  // la chiave canonica condivide la normalizzazione, aggiunge solo gli alias.
+  if (genreKey(x) === genreKey(y)) return true;
+  return a.length > 2 && b.length > 2 && (a.includes(b) || b.includes(a));
 };
 
 // Sovrapposizione di genere/tema tra due nuvole di tag: conta le coppie che

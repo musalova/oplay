@@ -157,5 +157,8 @@ describe('cleanTags — dedupe generi per i chip', () => {
   it('non unisce generi davvero distinti', async () => {
     const { cleanTags } = await import('../src/renderer/src/offlineRec');
     expect(cleanTags(['Techno', 'House', 'Trance'])).toEqual(['Techno', 'House', 'Trance']);
+    for (const tags of [['Rap', 'Trap'], ['House', 'Deep House', 'Tech House'], ['Pop', 'Italian Pop', 'K-Pop'], ['Rock', 'Indie Rock'], ['Dance', 'Dancehall']]) {
+      expect(cleanTags(tags)).toEqual(tags);
+    }
   });
 });

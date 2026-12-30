@@ -9,6 +9,12 @@ export const CLOUD_RELAY_KEY = 'mh-cloud-relay';
 // hostname non restano fuori gli installati.
 export const DEFAULT_CLOUD_RELAY = typeof cloudRelayConfig.url === 'string' ? cloudRelayConfig.url : '';
 export const CLOUD_RELAY_CLIENT = 'oplay-relay-client/1';
+// Token per installazione vero (Fase 2.5): access token firmato 24h emesso
+// dal Worker dopo registrazione con invito monouso, viaggia SOLO come
+// header API. Per <audio> niente credenziale lunga in query: cookie
+// HttpOnly same-origin oppure ticket media 10 minuti legato alla risorsa
+// (relayIdentity.ts). Nessun segreto statico condiviso nel client.
+export const CLOUD_RELAY_INSTALL_TOKEN_HEADER = 'x-oplay-install-token';
 
 function loopback(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
@@ -95,8 +101,8 @@ export function cloudRelayUrl(target: string, media = false): string {
   return `${base}${media ? '/media' : '/proxy'}?url=${encodeURIComponent(target)}`;
 }
 
-// URL da dare ad <audio>/<video>: gli elementi media non possono mandare
-// header custom, quindi il marker pubblico viaggia in query sul canale /media.
+// URL media senza credenziale (dual-mode / cookie same-origin): la versione
+// con ticket per il cross-origin è relayMediaUrl in relayIdentity.ts.
 export function cloudRelayMediaUrl(target: string): string {
   const base = cloudRelayBase();
   if (!base || !isGoogleVideoUrl(target) || target.startsWith(`${base}/`)) return target;

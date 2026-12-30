@@ -5,7 +5,8 @@ import { collect, flattenShelves, toTrack, toAlbum, toArtist, toPlaylist, dedupe
 import { enqueueIssue, noteClientSample, drainFieldDiag } from './fieldDiag';
 import { exposeDebugGlobal, debugRecord } from './debugGlobals';
 import ytClientsJson from '../../shared/yt-clients.json';
-import { CLOUD_RELAY_CLIENT, cloudRelayMediaUrl, cloudRelayUrl, isGoogleVideoUrl } from './cloudRelay';
+import { CLOUD_RELAY_CLIENT, CLOUD_RELAY_INSTALL_TOKEN_HEADER, cloudRelayUrl, isGoogleVideoUrl } from './cloudRelay';
+import { ensureRelayAccessToken, relayMediaUrl } from './relayIdentity';
 
 // Cascata dei client Innertube. Ordine di base in shared/yt-clients.json;
 // il feed pubblico (app-update.json → update.ts) può portare `ytClients`
@@ -64,6 +65,11 @@ async function fetchThroughCloudRelay(input: string | Request | URL, init?: Requ
   };
   const headers = new Headers();
   headers.set('x-oplay-client', CLOUD_RELAY_CLIENT);
+  // Access token per installazione (24h, rinnovo silenzioso con refresh +
+  // prova di possesso). '' = non provisionato o relay pre-token: dual-mode
+  // anonimo rate-limitato, mai un blocco per locale/offline.
+  const installToken = await ensureRelayAccessToken();
+  if (installToken) headers.set(CLOUD_RELAY_INSTALL_TOKEN_HEADER, installToken);
   for (const [rawName, value] of Object.entries(incoming)) {
     const n = rawName.toLowerCase();
     if (n === 'origin') headers.set('x-mh-origin', value);
@@ -81,7 +87,22 @@ async function fetchThroughCloudRelay(input: string | Request | URL, init?: Requ
   if (method !== 'GET' && method !== 'HEAD' && body != null) out.body = body;
   if (!out.signal && isReq) out.signal = (input as Request).signal;
   exposeDebugGlobal('__mhFetchLast', `${method} relay:${target.slice(0, 108)}`);
-  return fetch(relay, out);
+  const res = await fetch(relay, out);
+  // Token scaduto/revocato tra cache e richiesta: un solo rinnovo forzato e
+  // retry con lo stesso body (già materializzato sopra).
+  if (installToken && (res.status === 401 || res.status === 403)) {
+    const code = await res.clone().json()
+      .then((d: { error?: unknown }) => (typeof d.error === 'string' ? d.error : ''))
+      .catch(() => '');
+    if (code === 'install_token_invalid' || code === 'install_revoked') {
+      const fresh = await ensureRelayAccessToken(true);
+      if (fresh && fresh !== installToken) {
+        headers.set(CLOUD_RELAY_INSTALL_TOKEN_HEADER, fresh);
+        return fetch(relay, { ...out, headers });
+      }
+    }
+  }
+  return res;
 }
 
 // Modalità autonoma del telefono: quando il PC è spento/irraggiungibile ma il
@@ -427,7 +448,7 @@ async function streamUrl(videoId: string, wantVideo = false, maxH?: number, dead
           // (Safari iPhone, web app) risolvono via relay e devono quindi
           // riprodurre via relay (IP-bound a Cloudflare).
           if (dlMode) return directUrl;
-          return (Capacitor.isNativePlatform() || desktopElectron()) ? directUrl : cloudRelayMediaUrl(directUrl);
+          return (Capacitor.isNativePlatform() || desktopElectron()) ? directUrl : relayMediaUrl(directUrl);
         }
       }
       ydbg(c, `fmts:${pool.length} [${mimes}] probed:${probed}`);

@@ -557,12 +557,65 @@
 - **Relay cloud browser/iOS** (`cloud/relay/`, `src/renderer/src/cloudRelay.ts`):
   una Worker Cloudflare unica serve la web app compilata (`out/renderer`) e
   espone `/proxy`/`/media` con allowlist YouTube/googlevideo, niente cookie/
-  authorization, rate-limit per IP e byte in streaming. Nei browser NON nativi
+  authorization, rate-limit per IP e byte in streaming. Fase 2.5: tetti reali
+  sui byte (body richiesta letto a chunk fino al cap, risposta contata in
+  streaming, mai fidarsi del solo Content-Length), budget byte/minuto e
+  banda byte/secondo per IP best-effort in-isolate (non quota contabile:
+  isolate multipli/effimeri), fail-closed configurabile
+  (`RELAY_FAIL_CLOSED`, default true: binding rate-limit assente/in errore o
+  config invalida = 503; false = disponibilità, tetti byte/banda restano),
+  contratto header validato (alias `x-mh-origin`/`x-mh-referer` solo https
+  host YouTube, UA/header Innertube/Range con forma e lunghezze limitate,
+  violazione = 400 pre-upstream). **Token per installazione vero**
+  (decisione Ivano, `cloud/relay/src/installAuth.ts` + `adminAuth.ts` +
+  `src/renderer/src/relayIdentity.ts`): invito monouso come prova (account
+  sproporzionato, auto-registrazione aperta non è gating), creato da pagina
+  admin standalone `GET /admin` protetta da passkey WebAuthn UV o API
+  admin con sessione passkey; bootstrap `RELAY_ADMIN_TOKEN` solo prima
+  registrazione passkey, dopo NON è admin normale (401
+  `bootstrap_disabled` su inviti/revoche/audit/sostituzione passkey) e
+  vale solo con finestra emergenza esplicita temporanea
+  `RELAY_ADMIN_EMERGENCY_UNTIL` entro 1 ora, uso auditato. QR di persona
+  15 min, link remoto 24 h con codice nel frammento URL (mai al
+  server/log), riscatto atomico in **D1** (`cloud/relay/schema.sql`, DO
+  `RelayInstallRegistry` ripiego/test) con ripresa stessa
+  chiave/installazione entro 24 h se la scrittura fallisce dopo il
+  riscatto (id installazione deterministico dal thumbprint); in
+  `wrangler.jsonc` nessun binding attivo né `database_id` placeholder
+  finché il D1 reale non esiste (binding commentato, `/install/*` 503,
+  dual-mode proxy). Chiave ECDSA P-256 per
+  installazione, privata non esportabile in IndexedDB (Safari/PWA storage
+  separati = installazioni separate; storage perso = nuovo invito, locale/
+  offline mai bloccati; desktop/Android nativo non usano il relay e non
+  creano identità — se servisse, desktop = safeStorage via IPC, mai
+  localStorage). Access firmato 24 h header-only, controllo revoca cache
+  in-isolate 60 s (registro giù: cache 5 min poi 503), refresh famiglia
+  30 giorni rotante solo con proof-of-possession, retry col refresh
+  precedente entro grace 120 s idempotente (stesso refresh corrente
+  riemesso, risposta persa ≠ furto), riuso oltre grace/più vecchio =
+  revoca famiglia. Firma con `kid`: rotazione con chiave precedente in
+  overlap solo-verifica (`RELAY_TOKEN_SIGNING_KEY_PREVIOUS` +
+  `..._KID_PREVIOUS`) per la vita massima dei token vecchi (refresh
+  30 giorni), poi rimozione; kid sconosciuto/config incoerente = 503. Media: cookie HttpOnly same-origin `Path=/media` oppure
+  ticket firmato 10 min legato a installazione+URL esatto; mai access lungo
+  in query. Rotazione chiave vecchia+nuova firma, auto-revoca firmata,
+  revoca operatore, audit minimo retention 90 giorni. Segreti solo
+  `wrangler secret` (`RELAY_TOKEN_SIGNING_KEY`, `RELAY_ADMIN_TOKEN`), mai
+  vars/log/git/report; device token pairing PC mai mandato al relay.
+  Migrazione dual-mode: enforcement (`RELAY_REQUIRE_INSTALL_TOKEN`) spento
+  finché 95% installazioni attive registrate o 2 release/30 giorni; client
+  nuovo contro relay vecchio senza `/install/*` = cache negativa 404 24 h e
+  anonimo rate-limitato; rollback non invalida token emessi. Deploy escluso
+  finché non ci sono D1 reale, segreti e passkey operatore registrata sul
+  dominio reale (passi in `cloud/relay/README.md`).
+Limiti tutti via `vars` con default
+  larghi anti-abuso (dettagli/tabella in `cloud/relay/README.md`): non
+  stringerli senza verificare l'uso iPhone/web senza PC. Nei browser NON nativi
   `mhFetch` instrada SOLO gli host della allowlist e aliasa Origin/Referer/
   User-Agent in `x-mh-*` perché il Worker li ripristini (i browser li vietano);
   googlevideo va su `/media` con quota separata. Gli URL googlevideo sono
   IP-bound verso l'IP che ha risolto la player request: in browser l'URL
-  restituito da streamUrl DEVE essere avvolto da `cloudRelayMediaUrl` anche
+  restituito da streamUrl DEVE essere avvolto da `relayMediaUrl` anche
   per `<audio>`, altrimenti l'IP del client non corrisponde. `potoken.ts` non
   è più gated al nativo: in browser le chiamate WAA/gstatic passano dal relay.
   Il marker pubblico `oplay-relay-client/1` non è un segreto; NON trattarlo

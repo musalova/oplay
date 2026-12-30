@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CLOUD_RELAY_CLIENT, CLOUD_RELAY_KEY, cloudRelayBase, cloudRelayMediaUrl, cloudRelayUrl, normalizeCloudRelay } from '../src/renderer/src/cloudRelay';
+import {
+  CLOUD_RELAY_CLIENT, CLOUD_RELAY_KEY, cloudRelayBase, cloudRelayMediaUrl,
+  cloudRelayUrl, normalizeCloudRelay,
+} from '../src/renderer/src/cloudRelay';
 
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' },
@@ -150,12 +153,18 @@ describe('asset statici e service worker del relay', () => {
     expect(cfg).toContain('"/media"');
     expect(cfg).toContain('"name": "API_RATE"');
     expect(cfg).toContain('"name": "MEDIA_RATE"');
+    expect(cfg).toContain('"/install/*"');
+    expect(cfg).toContain('"/admin"');
+    expect(cfg).toContain('"binding": "INSTALL_DB"');
+    expect(cfg).toContain('"RELAY_ENROLLMENT_MODE": "invite"');
   });
 
   it('il service worker non mette in cache le chiamate proxy/media', () => {
     const sw = readFileSync(new URL('../src/renderer/public/sw.js', import.meta.url), 'utf8');
     expect(sw).toContain("u.pathname === '/proxy'");
     expect(sw).toContain("u.pathname === '/media'");
+    expect(sw).toContain("u.pathname.startsWith('/install/')");
+    expect(sw).toContain("u.pathname === '/admin'");
   });
 
   it('il service worker bypassa le pagine statiche e non le cache come shell', () => {
@@ -172,5 +181,46 @@ describe('asset statici e service worker del relay', () => {
   it('la configurazione pubblica del relay è un URL valido o vuoto in attesa del deploy', () => {
     const cfg = JSON.parse(readFileSync(new URL('../src/shared/cloud-relay.json', import.meta.url), 'utf8')) as { url?: unknown };
     expect(cfg.url === '' || normalizeCloudRelay(cfg.url)).toBeTruthy();
+  });
+});
+
+describe('token per installazione vero lato client', () => {
+  it('nessun segreto statico: URL media senza credenziale lunga in query', async () => {
+    const storage = setupBrowser();
+    storage.setItem(CLOUD_RELAY_KEY, 'https://relay.example');
+    const gv = 'https://rr1---sn-a.googlevideo.com/videoplayback?x=1';
+    expect(cloudRelayMediaUrl(gv)).not.toContain('install_token');
+    expect(cloudRelayMediaUrl(gv)).not.toContain('media_ticket');
+    // Senza identità/invito mhFetch prosegue in dual-mode anonimo e non
+    // manda header token (il relay online pre-token resta compatibile).
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('sessionStorage', mkStorage());
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('no idb'); } });
+    const { mhFetch } = await import('../src/renderer/src/direct');
+    const res = await mhFetch('https://www.youtube.com/youtubei/v1/search', { method: 'POST', body: '{}' });
+    expect(res.status).toBe(200);
+    const init = (fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit])[1];
+    expect(new Headers(init.headers).get('x-oplay-install-token')).toBeNull();
+  });
+
+  it('relay pre-token (404 su /install): cache negativa e dual-mode senza insistere', async () => {
+    const storage = setupBrowser();
+    storage.setItem(CLOUD_RELAY_KEY, 'https://relay.example');
+    vi.stubGlobal('sessionStorage', mkStorage());
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('no idb'); } });
+    const fetchMock = vi.fn(async (url: string) => (
+      String(url).includes('/install/')
+        ? new Response('not found', { status: 404 })
+        : new Response('{}', { status: 200 })
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    const identity = await import('../src/renderer/src/relayIdentity');
+    identity.setInviteCode('opinv_codice-di-test');
+    expect(await identity.ensureRelayAccessToken()).toBe('');
+    expect(identity.relayIdentityStatus()).toBe('unavailable');
+    const callsAfterFirst = fetchMock.mock.calls.length;
+    expect(await identity.ensureRelayAccessToken()).toBe('');
+    expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
   });
 });

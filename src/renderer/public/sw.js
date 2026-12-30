@@ -191,7 +191,7 @@ self.addEventListener('fetch', (e) => {
   if (u.pathname.startsWith('/__pc/')) { e.respondWith(proxyPc(e.request, u)); return; }
   if (u.pathname.startsWith('/__phone/')) { e.respondWith(servePhoneAudio(u, e.request)); return; }
   // API, media e stream esterni: sempre live, mai in cache
-  if (u.pathname.startsWith('/api/') || u.pathname === '/proxy' || u.pathname === '/media' || u.pathname.startsWith('/media/') || u.origin !== location.origin) return;
+  if (u.pathname.startsWith('/api/') || u.pathname === '/proxy' || u.pathname === '/media' || u.pathname.startsWith('/media/') || u.pathname.startsWith('/install/') || u.pathname === '/admin' || u.origin !== location.origin) return;
   // Pagine statiche del relay (hub download, guida, redirect): NON sono la
   // shell della SPA — mai intercettarle e MAI finire in cache come index.html
   // (un giro su /download avvelenava il boot offline dell'app intera).

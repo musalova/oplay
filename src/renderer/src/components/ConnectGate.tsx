@@ -4,6 +4,10 @@ import { testConnection, saveRemoteConf, fetchProfiles, needsProfilePick, clearP
 import { parsePairPayload } from '../../../shared/paircode';
 import { isAppleMobileSafari } from '../platform';
 import { isCloudRelayOrigin } from '../cloudRelay';
+import {
+  captureInviteFromUrl, ensureRelayAccessToken, relayIdentityStatus,
+  setInviteCode, type RelayIdentityStatus,
+} from '../relayIdentity';
 import type { MhUser } from '../../../shared/types';
 import Logo from './Logo';
 import Backdrop from './Backdrop';
@@ -45,6 +49,26 @@ export default function ConnectGate() {
   const cloudHosted = isCloudRelayOrigin();
   const [host, setHost] = useState('');
   const [token, setToken] = useState('');
+  // Invito relay (standalone senza PC): il link invito porta il codice nel
+  // frammento URL; qui si può anche incollarlo. Mai bloccante: locale e
+  // offline funzionano senza, in dual-mode anche lo streaming anonimo.
+  const [invite, setInvite] = useState('');
+  const [relayState, setRelayState] = useState<RelayIdentityStatus>('unknown');
+  useEffect(() => {
+    const fromUrl = captureInviteFromUrl();
+    if (fromUrl) setInvite(fromUrl);
+    const onState = (e: Event) => setRelayState(
+      (e as CustomEvent<RelayIdentityStatus>).detail,
+    );
+    window.addEventListener('mh-relay-identity', onState);
+    void ensureRelayAccessToken().then(() => setRelayState(relayIdentityStatus()));
+    return () => window.removeEventListener('mh-relay-identity', onState);
+  }, []);
+  const applyInvite = () => {
+    setInviteCode(invite);
+    void ensureRelayAccessToken(true)
+      .then(() => setRelayState(relayIdentityStatus()));
+  };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   // Step 2: pairing riuscito → scelta/creazione del profilo
@@ -447,6 +471,31 @@ export default function ConnectGate() {
               dal relay cloud OPLAY; i brani scaricati restano sul telefono. Potrai collegare un PC
               più tardi da Impostazioni → Telefono (libreria condivisa e masterizzazione CD).
             </div>
+            {relayState !== 'ready' && (
+              <div className="space-y-2">
+                <label className="block">
+                  <span className="text-xs text-dim flex items-center gap-1.5 mb-1">
+                    <UserPlus size={12} /> Codice invito relay (se ne hai uno)
+                  </span>
+                  <input value={invite} onChange={(e) => setInvite(e.target.value)}
+                    placeholder="opinv_…" autoCapitalize="off" autoCorrect="off"
+                    className="w-full bg-panel2 border border-line rounded-lg px-3 py-2.5 text-sm outline-none focus:border-accent font-mono" />
+                </label>
+                <button onClick={applyInvite} disabled={!invite.trim()}
+                  className="w-full py-2.5 rounded-xl bg-panel2 border border-line text-sm font-bold hover:border-accent/60 disabled:opacity-50">
+                  Registra questo dispositivo
+                </button>
+                <div className="text-[11px] text-dim leading-relaxed">
+                  {relayState === 'revoked'
+                    ? 'Questa installazione è stata revocata: serve un nuovo invito.'
+                    : 'L’invito registra solo questo browser/telefono sul relay. '
+                      + 'Su iPhone registralo nella PWA aggiunta alla Home: Safari e PWA sono installazioni separate.'}
+                </div>
+              </div>
+            )}
+            {relayState === 'ready' && (
+              <div className="text-[11px] text-dim">Dispositivo registrato sul relay ✓</div>
+            )}
           </>
         )}
         {!awaiting && appleBrowser && (

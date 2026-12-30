@@ -8,10 +8,69 @@
   "assets": {
     "directory": "./public",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/proxy", "/proxy/*", "/media", "/media/*", "/health", "/dl", "/dl/*"]
+    "run_worker_first": ["/proxy", "/proxy/*", "/media", "/media/*", "/health", "/dl", "/dl/*", "/install", "/install/*", "/admin"]
   },
   "observability": {
     "enabled": true
+  },
+  // Registro installazioni (token per installazione vero): NESSUN binding
+  // attivo finché il D1 reale non esiste. Niente database_id placeholder
+  // committato (review Sasha): un deploy con id finto fallirebbe o, peggio,
+  // puntando al Durable Object creerebbe un registro che poi, aggiungendo
+  // D1, verrebbe abbandonato vuoto (installazioni/inviti/passkey persi).
+  // Senza binding /install/* risponde 503 e il proxy in dual-mode
+  // (enforcement spento) resta compatibile coi client vecchi; /health
+  // dichiara installAuthReady=false e registryKind="none".
+  //
+  // Al deploy (passo reale, non simulato in repo):
+  //   wrangler d1 create oplay-relay-installs
+  //   wrangler d1 execute oplay-relay-installs --remote --file=schema.sql
+  // poi scommentare e inserire il database_id RESTITUITO da wrangler:
+  // "d1_databases": [
+  //   {
+  //     "binding": "INSTALL_DB",
+  //     "database_name": "oplay-relay-installs",
+  //     "database_id": "<id restituito da wrangler d1 create>"
+  //   }
+  // ],
+  // Alternativa Durable Object (ripiego/test, NON insieme a D1 in
+  // produzione: il Worker preferisce D1 e il registro DO resterebbe
+  // orfano): scommentare solo se si sceglie il DO come registro unico.
+  // "durable_objects": {
+  //   "bindings": [
+  //     { "name": "INSTALL_REGISTRY", "class_name": "RelayInstallRegistry" }
+  //   ]
+  // },
+  // "migrations": [
+  //   { "tag": "v1-install-registry", "new_sqlite_classes": ["RelayInstallRegistry"] }
+  // ],
+  // Segreti (wrangler secret put, mai qui, mai in git/log):
+  //   RELAY_TOKEN_SIGNING_KEY            firma access/refresh/ticket/challenge/admin
+  //   RELAY_TOKEN_SIGNING_KEY_PREVIOUS   solo overlap rotazione chiave (verifica)
+  //   RELAY_ADMIN_TOKEN                  bootstrap operatore: prima passkey,
+  //                                      poi solo emergenza temporanea (sotto)
+  // Kid chiave corrente in vars (non segreto). Rotazione: nuova chiave +
+  // nuovo kid, vecchia in *_PREVIOUS col suo kid per la vita massima dei
+  // token emessi (refresh 30 giorni), poi rimuovere i *_PREVIOUS.
+  // RELAY_ADMIN_EMERGENCY_UNTIL (epoch secondi) NON va committato attivo:
+  // si imposta solo in emergenza, scadenza entro 1 ora, e si rimuove dopo.
+  // Limiti Fase 2.5 (vedi contract.ts/README): valori espliciti = default del
+  // codice, larghi per non rompere iPhone/web senza PC. 0 su byte/minuto o
+  // byte/secondo disattiva quel tetto. Enrollment a invito monouso;
+  // enforcement spento = dual-mode di migrazione (client vecchi anonimi
+  // rate-limitati) finché la soglia di adozione non è raggiunta.
+  "vars": {
+    "RELAY_MAX_REQUEST_BODY_BYTES": "2097152",
+    "RELAY_MAX_API_RESPONSE_BYTES": "16777216",
+    "RELAY_MAX_MEDIA_RESPONSE_BYTES": "268435456",
+    "RELAY_API_BYTES_PER_MINUTE": "67108864",
+    "RELAY_MEDIA_BYTES_PER_MINUTE": "536870912",
+    "RELAY_API_BYTES_PER_SECOND": "2097152",
+    "RELAY_MEDIA_BYTES_PER_SECOND": "4194304",
+    "RELAY_FAIL_CLOSED": "true",
+    "RELAY_REQUIRE_INSTALL_TOKEN": "false",
+    "RELAY_ENROLLMENT_MODE": "invite",
+    "RELAY_TOKEN_SIGNING_KID": "k1"
   },
   "ratelimits": [
     {

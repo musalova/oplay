@@ -1,5 +1,8 @@
 {
-  "0.7.21": [
+  "0.7.22": [
+    "Preparata una connessione fuori casa più sicura e controllata: ogni installazione avrà la sua chiave e i consumi saranno limitati per proteggere il servizio",
+    "Piccole protezioni in più quando il telefono si collega da fuori casa, senza cambiare il modo in cui usi OPLAY"
+  ],  "0.7.21": [
     "Le stazioni, i mix e i consigli ora conoscono davvero i tuoi generi: hip hop, dance, pop, techno e gli altri emergono da tutto quello che hai ascoltato, anche dai mesi passati",
     "Le radio per genere nelle Stazioni sono quelle giuste: niente più generi doppi, inventati o di artisti con lo stesso nome, e la musica resta molto più fedele al genere scelto",
     "Anche il telefono impara dagli stessi generi del PC: i consigli a PC spento sono altrettanto precisi"
